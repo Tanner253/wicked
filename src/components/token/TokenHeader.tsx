@@ -12,6 +12,7 @@ import { TokenBanner } from './TokenBanner'
 import { useListing } from '@/data/hooks'
 import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
+import type { Rules } from '@/engine/rules'
 import { PRACTICE_RUN, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
 import { stillNeeds } from '@/lib/pot-fill'
@@ -26,7 +27,8 @@ const TABS = [
 const DemoTag = () => <span className="rounded bg-amber/15 px-1.5 py-0.5 font-mono text-[11px] text-amber">demo token</span>
 const PracticeTag = () => <span className="rounded bg-amber px-1.5 py-0.5 font-mono text-[11px] font-semibold text-abyss">not ours · do not buy</span>
 
-export function TokenHeader({ token, site }: { token: DemoToken; site: string }) {
+/** `today` are the rules in force when the server drew the page: what it says until the live numbers arrive. */
+export function TokenHeader({ token, site, today }: { token: DemoToken; site: string; today: Rules }) {
   const listing = useListing(token.slug)
   const path = usePathname()
   const money = useMoney()
@@ -59,10 +61,11 @@ export function TokenHeader({ token, site }: { token: DemoToken; site: string })
     )
   }
 
-  const winners = m?.rules.shares.length ?? 3
-  const every = m ? (m.rules.roundMinutes === 60 ? 'hour' : `${m.rules.roundMinutes} minutes`) : '15 minutes'
+  const rules = m?.rules ?? today
+  const winners = rules.shares.length
+  const every = rules.roundMinutes === 60 ? 'hour' : `${rules.roundMinutes} minutes`
   const needs = m ? stillNeeds(m) : null
-  const least = m?.rules.minPotSol ?? 0
+  const least = rules.minPotSol
   const stats: { label: string; value: React.ReactNode; note: string }[] = m
     ? [
         {

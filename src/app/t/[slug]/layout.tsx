@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { TokenHeader } from '@/components/token/TokenHeader'
+import { rulesToday } from '@/data/token-rules'
 import { LISTED, findListed } from '@/data/tokens'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { BRAND } from '@/lib/brand'
@@ -50,5 +51,5 @@ export default function TokenLayout({ params, children }: LayoutProps<'/t/[slug]
 async function Header({ params }: Pick<LayoutProps<'/t/[slug]'>, 'params'>) {
   const token = findListed((await params).slug)
   if (!token) notFound()
-  return <TokenHeader token={token} site={SITE_URL} />
+  return <TokenHeader token={token} site={SITE_URL} today={await rulesToday(token)} />
 }
