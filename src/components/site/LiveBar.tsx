@@ -54,7 +54,7 @@ export function LiveBar() {
         </a>
       </>
     ) : (
-      <>Round {stage.round} ended. Checking the leaders on chain, then paying them…</>
+      <>Round {stage.round} ended. Checking on chain who gets paid…</>
     )
   } else if (m) {
     dot = 'bg-mint'

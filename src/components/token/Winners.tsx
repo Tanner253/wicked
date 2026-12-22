@@ -5,6 +5,7 @@ import { PlatformStats } from '@/components/home/LiveSections'
 import { CoinArt } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
+import { FEATURED_SLUG } from '@/data/tokens'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
@@ -48,7 +49,18 @@ export function Winners() {
         <CurrencySwitch className="mb-6 justify-end" />
         <PlatformStats />
       </div>
-      <div className="grid gap-12 lg:grid-cols-3">
+      {all.length === 0 && (
+        <div className="border-y border-line py-10">
+          <h2 className="display text-2xl font-semibold sm:text-3xl">The first payout will land here.</h2>
+          <p className="mt-3 max-w-xl text-ink-2">
+            {m.fmt(listings.reduce((sum, l) => sum + l.market.pot, 0))} is waiting. It goes out when a round ends and a holder qualifies, with the transaction to check it.
+          </p>
+          <Link href={`/t/${FEATURED_SLUG}`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
+            See if you qualify →
+          </Link>
+        </div>
+      )}
+      <div className={all.length ? 'grid gap-12 lg:grid-cols-3' : 'hidden'}>
         <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: PLUS + m.fmt(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
         <Board title={PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${m.fmt(p.sol)} · round ${p.round}`, red: true }))} />
         <section aria-labelledby="most-heading">
