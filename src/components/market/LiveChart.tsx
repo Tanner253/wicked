@@ -88,7 +88,8 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
 
   const narrow = W < 640
   const H = Math.round(Math.min(480, Math.max(320, W * 0.5)))
-  const gutter = narrow ? 62 : 150
+  // On a phone the price tag is as wide as its text: "180.7 SOL" takes more than "$11.1k".
+  const gutter = !narrow ? 150 : round ? 62 : Math.max(62, Math.ceil(money.fmt(market.price * supplyOf(market)).length * 6.65) + 20)
   const plotW = Math.max(120, W - gutter)
   const plotH = H - TOP - BOTTOM
 
