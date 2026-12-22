@@ -1,6 +1,6 @@
 # Wicked ($WICK)
 
-**Got wicked? Get paid.** Demo: https://gotwicked.vercel.app
+**Got wicked? Get paid.** Demo: https://gotwicked.fun
 
 Called TopBlast until 22 December 2026, so some setting names keep their `TOPBLAST_` prefix.
 
