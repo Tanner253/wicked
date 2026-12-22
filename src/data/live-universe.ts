@@ -1,0 +1,227 @@
+import { rank, type Ranked } from '@/engine/ranking'
+import { roundAt, roundEnd, roundMs } from '@/live/clock'
+import { LIVE_TOKEN } from '@/live/public'
+import type { LiveResult, LiveSnapshot } from '@/live/snapshot'
+import type { Listing } from './demo-universe'
+import type { MarketView } from './view'
+
+/**
+ * The live token, from /api/live/state. Keeps its clock in step with the
+ * server's and ticks the countdown locally, so it only needs to ask the server
+ * for new trades and payouts:
+ * - every 15 seconds while someone is using the page, every minute once idle;
+ * - never while the tab is hidden;
+ * - right after each 0:00, then every 1.5 seconds until that round's payout
+ *   shows (for at most a minute).
+ * Every request costs hosting money, so this is the one place to tune it.
+ */
+
+const FRAME_MS = 250
+const POLL_MS = 15_000
+const IDLE_POLL_MS = 60_000
+const IDLE_AFTER_MS = 3 * 60_000
+const PAYOUT_POLL_MS = 1_500
+const PAYOUT_WATCH_MS = 60_000
+/** First look after 0:00: long enough for the first trigger to start the payout. */
+const AFTER_ZERO_MS = 1_500
+const RETRY_MS = [2_000, 5_000, 10_000, 30_000, 60_000]
+const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'] as const
+
+export class LiveMarket implements MarketView {
+  readonly rules
+  readonly pot
+  readonly price
+  readonly startPrice
+  readonly prices
+  readonly results: readonly LiveResult[]
+  readonly feed = []
+  readonly volumeSol
+  readonly paidOutSol
+  readonly burnedTokens
+  readonly youAddress = null
+  readonly holderCount: number
+  readonly counts: { qualify: number; holding: number; profit: number }
+  private rankedAt = -1
+  private rankedRows: Ranked[] = []
+
+  constructor(
+    readonly snap: LiveSnapshot,
+    /** Server clock minus this browser's clock. */
+    private readonly offset: number,
+  ) {
+    this.rules = snap.rules
+    this.pot = snap.pot
+    this.price = snap.price
+    this.startPrice = snap.startPrice
+    this.prices = snap.prices
+    this.results = snap.results
+    this.volumeSol = snap.volumeSol
+    this.paidOutSol = snap.paidOutSol
+    this.burnedTokens = snap.burnedTokens
+    this.holderCount = snap.holderCount
+    this.counts = snap.counts
+  }
+
+  get now(): number {
+    return Date.now() + this.offset
+  }
+  get round(): number {
+    return roundAt(this.now, this.snap.start, this.rules.roundMinutes)
+  }
+  get msLeft(): number {
+    const now = this.now
+    return Math.max(0, roundEnd(roundAt(now, this.snap.start, this.rules.roundMinutes), this.snap.start, this.rules.roundMinutes) - now)
+  }
+  get displayMsLeft(): number {
+    return this.msLeft
+  }
+
+  /** Re-ranked at most once a second, with this browser's clock, so hold timers count down between polls. */
+  ranked(): Ranked[] {
+    const second = Math.floor(this.now / 1000)
+    if (second !== this.rankedAt) {
+      this.rankedAt = second
+      // Ranked at the server's closing-window price, so the line shown is the line that gets paid.
+      this.rankedRows = rank(this.snap.holders, { price: this.snap.closePrice ?? this.price, pot: this.pot, now: this.now, round: this.round }, this.rules)
+    }
+    return this.rankedRows
+  }
+
+  buysOf(wallet: string) {
+    return this.snap.buys[wallet] ?? []
+  }
+
+  wallet() {
+    return undefined
+  }
+
+  /** A payout going out right now. */
+  get stage() {
+    return this.snap.stage
+  }
+}
+
+export type LiveState = 'connecting' | 'live' | 'reconnecting'
+
+export class LiveUniverse {
+  version = 0
+  state: LiveState = 'connecting'
+  market: LiveMarket | null = null
+  private readonly listeners = new Set<() => void>()
+  private ticker: ReturnType<typeof setInterval> | null = null
+  private poller: ReturnType<typeof setTimeout> | null = null
+  private inFlight = false
+  private failures = 0
+  private lastPollAt = 0
+  private lastInputAt = Date.now()
+
+  listing(slug: string): Listing | null {
+    return LIVE_TOKEN && this.market && slug === LIVE_TOKEN.slug ? { token: LIVE_TOKEN, market: this.market } : null
+  }
+
+  listings(): Listing[] {
+    const one = LIVE_TOKEN ? this.listing(LIVE_TOKEN.slug) : null
+    return one ? [one] : []
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    if (!this.ticker) {
+      this.ticker = setInterval(this.tick, FRAME_MS)
+      void this.poll()
+      globalThis.document?.addEventListener('visibilitychange', this.onVisible)
+      for (const e of INPUT_EVENTS) globalThis.addEventListener?.(e, this.onInput, { passive: true })
+    }
+    return () => {
+      this.listeners.delete(listener)
+      if (this.listeners.size > 0) return
+      if (this.ticker) clearInterval(this.ticker)
+      if (this.poller) clearTimeout(this.poller)
+      this.ticker = this.poller = null
+      globalThis.document?.removeEventListener('visibilitychange', this.onVisible)
+      for (const e of INPUT_EVENTS) globalThis.removeEventListener?.(e, this.onInput)
+    }
+  }
+
+  private hidden() {
+    return globalThis.document?.visibilityState === 'hidden'
+  }
+
+  private onVisible = () => {
+    if (!this.hidden() && Date.now() - this.lastPollAt > 5_000) void this.poll()
+  }
+
+  /** Someone came back to an idle tab: catch up now instead of waiting up to a minute. */
+  private onInput = () => {
+    const now = Date.now()
+    const wasIdle = now - this.lastInputAt > IDLE_AFTER_MS
+    this.lastInputAt = now
+    if (wasIdle && now - this.lastPollAt > POLL_MS) void this.poll()
+  }
+
+  private tick = () => {
+    if (!this.hidden()) this.bump()
+  }
+
+  private nextDelay(): number {
+    const m = this.market
+    if (this.failures > 0 || !m) return RETRY_MS[Math.min(Math.max(0, this.failures - 1), RETRY_MS.length - 1)]
+    const sinceEnd = roundMs(m.rules.roundMinutes) - m.msLeft
+    const lastShown = m.results[0]?.round ?? 0
+    const payoutOpen = m.stage != null || (m.round > 1 && lastShown < m.round - 1)
+    if (payoutOpen && sinceEnd < PAYOUT_WATCH_MS) return PAYOUT_POLL_MS
+    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : POLL_MS
+    // Spread viewers out a little so they don't all ask in the same instant.
+    return Math.min(base, m.msLeft + AFTER_ZERO_MS) + Math.random() * 600
+  }
+
+  private poll = async () => {
+    if (this.poller) clearTimeout(this.poller)
+    this.poller = null
+    if (this.inFlight || this.listeners.size === 0) return
+    if (this.hidden()) return
+    this.inFlight = true
+    this.lastPollAt = Date.now()
+    try {
+      const sent = Date.now()
+      const res = await fetch('/api/live/state', { cache: 'no-store' })
+      if (!res.ok) throw new Error(String(res.status))
+      const snap = (await res.json()) as LiveSnapshot
+      const received = Date.now()
+      // The CDN may answer with a copy up to a few seconds old: its Age says how old.
+      const age = Number(res.headers.get('age')) || 0
+      const serverNowAtReceipt = snap.serverNow + age * 1000 + (received - sent) / 2
+      const offset = serverNowAtReceipt - received
+      // Only move forward: an older cached copy never replaces a newer one.
+      if (!this.market || snap.serverNow >= this.market.snap.serverNow) {
+        const keep = this.market && Math.abs(offset - this.marketOffset()) < 1_500 ? this.marketOffset() : offset
+        this.market = new LiveMarket(snap, keep)
+      }
+      this.state = 'live'
+      this.failures = 0
+    } catch {
+      this.failures++
+      // One miss is normal (a deploy, a cold start): only say so after two.
+      if (this.failures > 1 || !this.market) this.state = 'reconnecting'
+    } finally {
+      this.inFlight = false
+      this.bump()
+      if (this.listeners.size > 0) this.poller = setTimeout(this.poll, this.nextDelay())
+    }
+  }
+
+  private marketOffset(): number {
+    return this.market ? this.market.now - Date.now() : 0
+  }
+
+  private bump() {
+    this.version++
+    for (const listener of this.listeners) listener()
+  }
+}
+
+let universe: LiveUniverse | null = null
+
+export function getLiveUniverse(): LiveUniverse {
+  return (universe ??= new LiveUniverse())
+}

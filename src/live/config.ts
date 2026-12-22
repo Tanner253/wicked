@@ -1,0 +1,146 @@
+import { parseSettings, rulesFor } from '@/engine/listing'
+import type { Rules } from '@/engine/rules'
+import { isAddress } from './address'
+import type { AlertConfig } from './alerts'
+import { LIVE_MINT, LIVE_TOKEN } from './public'
+
+/**
+ * Live mode's server settings. Secrets are read here and nowhere else, and
+ * only by route handlers: never import this from a client component.
+ *
+ * | Variable | Needed for |
+ * | --- | --- |
+ * | NEXT_PUBLIC_TOKEN_MINT | switching the site to live mode |
+ * | MONGODB_URI (+ MONGODB_DB) | everything live: the trade ledger and rounds |
+ * | SOLANA_RPC_URL | backfill, pot, on-chain checks, payouts |
+ * | HELIUS_WEBHOOK_SECRET | accepting trades pushed by a Helius raw webhook |
+ * | PAYOUT_WALLET_PRIVATE_KEY | claiming creator fees and paying winners (a wallet in the coin's pump.fun fee split, or its creator) |
+ * | PAYOUTS_ENABLED=true | actually sending payouts; off by default |
+ * | PLATFORM_WALLET | where the platform share goes; without it, it stays in the payout wallet |
+ * | CRON_SECRET | calling /api/live/tick; Vercel's cron sends it by itself |
+ * | TOPBLAST_LISTING | the token's reward settings as JSON (engine/listing.ts); defaults when unset |
+ * | TOPBLAST_EXCLUDE | wallets never shown in line or paid (the launch wallet, team wallets), comma-separated |
+ * | ALERT_WEBHOOK_URL, or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID | telling the operator when something fails |
+ */
+
+export interface LiveConfig {
+  mint: string
+  slug: string
+  mongoUri: string | null
+  mongoDb: string | undefined
+  rpcUrl: string | null
+  webhookSecret: string | null
+  payoutKey: string | null
+  payoutsEnabled: boolean
+  platformWallet: string | null
+  cronSecret: string | null
+  priorityMicroLamports: number
+  minPayoutSol: number
+  burnEnabled: boolean
+  minBurnSol: number
+  /** SOL always left in the payout wallet for fees and rent. */
+  reserveSol: number
+  jupiterUrl: string
+  jupiterKey: string | null
+  /** The rules this token runs under, from TOPBLAST_LISTING. */
+  rules: Rules
+  /** Wallets never in line or paid, from TOPBLAST_EXCLUDE: the launch wallet, team wallets. */
+  excludeWallets: string[]
+  /** Problems with the settings that decide who gets paid. Any problem turns payouts off: never pay under rules nobody chose. */
+  listingErrors: string[]
+  alerts: AlertConfig
+}
+
+const env = (name: string) => {
+  const v = process.env[name]?.trim()
+  return v ? v : null
+}
+
+const num = (name: string, fallback: number, min: number, max: number) => {
+  const n = Number(env(name))
+  return Number.isFinite(n) && n >= min && n <= max && env(name) != null ? n : fallback
+}
+
+function listing(): { rules: Rules; listingErrors: string[] } {
+  const raw = env('TOPBLAST_LISTING')
+  let json: unknown = null
+  try {
+    json = raw ? JSON.parse(raw) : null
+  } catch {
+    return { rules: rulesFor(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
+  }
+  const { settings, errors } = parseSettings(json)
+  return { rules: rulesFor(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
+}
+
+/**
+ * TOPBLAST_EXCLUDE: addresses separated by commas, spaces or new lines. On
+ * the fee-split route the coin's on-chain creator is the split's account, not
+ * the launch wallet, so this is the only way to keep the launch wallet out.
+ */
+function excluded(): { excludeWallets: string[]; excludeErrors: string[] } {
+  const parts = (env('TOPBLAST_EXCLUDE') ?? '').split(/[\s,]+/).filter(Boolean)
+  const bad = parts.filter(p => !isAddress(p))
+  return {
+    excludeWallets: parts.filter(isAddress),
+    excludeErrors: bad.map(p => `TOPBLAST_EXCLUDE: "${p.slice(0, 12)}" is not a Solana address.`),
+  }
+}
+
+/** Null when the site runs the demo. */
+export function liveConfig(): LiveConfig | null {
+  if (!LIVE_MINT || !LIVE_TOKEN) return null
+  const platform = env('PLATFORM_WALLET')
+  const { rules, listingErrors: badListing } = listing()
+  const { excludeWallets, excludeErrors } = excluded()
+  const rpcUrl = secureUrl('SOLANA_RPC_URL')
+  const listingErrors = [
+    ...badListing,
+    ...excludeErrors,
+    // Unnoticed, a typo here would keep the platform's share in the payout wallet.
+    ...(platform && !isAddress(platform) ? ['PLATFORM_WALLET is not a Solana address.'] : []),
+    ...(isAddress(LIVE_MINT) ? [] : ['NEXT_PUBLIC_TOKEN_MINT is not a Solana address.']),
+    ...(['SOLANA_RPC_URL', 'JUPITER_API_URL', 'ALERT_WEBHOOK_URL'] as const).filter(n => env(n) && !secureUrl(n)).map(n => `${n} must be a full address that starts with https://.`),
+  ]
+  return {
+    rules,
+    listingErrors,
+    excludeWallets,
+    mint: LIVE_MINT,
+    slug: LIVE_TOKEN.slug,
+    mongoUri: env('MONGODB_URI'),
+    mongoDb: env('MONGODB_DB') ?? undefined,
+    rpcUrl,
+    webhookSecret: env('HELIUS_WEBHOOK_SECRET'),
+    payoutKey: env('PAYOUT_WALLET_PRIVATE_KEY'),
+    payoutsEnabled: env('PAYOUTS_ENABLED')?.toLowerCase() === 'true' && listingErrors.length === 0,
+    platformWallet: platform && isAddress(platform) ? platform : null,
+    cronSecret: env('CRON_SECRET'),
+    priorityMicroLamports: num('PRIORITY_FEE_MICROLAMPORTS', 200_000, 0, 50_000_000),
+    minPayoutSol: num('MIN_PAYOUT_SOL', 0.01, 0, 1_000),
+    burnEnabled: env('BURN_ENABLED')?.toLowerCase() !== 'false',
+    minBurnSol: num('MIN_BURN_SOL', 0.01, 0.001, 1_000),
+    reserveSol: num('PAYOUT_RESERVE_SOL', 0.02, 0.005, 10),
+    jupiterUrl: secureUrl('JUPITER_API_URL') ?? 'https://lite-api.jup.ag/swap/v1',
+    jupiterKey: env('JUPITER_API_KEY'),
+    alerts: { webhookUrl: secureUrl('ALERT_WEBHOOK_URL'), telegramToken: env('TELEGRAM_BOT_TOKEN'), telegramChat: env('TELEGRAM_CHAT_ID') },
+  }
+}
+
+/** An https:// address, or http:// on this machine for trying things out. Null for anything else. */
+function secureUrl(name: string): string | null {
+  const v = env(name)
+  if (!v || !URL.canParse(v)) return null
+  const { protocol, hostname } = new URL(v)
+  return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1')) ? v : null
+}
+
+/** Constant-time string comparison for shared secrets. */
+export function sameSecret(given: string | null | undefined, expected: string | null): boolean {
+  if (!given || !expected) return false
+  const a = new TextEncoder().encode(given)
+  const b = new TextEncoder().encode(expected)
+  let diff = a.length ^ b.length
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
+  return diff === 0
+}

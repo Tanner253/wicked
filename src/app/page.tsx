@@ -1,0 +1,197 @@
+import type { Metadata } from 'next'
+import Image from 'next/image'
+import Link from 'next/link'
+import { FeaturedTokens, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
+import { HeroLive } from '@/components/home/HeroLive'
+import { Scenario } from '@/components/home/Scenario'
+import { FEATURED_SLUG } from '@/data/tokens'
+import { DEFAULT_RULES } from '@/engine/rules'
+import { tokenRules } from '@/data/token-rules'
+import { IS_LIVE, LIVE_TOKEN } from '@/live/public'
+import { ART } from '@/lib/brand'
+
+export const metadata: Metadata = { alternates: { canonical: '/' } }
+
+const rules = LIVE_TOKEN ? tokenRules(LIVE_TOKEN) : DEFAULT_RULES
+
+const STEPS = [
+  {
+    n: '1',
+    title: 'Fees fill a pot',
+    body: 'Every trade pays a pump.fun creator fee. The creator shares it with the token’s Wicked pot.',
+  },
+  {
+    n: '2',
+    title: 'The deepest holders qualify',
+    body: `Bought on the market, held ${rules.minHoldMinutes} minutes, never sold or sent, and down on their average buy. Ranked by how far down. A pumped spike that’s dumped straight away doesn’t count.`,
+    more: true,
+  },
+  {
+    n: '3',
+    title: 'The wick burns down',
+    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} every ${rules.roundMinutes} minutes${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. If nobody qualifies, it carries over.`,
+  },
+]
+
+export default function Home() {
+  return (
+    <div className="-mb-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <section className="grid grid-cols-1 items-start gap-x-12 gap-y-10 pt-6 pb-14 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:sticky lg:top-24 lg:items-start lg:gap-x-6 lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']">
+            <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase [grid-area:k]">
+              Solana · pump.fun · pays every {rules.roundMinutes} min
+            </p>
+            <Image
+              src={ART.hero}
+              width={1240}
+              height={1656}
+              priority
+              sizes="(min-width: 1280px) 200px, (min-width: 1024px) 150px, 64px"
+              alt="A giant red stick of dynamite with its fuse lit, and a tiny figure holding a bag, standing firm in its shadow."
+              className="h-auto w-16 justify-self-end mix-blend-lighten [grid-area:a] lg:mt-5 lg:w-[150px] xl:w-[200px]"
+            />
+            <h1 className="display mt-4 text-5xl leading-[0.95] font-semibold [grid-area:h] sm:text-6xl lg:mt-3 lg:text-[3.4rem] xl:text-7xl">
+              The holders who are down the most get paid.
+            </h1>
+            <p className="mt-5 max-w-xl text-lg text-ink-2 [grid-area:p]">
+              Trading fees fill a pot. Every {rules.roundMinutes} minutes it pays SOL to up to {rules.shares.length} holders furthest below their
+              average buy, as long as they never sold or sent tokens away. No sign-up, no claim: it lands in your wallet.
+            </p>
+            <div className="mt-7 grid grid-cols-2 gap-2 self-start [grid-area:c] sm:flex sm:flex-wrap sm:gap-3">
+              <Link
+                href={`/t/${FEATURED_SLUG}`}
+                className="rounded-lg bg-accent px-4 py-3 text-center font-semibold whitespace-nowrap text-white hover:bg-accent-2 sm:px-5"
+              >
+                <span className="sm:hidden">See it play out</span>
+                <span className="hidden sm:inline">Watch a round play out</span>
+              </Link>
+              <Link href="/tokens" className="rounded-lg border border-line-strong px-4 py-3 text-center whitespace-nowrap text-ink hover:border-ink-3 sm:px-5">
+                {IS_LIVE ? 'Live tokens' : 'Browse tokens'}
+              </Link>
+            </div>
+          </div>
+          <Scenario />
+        </section>
+
+        <section aria-labelledby="how-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
+          <div>
+            <h2 id="how-heading" className="display text-3xl font-semibold sm:text-4xl">
+              Three moving parts.
+              <br />
+              No staking, no claiming.
+            </h2>
+            <p className="mt-4 max-w-sm text-ink-2">
+              You don&apos;t sign up or claim anything. Hold the way the rules say, and if you&rsquo;re among the deepest, the pot finds you.
+            </p>
+          </div>
+          <ol className="grid gap-10 sm:grid-cols-3 sm:gap-8">
+            {STEPS.map(s => (
+              <li key={s.n} className="border-t-2 border-accent pt-4">
+                <span aria-hidden className="display block text-6xl leading-none font-semibold text-accent">
+                  {s.n}
+                </span>
+                <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
+                <p className="mt-2 text-sm text-ink-2">{s.body}</p>
+                {s.more && (
+                  <Link href="/how-it-works#rules" className="mt-1 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
+                    All eight checks →
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <section aria-labelledby="now-heading" className="border-t border-line py-14">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className={`font-mono text-[11px] tracking-wider uppercase ${IS_LIVE ? 'text-accent-text' : 'text-amber'}`}>
+                {IS_LIVE ? 'Live on Solana' : 'Demo · simulated by the real rules engine'}
+              </p>
+              <h2 id="now-heading" className="display mt-2 text-3xl font-semibold sm:text-4xl">
+                Right now
+              </h2>
+              <p className="mt-3 max-w-2xl text-ink-2">
+                {IS_LIVE
+                  ? 'The live token as it stands: its pot, the wallets in line, and every payout so far.'
+                  : 'Six made-up tokens. Each picked how it pays (how many winners, how often), all under the same anti-manipulation rules. On each, the deepest qualifying wallets are paid when its timer hits 0:00.'}
+              </p>
+            </div>
+            <Link href="/tokens" className="inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
+              All tokens →
+            </Link>
+          </div>
+          <div className="mt-8">
+            <PlatformStats />
+          </div>
+
+          <h3 className="mt-14 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Paying out next</h3>
+          <div className="mt-4">
+            <FeaturedTokens />
+          </div>
+
+          <div className="mt-14 grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
+            <HeroLive />
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h3 className="display text-2xl font-semibold sm:text-3xl">Latest payouts</h3>
+                <Link href="/winners" className="inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
+                  All winners →
+                </Link>
+              </div>
+              <p className="mt-3 max-w-lg text-ink-2">
+                Every round lists who was paid, how far down they were and what they got in total. Winners sit out the next round, so the pot keeps moving.
+              </p>
+              <div className="mt-6">
+                <RecentPayouts />
+              </div>
+            </div>
+          </div>
+
+          <Link
+            href="/tokens"
+            className="group mt-16 flex items-center justify-between gap-4 rounded-lg border-2 border-ink px-5 py-6 transition-colors hover:bg-ink hover:text-abyss sm:px-8"
+          >
+            <span className="display text-2xl font-semibold sm:text-4xl">See who&rsquo;s in line right now</span>
+            <span aria-hidden className="display text-3xl text-accent-text transition-transform group-hover:translate-x-1 group-hover:text-accent sm:text-5xl">
+              →
+            </span>
+          </Link>
+        </section>
+      </div>
+
+      {/* Creators: the poster's violet ink, full bleed, straight into the footer. */}
+      <section aria-labelledby="creators-heading" className="on-violet bg-accent py-16 text-white sm:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <p className="font-mono text-[11px] tracking-wider uppercase">For creators</p>
+          <h2 id="creators-heading" className="display mt-3 max-w-5xl text-4xl leading-[0.95] font-semibold text-ink sm:text-6xl lg:text-7xl">
+            Give your holders a reason to stay through the dip.
+          </h2>
+          <ol className="mt-12 grid gap-10 sm:grid-cols-3 sm:gap-8">
+            {[
+              'Launch on pump.fun as usual.',
+              'Share your creator fees with your Wicked pot, from your own wallet. No keys change hands.',
+              'Rounds start. Your deepest qualifying holders get paid in SOL, round after round.',
+            ].map((text, i) => (
+              <li key={i} className="border-t-2 border-white/40 pt-4">
+                <span aria-hidden className="display block text-7xl leading-none font-semibold text-abyss">
+                  {i + 1}
+                </span>
+                <p className="mt-4 text-lg">{text}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-12 flex flex-wrap items-center gap-4">
+            <Link href="/launch" className="rounded-lg bg-ink px-6 py-3 font-semibold text-abyss hover:bg-white">
+              List a token
+            </Link>
+            <span className="text-sm">Listings aren&rsquo;t open yet. See how it will work.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}

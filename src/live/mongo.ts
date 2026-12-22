@@ -1,0 +1,362 @@
+import { MongoBulkWriteError, MongoClient, MongoServerError, type Collection, type Db, type Document } from 'mongodb'
+import type { AuditMark } from './audit'
+import type { StoredHolder } from './fold'
+import type { LedgerEvent } from './parse'
+import { emptyMeta, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard } from './store'
+
+/**
+ * Live mode's MongoDB store. Its own `v2_` collections, so it can share a
+ * database with the old app without touching that app's data. Every document
+ * carries the mint and every id starts with it.
+ */
+
+const DUPLICATE = 11000
+const g = globalThis as unknown as { __tbMongo?: Promise<MongoClient> }
+
+function client(uri: string): Promise<MongoClient> {
+  // One client per server instance, reused across requests.
+  g.__tbMongo ??= new MongoClient(uri, { maxPoolSize: 10, serverSelectionTimeoutMS: 8_000 }).connect().catch(err => {
+    g.__tbMongo = undefined
+    throw err
+  })
+  return g.__tbMongo
+}
+
+type Doc<T> = T & { _id: string; mint: string }
+
+const toStoredHolder = (d: Document): StoredHolder => {
+  const { _id, mint, updatedAt, ...h } = d
+  void _id
+  void mint
+  void updatedAt
+  return h as StoredHolder
+}
+
+const strip = <T extends Document>(d: T | null): Omit<T, '_id' | 'mint'> | null => {
+  if (!d) return null
+  const { _id, mint, ...rest } = d
+  void _id
+  void mint
+  return rest
+}
+
+let indexed: Promise<unknown> | null = null
+
+export class MongoStore implements LiveStore {
+  private constructor(
+    private readonly mint: string,
+    private readonly db: Db,
+  ) {}
+
+  static async open(uri: string, dbName: string | undefined, mint: string): Promise<MongoStore> {
+    const db = (await client(uri)).db(dbName)
+    const store = new MongoStore(mint, db)
+    indexed ??= store.ensureIndexes().catch(() => (indexed = null))
+    await indexed
+    return store
+  }
+
+  private get eventsCol(): Collection<Doc<LedgerEvent>> {
+    return this.db.collection('v2_events')
+  }
+  private get holdersCol(): Collection<Doc<StoredHolder>> {
+    return this.db.collection('v2_holders')
+  }
+  private get roundsCol(): Collection<Doc<RoundDoc>> {
+    return this.db.collection('v2_rounds')
+  }
+  private get metaCol(): Collection<Doc<LiveMeta>> {
+    return this.db.collection('v2_meta')
+  }
+
+  private ensureIndexes() {
+    return Promise.all([
+      this.eventsCol.createIndex({ mint: 1, wallet: 1 }),
+      this.eventsCol.createIndex({ mint: 1, slot: -1, ix: -1 }),
+      this.eventsCol.createIndex({ mint: 1, kind: 1, at: -1 }),
+      this.eventsCol.createIndex({ mint: 1, sig: 1 }),
+      this.eventsCol.createIndex({ mint: 1, kind: 1, cap: 1, at: 1 }),
+      this.holdersCol.createIndex({ mint: 1, balance: -1 }),
+      this.holdersCol.createIndex({ mint: 1, updatedAt: 1 }),
+      this.roundsCol.createIndex({ mint: 1, round: -1 }),
+    ])
+  }
+
+  private id = (key: string | number) => `${this.mint}:${key}`
+
+  async meta(start: number, roundMinutes?: number): Promise<LiveMeta> {
+    const upsert = () =>
+      this.metaCol.findOneAndUpdate({ _id: this.mint }, { $setOnInsert: { ...emptyMeta(start, roundMinutes), mint: this.mint } }, { upsert: true, returnDocument: 'after' })
+    // Two first calls at once: one inserts, the other hits the duplicate and reads it.
+    const doc = await upsert().catch(err => {
+      if (err instanceof MongoServerError && err.code === DUPLICATE) return upsert()
+      throw err
+    })
+    return strip(doc) as LiveMeta
+  }
+
+  async setMeta(patch: Partial<LiveMeta>) {
+    await this.metaCol.updateOne({ _id: this.mint }, { $set: patch })
+  }
+
+  async incMeta(inc: Partial<Record<NumericMeta, number>>) {
+    await this.metaCol.updateOne({ _id: this.mint }, { $inc: inc })
+  }
+
+  async applyMeta(guard: MetaGuard, inc: Partial<Record<NumericMeta, number>>, set: Partial<LiveMeta> = {}) {
+    const filter: Document = { _id: this.mint }
+    if (guard.accountedBelow != null) filter.lastAccountedRound = { $lt: guard.accountedBelow }
+    if (guard.settledBelow != null) filter.lastSettledRound = { $lt: guard.settledBelow }
+    if (guard.claimSig != null) filter['claim.sig'] = guard.claimSig
+    if (guard.burnSig != null) filter['burn.sig'] = guard.burnSig
+    if (guard.noClaim) filter.claim = null
+    if (guard.notClaimed != null) filter.claimedSigs = { $ne: guard.notClaimed }
+    if (guard.noBurn) filter.burn = null
+    if (guard.syncedBefore != null) filter.lastSyncAt = { $lt: guard.syncedBefore }
+    if (guard.feesCheckedBefore != null) filter.pendingFeesAt = { $lt: guard.feesCheckedBefore }
+    if (guard.walletCheckedBefore != null) filter.walletCheckedAt = { $lt: guard.walletCheckedBefore }
+    if (guard.feeWalk) Object.assign(filter, { feeCursor: guard.feeWalk.cursor, feeBefore: guard.feeWalk.before })
+    const update: Document = {}
+    if (Object.keys(inc).length) update.$inc = inc
+    if (Object.keys(set).length) update.$set = set
+    if (Object.keys(update).length === 0) return (await this.metaCol.countDocuments(filter)) === 1
+    const res = await this.metaCol.updateOne(filter, update)
+    return res.matchedCount === 1
+  }
+
+  async insertEvents(events: readonly LedgerEvent[]): Promise<LedgerEvent[]> {
+    if (events.length === 0) return []
+    const unique = [...new Map(events.map(e => [e.id, e])).values()]
+    const known = new Set(
+      (await this.eventsCol.find({ _id: { $in: unique.map(e => this.id(e.id)) } }, { projection: { _id: 1 } }).toArray()).map(d => d._id),
+    )
+    const fresh = unique.filter(e => !known.has(this.id(e.id)))
+    if (fresh.length === 0) return []
+    try {
+      await this.eventsCol.insertMany(fresh.map(e => ({ ...e, _id: this.id(e.id), mint: this.mint })), { ordered: false })
+      return fresh
+    } catch (err) {
+      // Another request stored some of them first: those are not new here.
+      if (!(err instanceof MongoBulkWriteError)) throw err
+      const errors = Array.isArray(err.writeErrors) ? err.writeErrors : [err.writeErrors]
+      if (errors.some(w => w.code !== DUPLICATE)) throw err
+      const lost = new Set(errors.map(w => w.index))
+      return fresh.filter((_, i) => !lost.has(i))
+    }
+  }
+
+  async eventsOf(wallets: readonly string[]): Promise<LedgerEvent[]> {
+    const docs = await this.eventsCol.find({ mint: this.mint, wallet: { $in: [...wallets] } }).toArray()
+    return docs.map(d => strip(d) as LedgerEvent)
+  }
+
+  async recentEvents(limit: number): Promise<LedgerEvent[]> {
+    const docs = await this.eventsCol.find({ mint: this.mint }).sort({ slot: -1, ix: -1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as LedgerEvent)
+  }
+
+  async pricePoints(from: number, to: number, bucketMs: number): Promise<PricePoint[]> {
+    const docs = await this.eventsCol
+      .aggregate<{ at: number; sol: number; tokens: number }>([
+        { $match: { mint: this.mint, kind: { $in: ['buy', 'sell'] }, at: { $gte: from, $lte: to }, tokens: { $gt: 0 } } },
+        { $sort: { at: 1, slot: 1, ix: 1 } },
+        { $group: { _id: { $floor: { $divide: ['$at', bucketMs] } }, at: { $last: '$at' }, sol: { $last: '$sol' }, tokens: { $last: '$tokens' } } },
+        { $sort: { _id: 1 } },
+      ])
+      .toArray()
+    return docs.map(d => ({ at: d.at, price: d.sol / d.tokens }))
+  }
+
+  async lastTradeAt(at: number, minSol?: number): Promise<LedgerEvent | null> {
+    const doc = await this.eventsCol
+      .find({ mint: this.mint, kind: { $in: ['buy', 'sell'] }, at: { $lte: at }, ...(minSol != null ? { sol: { $gte: minSol } } : {}) })
+      .sort({ at: -1, slot: -1, ix: -1 })
+      .limit(1)
+      .next()
+    return strip(doc) as LedgerEvent | null
+  }
+
+  async tradeBuckets(from: number, to: number, bucketMs: number, minSol: number): Promise<PricePoint[]> {
+    const docs = await this.eventsCol
+      .aggregate<{ at: number; sol: number; tokens: number }>([
+        { $match: { mint: this.mint, kind: { $in: ['buy', 'sell'] }, at: { $gte: from, $lte: to }, tokens: { $gt: 0 } } },
+        { $group: { _id: { $floor: { $divide: ['$at', bucketMs] } }, at: { $max: '$at' }, sol: { $sum: '$sol' }, tokens: { $sum: '$tokens' } } },
+        { $match: { sol: { $gte: minSol } } },
+        { $sort: { _id: 1 } },
+      ])
+      .toArray()
+    return docs.map(d => ({ at: d.at, price: d.sol / d.tokens }))
+  }
+
+  async noteIngested(at: number, slot = 0) {
+    await this.metaCol.updateOne({ _id: this.mint }, { $max: { ingestedUntil: at, ingestedSlot: slot } })
+  }
+
+  async uncappedBuys(maturedBy: number, limit: number): Promise<LedgerEvent[]> {
+    // `cap: null` matches a missing cap, and uses the { mint, kind, cap, at } index.
+    const filter: Document = { mint: this.mint, kind: 'buy', cap: null, at: { $lte: maturedBy } }
+    const docs = await this.eventsCol.find(filter).sort({ at: 1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as LedgerEvent)
+  }
+
+  async setCaps(caps: readonly { id: string; cap: number }[]) {
+    if (caps.length === 0) return
+    await this.eventsCol.bulkWrite(
+      caps.map(({ id, cap }) => ({ updateOne: { filter: { _id: this.id(id) }, update: { $set: { cap } } } })),
+      { ordered: false },
+    )
+  }
+
+  private get seenCol(): Collection<{ _id: string; mint: string; at: Date }> {
+    return this.db.collection('v2_seen')
+  }
+
+  async knownSignatures(sigs: readonly string[]): Promise<Set<string>> {
+    if (sigs.length === 0) return new Set()
+    const docs = await this.seenCol.find({ _id: { $in: sigs.map(s => this.id(s)) } }, { projection: { _id: 1 } }).toArray()
+    const prefix = this.mint.length + 1
+    return new Set(docs.map(d => d._id.slice(prefix)))
+  }
+
+  async markSeen(sigs: readonly string[]) {
+    if (sigs.length === 0) return
+    const at = new Date()
+    try {
+      await this.seenCol.insertMany([...new Set(sigs)].map(s => ({ _id: this.id(s), mint: this.mint, at })), { ordered: false })
+    } catch (err) {
+      if (!(err instanceof MongoBulkWriteError)) throw err
+      const errors = Array.isArray(err.writeErrors) ? err.writeErrors : [err.writeErrors]
+      if (errors.some(w => w.code !== DUPLICATE)) throw err
+    }
+  }
+
+  private get auditsCol(): Collection<{ _id: string; mint: string } & AuditMark> {
+    return this.db.collection('v2_audits')
+  }
+
+  async auditMarks(accounts: readonly string[]): Promise<Map<string, AuditMark>> {
+    if (accounts.length === 0) return new Map()
+    const docs = await this.auditsCol.find({ _id: { $in: accounts.map(a => this.id(a)) } }).toArray()
+    const prefix = this.mint.length + 1
+    return new Map(docs.map(d => [d._id.slice(prefix), { top: d.top, topSlot: d.topSlot, gaps: d.gaps, doneSlot: d.doneSlot }]))
+  }
+
+  async setAuditMarks(marks: ReadonlyMap<string, AuditMark>) {
+    if (marks.size === 0) return
+    const ops = [...marks].map(([account, mark]) => ({ updateOne: { filter: { _id: this.id(account) }, update: { $set: { mint: this.mint, ...mark } }, upsert: true } }))
+    await this.auditsCol.bulkWrite(ops, { ordered: false })
+  }
+
+  async saveHolders(holders: readonly StoredHolder[]) {
+    if (holders.length === 0) return
+    const ops = holders.map(h => {
+      // Wins come from payouts, not events: recordWins owns them.
+      const { lastWinRound, paidSol, ...fields } = h
+      void lastWinRound
+      void paidSol
+      return {
+        updateOne: {
+          // Only overwrite a holder folded from fewer events.
+          filter: { _id: this.id(h.wallet), $or: [{ slot: { $lt: h.slot } }, { slot: h.slot, n: { $lte: h.n } }] },
+          update: { $set: { ...fields, mint: this.mint, updatedAt: Date.now() }, $setOnInsert: { lastWinRound: null, paidSol: 0 } },
+          upsert: true,
+        },
+      }
+    })
+    try {
+      await this.holdersCol.bulkWrite(ops, { ordered: false })
+    } catch (err) {
+      // A duplicate key here means the stored holder was newer, which is fine.
+      if (!(err instanceof MongoBulkWriteError)) throw err
+      const errors = Array.isArray(err.writeErrors) ? err.writeErrors : [err.writeErrors]
+      if (errors.some(w => w.code !== DUPLICATE)) throw err
+    }
+  }
+
+  async holders(): Promise<StoredHolder[]> {
+    const docs = await this.holdersCol.find({ mint: this.mint, $or: [{ balance: { $gt: 0 } }, { bought: { $gt: 0 } }] }).toArray()
+    return docs.map(toStoredHolder)
+  }
+
+  async holdersChangedSince(since: number): Promise<StoredHolder[]> {
+    const docs = await this.holdersCol.find({ mint: this.mint, updatedAt: { $gte: since } }).toArray()
+    return docs.map(toStoredHolder)
+  }
+
+  holderCount(): Promise<number> {
+    return this.holdersCol.countDocuments({ mint: this.mint, balance: { $gt: 0 } })
+  }
+
+  async recordWins(winners: readonly { wallet: string; sol: number }[], round: number) {
+    if (winners.length === 0) return
+    const updatedAt = Date.now()
+    await this.holdersCol.bulkWrite(
+      winners.map(({ wallet, sol }) => ({
+        updateOne: {
+          // `lastWinRound: null` also matches a missing one. A winner already marked for this round was counted.
+          filter: { _id: this.id(wallet), $or: [{ lastWinRound: null }, { lastWinRound: { $lt: round } }] },
+          update: { $set: { lastWinRound: round, updatedAt }, $inc: { paidSol: sol } },
+        },
+      })),
+      { ordered: false },
+    )
+  }
+
+  async rounds(limit: number): Promise<RoundDoc[]> {
+    const docs = await this.roundsCol.find({ mint: this.mint }).sort({ round: -1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as RoundDoc)
+  }
+
+  async round(n: number): Promise<RoundDoc | null> {
+    return strip(await this.roundsCol.findOne({ _id: this.id(n) })) as RoundDoc | null
+  }
+
+  async insertRound(doc: RoundDoc): Promise<boolean> {
+    try {
+      await this.roundsCol.insertOne({ ...doc, _id: this.id(doc.round), mint: this.mint })
+      return true
+    } catch (err) {
+      if (err instanceof MongoServerError && err.code === DUPLICATE) return false
+      throw err
+    }
+  }
+
+  async updateRound(n: number, patch: Partial<RoundDoc>, guard?: RoundGuard) {
+    const filter: Document = { _id: this.id(n) }
+    if (guard?.status) filter.status = { $in: [...guard.status] }
+    if (guard?.lockId) filter.lockId = guard.lockId
+    if (guard?.txSig) filter['tx.sig'] = guard.txSig
+    const res = await this.roundsCol.updateOne(filter, { $set: patch })
+    return res.matchedCount === 1
+  }
+
+  private get receiptsCol(): Collection<{ _id: string; mint: string; json: string }> {
+    return this.db.collection('v2_receipts')
+  }
+
+  async saveReceipt(n: number, sha: string, json: string) {
+    await this.receiptsCol.updateOne({ _id: this.id(`${n}:${sha}`) }, { $setOnInsert: { mint: this.mint, json } }, { upsert: true })
+  }
+
+  async receipt(n: number, sha: string): Promise<string | null> {
+    return (await this.receiptsCol.findOne({ _id: this.id(`${n}:${sha}`) }))?.json ?? null
+  }
+
+  private get alertsCol(): Collection<{ _id: string; mint: string; at: Date }> {
+    return this.db.collection('v2_alerts')
+  }
+
+  async claimAlert(key: string): Promise<boolean> {
+    try {
+      await this.alertsCol.insertOne({ _id: this.id(key), mint: this.mint, at: new Date() })
+      return true
+    } catch (err) {
+      if (err instanceof MongoServerError && err.code === DUPLICATE) return false
+      throw err
+    }
+  }
+
+  async releaseAlert(key: string) {
+    await this.alertsCol.deleteOne({ _id: this.id(key) })
+  }
+}

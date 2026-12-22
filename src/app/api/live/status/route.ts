@@ -1,0 +1,118 @@
+import { connection } from 'next/server'
+import { describeRules } from '@/engine/listing'
+import { firstRoundStart } from '@/live/clock'
+import { alertsConfigured } from '@/live/alerts'
+import { liveConfig } from '@/live/config'
+import { getLive, problems } from '@/live/server'
+import { roundLengthChanged } from '@/live/settle'
+import { MINT_SET, PAYOUT_WALLET } from '@/live/public'
+
+/**
+ * Setup check. Says which settings live mode found and what is missing.
+ * Shows public keys and on/off flags only, never a secret.
+ */
+
+export async function GET() {
+  await connection()
+  const config = liveConfig()
+  // Cached for 15 seconds: it makes RPC calls, so it must not be free to hammer.
+  const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=15' }
+  if (!config) {
+    const hint = MINT_SET
+      ? 'NEXT_PUBLIC_TOKEN_MINT is set but is not a valid mint address: paste the address only, not a pump.fun link.'
+      : 'Live mode needs NEXT_PUBLIC_TOKEN_MINT plus the server variables in v2/README.md, "Going live". Set them all, then redeploy once.'
+    return Response.json({ mode: 'demo', hint }, { headers })
+  }
+
+  const out: Record<string, unknown> = {
+    mode: 'live',
+    mint: config.mint,
+    slug: config.slug,
+    settings: {
+      MONGODB_URI: !!config.mongoUri,
+      SOLANA_RPC_URL: !!config.rpcUrl,
+      HELIUS_WEBHOOK_SECRET: !!config.webhookSecret,
+      PAYOUT_WALLET_PRIVATE_KEY: !!config.payoutKey,
+      CRON_SECRET: !!config.cronSecret,
+      PAYOUTS_ENABLED: config.payoutsEnabled,
+      PLATFORM_WALLET: config.platformWallet,
+      BURN_ENABLED: config.burnEnabled,
+      TOPBLAST_EXCLUDE: config.excludeWallets,
+      alerts: alertsConfigured(config.alerts),
+    },
+    rules: describeRules(config.rules),
+    // Any problem here turns payouts off until TOPBLAST_LISTING (or TOPBLAST_EXCLUDE) is fixed.
+    listingErrors: config.listingErrors,
+  }
+  const live = await getLive().catch(err => {
+    out.database = `error: ${err instanceof Error ? err.name : 'unreachable'}`
+    return null
+  })
+  if (!live) {
+    out.database ??= 'MONGODB_URI is not set'
+    out.blockers = [...config.listingErrors, `database: ${out.database}`]
+    out.readyToEnable = false
+    out.ready = false
+    return Response.json(out, { headers })
+  }
+  out.database = 'ok'
+  out.payoutWallet = live.chain?.payer ?? null
+  // The address the site publishes must be the wallet that actually pays.
+  out.publishedWalletMatches = PAYOUT_WALLET == null ? null : PAYOUT_WALLET === out.payoutWallet
+  out.chainError = live.chainError
+  const meta = await live.store.meta(firstRoundStart(Date.now(), config.rules.roundMinutes), config.rules.roundMinutes)
+  if (roundLengthChanged(meta, config.rules.roundMinutes)) {
+    out.listingErrors = [
+      ...config.listingErrors,
+      `TOPBLAST_LISTING roundMinutes is ${config.rules.roundMinutes}, but this token's rounds started at ${meta.roundMinutes}. Payouts are stopped until it is put back.`,
+    ]
+  }
+  out.ledger = {
+    roundStart: new Date(meta.start).toISOString(),
+    lastSettledRound: meta.lastSettledRound,
+    potSol: meta.potSol,
+    pendingFeesSol: meta.pendingFeesSol,
+    burnOwedSol: meta.burnOwedSol,
+    historyImported: meta.historyDone,
+    completeTo: meta.ingestedUntil ? new Date(meta.ingestedUntil).toISOString() : null,
+    lastTradeAt: meta.lastTradeAt ? new Date(meta.lastTradeAt).toISOString() : null,
+  }
+  out.lastTick = meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null
+  // Practice rounds: what payouts would have done so far, on the real coin.
+  const rounds = await live.store.rounds(10)
+  out.practiceRounds = rounds.filter(r => r.practice).map(r => ({ round: r.round, wouldPay: r.practice!.winners.length, potSol: r.potBefore }))
+  if (live.chain) {
+    const [route, sol] = await Promise.allSettled([live.chain.feeRoute(), live.chain.walletSol()])
+    out.feeRoute =
+      route.status === 'fulfilled'
+        ? route.value.kind === 'shared'
+          ? { kind: 'shared', shareBps: route.value.shareBps, locked: route.value.locked, graduated: route.value.graduated }
+          : route.value.kind === 'creator'
+            ? { kind: 'creator', graduated: route.value.graduated }
+            : route.value
+        : { kind: 'unknown', reason: 'RPC error' }
+    out.payoutWalletSol = sol.status === 'fulfilled' ? sol.value : null
+  }
+  // What stops payouts, in plain words. ready is false until PAYOUTS_ENABLED=true by design;
+  // readyToEnable says whether turning it on would work.
+  const route = out.feeRoute as { kind?: string; reason?: string } | undefined
+  const blockers = [
+    ...(out.listingErrors as string[]),
+    ...(live.chain ? [] : [live.chainError ?? 'SOLANA_RPC_URL or PAYOUT_WALLET_PRIVATE_KEY is not set']),
+    ...(out.publishedWalletMatches === false ? ['NEXT_PUBLIC_PAYOUT_WALLET is not the address of PAYOUT_WALLET_PRIVATE_KEY'] : []),
+    ...(route?.kind === 'none' ? [`fee route: ${route.reason}`] : route?.kind === 'unknown' ? ['fee route: RPC error, try again'] : []),
+    // On the fee-split route the coin's on-chain creator is the split, so the launch wallet must be named.
+    ...(route?.kind === 'shared' && config.excludeWallets.length === 0 ? ['TOPBLAST_EXCLUDE is empty: on the fee-split route, list the wallet that launched the coin'] : []),
+    ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
+    ...(config.webhookSecret ? [] : ['HELIUS_WEBHOOK_SECRET is not set: without the webhook a busy coin can outrun the polls, and rounds would wait']),
+    ...(meta.historyDone ? [] : [meta.historyShort ? 'SOLANA_RPC_URL points to an RPC that doesn\'t keep the coin\'s first transactions: use one with full history' : 'the coin\'s older trades are still being imported']),
+    ...(meta.lastTickAt ? [] : ['the minute ping has not arrived yet: wait a minute, then check Settings > Cron Jobs in Vercel']),
+    ...(typeof out.payoutWalletSol === 'number' && out.payoutWalletSol < config.reserveSol + 0.02 ? [`the payout wallet holds ${out.payoutWalletSol} SOL: send it about 0.05 for network fees`] : []),
+  ]
+  const now = await problems(live)
+  out.problems = now.map(p => p.text)
+  out.blockers = blockers
+  out.readyToEnable = blockers.length === 0
+  out.ready = out.readyToEnable && config.payoutsEnabled
+  return Response.json(out, { headers })
+}

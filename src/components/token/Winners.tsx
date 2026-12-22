@@ -1,0 +1,95 @@
+'use client'
+
+import Link from 'next/link'
+import { PlatformStats } from '@/components/home/LiveSections'
+import { CoinArt } from '@/components/site/CoinArt'
+import { useListings } from '@/data/hooks'
+import type { DemoToken } from '@/demo/tokens'
+import { ago, pct, shortAddress, sol } from '@/lib/format'
+
+interface Paid {
+  wallet: string
+  token: DemoToken
+  round: number
+  sol: number
+  tokens: number
+  drawdownPct: number
+  place: number
+  age: number
+}
+
+/** Hall of fame across every listing: the biggest single blasts and the most-paid wallets. */
+export function Winners() {
+  const listings = useListings()
+  if (!listings) return <div className="h-[600px] animate-pulse rounded-2xl bg-deep/60" />
+
+  const all: Paid[] = listings.flatMap(({ token, market }) =>
+    market.results.flatMap(r => r.winners.map(w => ({ ...w, token, round: r.round, age: market.now - r.at }))),
+  )
+  const biggest = [...all].sort((a, b) => b.sol - a.sol).slice(0, 10)
+  const deepest = [...all].sort((a, b) => a.drawdownPct - b.drawdownPct).slice(0, 10)
+
+  const byWallet = new Map<string, { wallet: string; token: DemoToken; sol: number; wins: number }>()
+  for (const p of all) {
+    const row = byWallet.get(p.wallet) ?? { wallet: p.wallet, token: p.token, sol: 0, wins: 0 }
+    row.sol += p.sol
+    row.wins += 1
+    byWallet.set(p.wallet, row)
+  }
+  const most = [...byWallet.values()].sort((a, b) => b.sol - a.sol).slice(0, 10)
+
+  return (
+    <div className="grid gap-16">
+      <PlatformStats />
+      <div className="grid gap-12 lg:grid-cols-3">
+        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: `+${sol(p.sol)} SOL`, sub: `round ${p.round} · ${ago(p.age)}` }))} />
+        <Board title="Deepest when paid" rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `got ${sol(p.sol)} SOL · round ${p.round}`, red: true }))} />
+        <section aria-labelledby="most-heading">
+          <h2 id="most-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
+            Most paid wallets
+          </h2>
+          <ol className="mt-3 divide-y divide-line border-y border-line">
+            {most.map((w, i) => (
+              <li key={w.wallet} className="flex items-center gap-3 py-2.5">
+                <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
+                <CoinArt ticker={w.token.ticker} hue={w.token.hue} size={24} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-mono text-sm text-ink-2">{shortAddress(w.wallet)}</span>
+                  <span className="block font-mono text-[11px] text-ink-3">
+                    {w.wins} {w.wins === 1 ? 'win' : 'wins'} on ${w.token.ticker}
+                  </span>
+                </span>
+                <span className="font-mono text-sm text-mint tabular">+{sol(w.sol)} SOL</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function Board({ title, rows }: { title: string; rows: { key: string; p: Paid; value: string; sub: string; red?: boolean }[] }) {
+  return (
+    <section>
+      <h2 className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">{title}</h2>
+      <ol className="mt-3 divide-y divide-line border-y border-line">
+        {rows.map(({ key, p, value, sub, red }, i) => (
+          <li key={key}>
+            <Link prefetch={false} href={`/t/${p.token.slug}/payouts/${p.round}`} className="flex items-center gap-3 py-2.5 hover:bg-ink/[0.03]">
+              <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
+              <CoinArt ticker={p.token.ticker} hue={p.token.hue} size={24} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-sm text-ink-2">
+                  {shortAddress(p.wallet)} <span className="text-ink-3">${p.token.ticker}</span>
+                </span>
+                <span className="block font-mono text-[11px] text-ink-3">{sub}</span>
+              </span>
+              <span className={`font-mono text-sm tabular ${red ? 'text-red' : 'text-mint'}`}>{value}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}

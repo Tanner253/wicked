@@ -1,0 +1,19 @@
+import { connection } from 'next/server'
+import { getLive, problems } from '@/live/server'
+
+/**
+ * For an uptime monitor: 200 while payouts can run, 503 with the reasons when
+ * something urgent is wrong. Point one at it, because the minute tick sends the
+ * alerts and can't report its own silence. Reads the database only, and shows
+ * nothing secret.
+ */
+
+export async function GET() {
+  await connection()
+  const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=15' }
+  const live = await getLive().catch(() => null)
+  if (!live) return Response.json({ ok: false, problems: [{ id: 'database', urgent: true, text: 'Live mode is off, or its database is unreachable.' }] }, { status: 503, headers })
+  const found = await problems(live).catch(() => [{ id: 'database', urgent: true, text: 'The database did not answer.' }])
+  const ok = !found.some(p => p.urgent)
+  return Response.json({ ok, problems: found }, { status: ok ? 200 : 503, headers })
+}

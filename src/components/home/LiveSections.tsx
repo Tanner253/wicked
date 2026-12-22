@@ -1,0 +1,150 @@
+'use client'
+
+import Link from 'next/link'
+import { CoinArt } from '@/components/site/CoinArt'
+import { Sparkline } from '@/components/market/Sparkline'
+import type { Listing } from '@/data/demo-universe'
+import { useListings } from '@/data/hooks'
+import { rulesSummary } from '@/engine/listing'
+import { winners } from '@/engine/ranking'
+import { ago, clock, compact, pct, shortAddress, sol } from '@/lib/format'
+
+/** Three live listings: the platform token, then whichever pay out soonest. */
+export function FeaturedTokens() {
+  const listings = useListings()
+  if (!listings) return <div className="h-64 animate-pulse rounded-2xl bg-deep/60" />
+  const [platform, ...rest] = listings
+  // The platform token has its own board just below, so the cards show the next three to pay.
+  const picks = rest.length ? [...rest].sort((a, b) => a.market.msLeft - b.market.msLeft).slice(0, 3) : [platform]
+
+  return (
+    <ul className={`grid divide-y divide-line border-y border-line md:divide-x md:divide-y-0 ${picks.length > 1 ? 'md:grid-cols-3' : ''}`}>
+      {picks.map(l => (
+        <li key={l.token.slug}>
+          <TokenTile listing={l} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function TokenTile({ listing }: { listing: Listing }) {
+  const { token, market } = listing
+  const ranked = market.ranked()
+  const lead = winners(ranked, market.rules)[0]
+  const progress = 1 - market.displayMsLeft / (market.rules.roundMinutes * 60_000)
+
+  return (
+    <Link href={`/t/${token.slug}`} className="group block p-5 hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-accent">
+      <div className="flex items-center gap-3">
+        <CoinArt ticker={token.ticker} hue={token.hue} size={40} />
+        <div className="min-w-0">
+          <p className="truncate font-semibold group-hover:text-white">{token.name}</p>
+          <p className="font-mono text-xs text-ink-3">${token.ticker}</p>
+          <p className="font-mono text-[11px] text-accent-text">{rulesSummary(market.rules)}</p>
+        </div>
+        <Sparkline prices={market.prices} className="ml-auto h-8 w-20" />
+      </div>
+      <div className="mt-5 flex items-end justify-between font-mono">
+        <div>
+          <p className="text-[11px] tracking-wider text-ink-3 uppercase">Round {market.round} pays in</p>
+          <p className="text-3xl tabular">{clock(market.displayMsLeft)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[11px] tracking-wider text-ink-3 uppercase">Pot</p>
+          <p className="text-xl tabular">
+            {sol(market.pot)} <span className="text-sm text-ink-3">SOL</span>
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 h-0.5 overflow-hidden rounded-full bg-line">
+        <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+      </div>
+      <p className="mt-3 text-sm text-ink-3">
+        {lead ? (
+          <>
+            First in line: <span className="font-mono text-ink-2">{shortAddress(lead.holder.wallet)}</span>{' '}
+            <span className="font-mono text-red">{pct(lead.verdict.drawdownPct)}</span>
+          </>
+        ) : (
+          'Nobody qualifies yet'
+        )}
+      </p>
+    </Link>
+  )
+}
+
+/** Platform totals across every listing. */
+export function PlatformStats() {
+  const listings = useListings()
+  const stats = listings ? totals(listings) : null
+  const items: [string, string][] = [
+    ['Paid to holders', stats ? `${sol(stats.paid, 2)} SOL` : '—'],
+    ['Rounds settled', stats ? String(stats.rounds) : '—'],
+    ['Wallets paid', stats ? String(stats.winners) : '—'],
+    ['Tokens burned', stats ? compact(stats.burned) : '—'],
+  ]
+  return (
+    <dl className="grid grid-cols-2 gap-y-6 md:grid-cols-4">
+      {items.map(([label, value]) => (
+        <div key={label} className="border-l border-line pl-4">
+          <dt className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">{label}</dt>
+          <dd className="display mt-1 text-3xl font-semibold tabular sm:text-5xl">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function totals(listings: Listing[]) {
+  const paidWallets = new Set<string>()
+  let paid = 0
+  let rounds = 0
+  let burned = 0
+  for (const { market } of listings) {
+    paid += market.paidOutSol
+    rounds += market.round - 1
+    burned += market.burnedTokens
+    for (const r of market.results) for (const w of r.winners) paidWallets.add(w.wallet)
+  }
+  return { paid, rounds, burned, winners: paidWallets.size }
+}
+
+/** The latest payouts on any listing. */
+export function RecentPayouts({ limit = 6 }: { limit?: number }) {
+  const listings = useListings()
+  if (!listings) return <div className="h-72 animate-pulse rounded-2xl bg-deep/60" />
+
+  const rows = listings
+    .flatMap(l => l.market.results.filter(r => r.winners.length).map(r => ({ l, r, age: l.market.now - r.at })))
+    .sort((a, b) => a.age - b.age)
+    .slice(0, limit)
+
+  return (
+    <ol className="divide-y divide-line border-y border-line">
+      {rows.map(({ l, r, age }) => (
+        <li key={`${l.token.slug}-${r.round}`} className="rise-in">
+          <Link prefetch={false} href={`/t/${l.token.slug}/payouts/${r.round}`} className="flex items-center gap-3 py-3 hover:bg-ink/[0.03]">
+            <CoinArt ticker={l.token.ticker} hue={l.token.hue} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">
+                <span className="font-semibold">${l.token.ticker}</span> <span className="text-ink-3">round {r.round}</span>
+              </span>
+              <span className="block font-mono text-[11px] whitespace-nowrap text-ink-3">
+                {shortAddress(r.winners[0].wallet)} <span className="text-red">{pct(r.winners[0].drawdownPct)}</span>
+                {r.winners.length > 1 && ` + ${r.winners.length - 1} more`}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block font-mono text-sm text-mint tabular">+{sol(r.winners.reduce((s, w) => s + w.sol, 0))} SOL</span>
+              <span className="block font-mono text-[11px] text-ink-3">
+                {r.winners.length > 1 ? 'total · ' : ''}
+                {ago(age)}
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  )
+}

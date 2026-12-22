@@ -1,0 +1,109 @@
+import { ImageResponse } from 'next/og'
+import { connection } from 'next/server'
+import { findListed } from '@/data/tokens'
+import { tokenRules } from '@/data/token-rules'
+import { demoRound } from '@/demo/rounds'
+import { IS_LIVE } from '@/live/public'
+import { liveRound } from '@/live/server'
+import { capOf } from '@/lib/cap'
+import { depth, shortAddress, sol } from '@/lib/format'
+import { OG, OG_SIZE, OgChart, OgFrame, ogArt, ogFonts } from '@/lib/og'
+import { SITE_URL } from '@/lib/site'
+
+export const alt = 'A Wicked payout card: the hour before the payout, who was paid, how far under water they were, and how much.'
+export const size = OG_SIZE
+export const contentType = 'image/png'
+
+const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
+const CHART = { w: 580, h: 300 }
+
+/** The share card for one payout round, drawn from the round's own price data. */
+export default async function RoundCard({ params }: { params: Promise<{ slug: string; round: string }> }) {
+  const { slug, round } = await params
+  const token = findListed(slug)
+  let data = null
+  if (token && IS_LIVE) {
+    await connection()
+    data = await liveRound(Number(round))
+  } else if (token) {
+    data = await demoRound(slug, Number(round))
+  }
+  const [fonts, { mark }] = await Promise.all([ogFonts(), ogArt()])
+
+  if (!token || !data) {
+    return new ImageResponse(
+      (
+        <OgFrame mark={mark}>
+          <div style={{ display: 'flex', alignItems: 'center', fontSize: 64, fontWeight: 800 }}>No such round.</div>
+        </OgFrame>
+      ),
+      // The round may still settle: look again in a minute.
+      { ...size, fonts, headers: { 'Cache-Control': 'public, max-age=60, s-maxage=60' } },
+    )
+  }
+
+  const { result: r, prices, from, payoutPrice, buys } = data
+  const status = r.status ?? (r.winners.length ? 'paid' : 'rollover')
+  const top = status === 'paid' ? r.winners[0] : undefined
+  const entry = top ? payoutPrice / (1 + top.drawdownPct / 100) : null
+  const host = SITE_URL.replace(/^https?:\/\//, '')
+  const label = { fontFamily: OG.mono, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' as const, color: OG.ink3 }
+
+  return new ImageResponse(
+    (
+      <OgFrame
+        mark={mark}
+        tag={
+          <>
+            {!IS_LIVE && <span style={{ color: OG.amber }}>Demo</span>}
+            {!IS_LIVE && <span style={{ margin: '0 12px' }}>·</span>}
+            <span>{`$${token.ticker} · round ${r.round}`}</span>
+          </>
+        }
+        footer={`${host}/t/${slug}/payouts/${r.round}`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 470, paddingRight: 32 }}>
+          {top ? (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', ...label }}>{`Paid when round ${r.round} ended · ${PLACE[top.place - 1]} place`}</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: OG.mint }}>
+                <span style={{ fontSize: 96, letterSpacing: -5 }}>{`+${sol(top.sol)}`}</span>
+                <span style={{ marginLeft: 14, fontSize: 34, color: OG.ink2 }}>SOL</span>
+              </div>
+              <div style={{ display: 'flex', marginTop: 14, fontSize: 29, fontWeight: 600, lineHeight: 1.2 }}>
+                {`${shortAddress(top.wallet)} was ${depth(top.drawdownPct)} below its counted average buy at 0:00, and never sold or sent.`}
+              </div>
+              {/* The left column fits about 40 mono characters: the cap note gets its own line. */}
+              <div style={{ display: 'flex', flexDirection: 'column', marginTop: 22, fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>
+                <span>{`pot ${sol(r.potBefore)} SOL · ${r.winners.length} paid · ${r.split.burn > 0 ? `burn ${sol(r.split.burn)} SOL` : 'no burn'}`}</span>
+                {capOf(r.potBefore, r.winners, tokenRules(token)).capped[0] && (
+                  <span style={{ marginTop: 6, color: OG.amber }}>1st capped at what it was down</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', ...label }}>No payout at 0:00</div>
+              <div style={{ display: 'flex', marginTop: 14, fontSize: 76, fontWeight: 800, lineHeight: 0.95, letterSpacing: -2 }}>{r.practice ? 'Practice round.' : 'Pot rolled over.'}</div>
+              <div style={{ display: 'flex', marginTop: 20, fontSize: 30, fontWeight: 600, lineHeight: 1.22, color: OG.ink2 }}>
+                {`${status === 'rollover' ? 'Nobody qualified.' : r.practice ? 'Payouts are off, so nothing was sent.' : status === 'paused' ? 'Payouts were paused.' : 'Nothing was sent.'} ${sol(r.potBefore)} SOL carries into round ${r.round + 1}.`}
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1, borderLeft: `1px solid ${OG.line}`, paddingLeft: 32 }}>
+          <OgChart
+            spec={{ prices, from, to: r.at, entry, buys }}
+            wallet={top ? shortAddress(top.wallet) : null}
+            drawdownPct={top?.drawdownPct ?? null}
+            paid={top?.sol ?? null}
+            w={CHART.w}
+            h={CHART.h}
+          />
+        </div>
+      </OgFrame>
+    ),
+    // A settled round never changes, so the CDN keeps the card for good.
+    { ...size, fonts, headers: { 'Cache-Control': 'public, max-age=86400, s-maxage=31536000, immutable' } },
+  )
+}

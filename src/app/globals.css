@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+/*
+ * Wicked's palette is the four inks of its poster: paper black, cream,
+ * dynamite red and shadow violet. Violet is for the brand and actions; mint
+ * means qualifies / paid, amber is the clock, red is down or out.
+ * Flat surfaces and hairlines; no glows, blurs or gradients for decoration.
+ */
+@theme {
+  --color-abyss: #18181a;
+  --color-deep: #1e1e21;
+  --color-sea: #252529;
+  --color-haze: #303036;
+  --color-line: #ebe0ca1c;
+  --color-line-strong: #ebe0ca36;
+  --color-ink: #ebe0ca;
+  --color-ink-2: #c3baa8;
+  --color-ink-3: #9d9689;
+  --color-accent: #9548e4;
+  --color-accent-2: #7b34c6;
+  --color-accent-text: #b78cf0;
+  --color-mint: #30d158;
+  --color-red: #ec4a57;
+  /* Red for small text on a red tint, where #ec4a57 falls under 4.5:1. */
+  --color-red-text: #f2737d;
+  --color-amber: #ffbd4a;
+  --font-sans: var(--font-bricolage);
+  --font-display: var(--font-bricolage);
+  --font-mono: var(--font-jetbrains);
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-abyss);
+}
+
+body {
+  color: var(--color-ink);
+  background: var(--color-abyss);
+}
+
+/* One visible focus ring everywhere, in an ink that shows on each band. Components may set their own. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent-text);
+    outline-offset: 2px;
+  }
+  .on-cream :focus-visible {
+    outline-color: var(--color-abyss);
+  }
+  .on-violet :focus-visible {
+    outline-color: #fff;
+  }
+}
+
+::selection {
+  background: #9548e466;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The display face is a variable font: tighter and a touch condensed for headlines. */
+.display {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96, "wdth" 90;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Hairline grid used behind the water, drawn once in CSS rather than per frame. */
+.depth-grid {
+  background-image: linear-gradient(to bottom, var(--color-line) 1px, transparent 1px);
+  background-size: 100% 20%;
+}
+
+.hold-zone {
+  background-image: repeating-linear-gradient(135deg, #ffbd4a14 0 6px, transparent 6px 14px);
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in 300ms ease-out both; }
+
+/* A wallet getting paid: a spout shoots up from the bubble. */
+@keyframes blast {
+  0% { transform: scaleY(0); opacity: 0; }
+  15% { opacity: 1; }
+  60% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+.blast {
+  transform-origin: bottom;
+  animation: blast 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes blast-label {
+  0% { transform: translate(-50%, 0); opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(-50%, -36px); opacity: 0; }
+}
+.blast-label { animation: blast-label 3s ease-out both; }
+
+@keyframes bob {
+  0%, 100% { transform: translate(-50%, -50%); }
+  50% { transform: translate(-50%, calc(-50% - 3px)); }
+}
+.bob { animation: bob 3.2s ease-in-out infinite; }
+
+/* The pot going off at 0:00. */
+@keyframes kaboom {
+  0% { transform: scale(1); }
+  12% { transform: scale(1.35) rotate(-6deg); }
+  24% { transform: scale(0.9) rotate(5deg); }
+  40% { transform: scale(1.1) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+.kaboom { animation: kaboom 900ms ease-out; }
+@keyframes kaboom-ring {
+  from { transform: scale(0.4); opacity: 0.9; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+.kaboom-ring { animation: kaboom-ring 900ms ease-out both; }
+
+/* A payout landing on a chart point. */
+@keyframes svg-burst {
+  from { transform: scale(0.4); opacity: 0.95; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+.svg-burst { transform-box: fill-box; transform-origin: center; animation: svg-burst 1100ms ease-out both; }
+
+/* A payout: a flat cream flash down the pay column, like a second ink pass. Not a glow. */
+@keyframes pay-flash {
+  0% { opacity: 0; }
+  12% { opacity: 0.22; }
+  100% { opacity: 0; }
+}
+.pay-flash { animation: pay-flash 460ms ease-out both; }
+@keyframes net-pop {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+.net-pop { animation: net-pop 380ms ease-out both; display: inline-block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in, .blast, .blast-label, .bob, .kaboom, .kaboom-ring, .svg-burst, .pay-flash, .net-pop, .animate-pulse {
+    animation: none;
+  }
+  .pay-flash { opacity: 0; }
+  .blast { opacity: 0.8; transform: none; }
+  /* Values still update; they just don't glide. */
+  *, ::before, ::after { transition-duration: 0s !important; }
+}

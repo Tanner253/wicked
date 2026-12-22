@@ -1,0 +1,141 @@
+import bs58 from 'bs58'
+import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
+import { rowTime, settledRow, type SignatureInfo, type SignatureSource } from './backfill'
+import { accountKeys, type RawTransaction } from './parse'
+import type { LiveStore } from './store'
+
+/**
+ * Creator fees someone else released.
+ *
+ * Anyone can make pump.fun pay a coin's waiting creator fees to whoever they
+ * belong to. The SOL lands in the payout wallet all the same, but no claim of
+ * ours brought it, so nothing would add it to the pot. This walks the payout
+ * wallet's transactions and adds what each such release brought.
+ *
+ * A walk starts at the newest transaction and goes back to where the last one
+ * started, a part at a time over as many ticks as it takes, so a pile of spam
+ * only makes it take longer. A release counts once: its amount is added and the
+ * walk moved past it in one step, which only works while the walk is still
+ * where this run found it. Transactions the payout wallet signed are skipped, because a claim is counted
+ * where it is made, and so is SOL that arrives any other way: that is the
+ * operator's own.
+ */
+
+/** pump.fun and PumpSwap instructions that pay creator fees out: their first eight bytes, in hex. */
+const RELEASES: ReadonlySet<string> = new Set([
+  '1416567bc61cdb84', // collect_creator_fee
+  'cf118af204221338', // collect_creator_fee_v2
+  'a572670079cef751', // distribute_creator_fees
+  'ffcb134ff444089f', // distribute_creator_fees_v2
+  'a039592ab58b2b42', // collect_coin_creator_fee
+])
+
+const PAGE = 1000
+/** Rows looked at between two writes, and how many are fetched at once. */
+const CHUNK = 96
+const CONCURRENCY = 12
+/** A listed transaction still missing after this long was dropped by the chain, not delayed by the RPC. */
+const MISSING_AFTER_MS = 10 * 60_000
+
+/** SOL (in lamports) of creator fees a transaction somebody else signed paid to `payer`. */
+export function releasedTo(tx: RawTransaction, payer: string): number {
+  if (!tx.meta || tx.meta.err != null) return 0
+  const keys = accountKeys(tx)
+  const signers = tx.transaction.message.header?.numRequiredSignatures ?? 1
+  const at = keys.indexOf(payer)
+  if (at < signers) return 0
+  const releases = [...(tx.transaction.message.instructions ?? []), ...(tx.meta.innerInstructions ?? []).flatMap(g => g.instructions)].some(ix => {
+    const program = ix.programId ?? (ix.programIdIndex != null ? keys[ix.programIdIndex] : undefined)
+    if ((program !== PUMP_PROGRAM && program !== PUMP_AMM_PROGRAM) || !ix.data) return false
+    return RELEASES.has(Buffer.from(bs58.decode(ix.data).subarray(0, 8)).toString('hex'))
+  })
+  if (!releases) return 0
+  return Math.max(0, (tx.meta.postBalances?.[at] ?? 0) - (tx.meta.preBalances?.[at] ?? 0))
+}
+
+export async function creditReleasedFees(
+  store: LiveStore,
+  rpc: SignatureSource,
+  payer: string,
+  start: number,
+  now: number,
+  { maxFetch = 2_000, maxMs = 15_000 }: { maxFetch?: number; maxMs?: number } = {},
+): Promise<string[]> {
+  const meta = await store.meta(start)
+  const cursor = meta.feeCursor
+  if (cursor == null) {
+    // First look: whatever this wallet received before is not the pot's.
+    const [newest] = await rpc.signatures(payer, { limit: 1 })
+    await store.applyMeta({ feeWalk: { cursor: null, before: null } }, {}, { feeCursor: newest?.signature ?? '', feeCursorSlot: newest?.slot ?? 0 })
+    return []
+  }
+
+  const notes: string[] = []
+  const stopAt = Date.now() + maxMs
+  let budget = maxFetch
+  /** How far this walk has got, as stored; and the row the next list starts after. */
+  let before = meta.feeBefore ?? null
+  let from = before
+  let top = { signature: meta.feeTop ?? '', slot: meta.feeTopSlot ?? 0 }
+  while (budget > 0 && Date.now() < stopAt) {
+    const slot = Math.max(top.slot, meta.feeCursorSlot ?? 0)
+    const page = await rpc.signatures(payer, { before: from ?? undefined, until: cursor || undefined, limit: PAGE, ...(slot ? { minContextSlot: slot } : {}) })
+    // A node that doesn't know the cursor lists past it, and fees already counted would count again.
+    if (page.some(s => s.signature === cursor || (s.slot ?? 0) < (meta.feeCursorSlot ?? 0))) {
+      return [...notes, 'fees released by others: this node does not know the last one counted, trying again']
+    }
+    const last = page.length < PAGE
+    from = page.at(-1)?.signature ?? from
+    let rows = page
+    if (before == null) {
+      // Leave the newest for later: a node can list an older transaction after a newer one.
+      const settled = settledRow(page, now)
+      if (!settled && last) return notes
+      if (!settled) continue
+      rows = page.slice(page.indexOf(settled))
+      top = { signature: settled.signature, slot: settled.slot ?? 0 }
+    }
+
+    for (let i = 0; i === 0 || i < rows.length; i += CHUNK) {
+      const chunk = rows.slice(i, i + CHUNK)
+      const { lamports, read, lost } = await readReleases(rpc, chunk, payer, now)
+      budget -= chunk.filter(s => s.err == null).length
+      const done = last && i + CHUNK >= rows.length && read === chunk.length
+      const at = read > 0 ? chunk[read - 1].signature : before
+      if (!done && at === before) return notes
+      const moved = await store.applyMeta(
+        { feeWalk: { cursor, before } },
+        { potSol: lamports / 1e9 },
+        done
+          ? { feeCursor: top.signature, feeCursorSlot: top.slot, feeTop: null, feeTopSlot: 0, feeBefore: null, feeWalkAt: 0 }
+          : { feeTop: top.signature, feeTopSlot: top.slot, feeBefore: at, feeWalkAt: meta.feeWalkAt || now },
+      )
+      // Another instance is walking too, and has counted these.
+      if (!moved) return notes
+      if (lamports > 0) notes.push(`added ${lamports / 1e9} SOL of creator fees someone else released`)
+      if (lost > 0) notes.push(`payout wallet: the RPC can't show ${lost} transaction(s) more than ten minutes old, so any creator fees in them aren't in the pot`)
+      if (done || read < chunk.length) return notes
+      before = at
+      if (budget <= 0 || Date.now() >= stopAt) break
+    }
+    from = before
+  }
+  return [...notes, "fees released by others: still going through the payout wallet's transactions"]
+}
+
+/** What these rows released, up to the first one the RPC can't show yet, and how many rows that covers. */
+async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[], payer: string, now: number): Promise<{ lamports: number; read: number; lost: number }> {
+  let lamports = 0
+  let lost = 0
+  for (let i = 0; i < rows.length; i += CONCURRENCY) {
+    const batch = rows.slice(i, i + CONCURRENCY)
+    const got = await Promise.all(batch.map(s => (s.err == null ? rpc.transaction(s.signature) : null)))
+    for (const [j, s] of batch.entries()) {
+      const tx = got[j]
+      if (s.err == null && tx == null && rowTime(s) > now - MISSING_AFTER_MS) return { lamports, read: i + j, lost }
+      if (s.err == null && tx == null) lost++
+      if (tx) lamports += releasedTo(tx, payer)
+    }
+  }
+  return { lamports, read: rows.length, lost }
+}

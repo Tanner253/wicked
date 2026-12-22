@@ -1,0 +1,407 @@
+import 'server-only'
+import { cacheLife } from 'next/cache'
+import { alertOn } from './alerts'
+import { auditAccounts } from './audit'
+import { backfill } from './backfill'
+import { RawRpc, SolanaChain } from './chain'
+import { firstRoundStart, lastEndedRound, roundEnd } from './clock'
+import { liveConfig, type LiveConfig } from './config'
+import { errorText, hideSecrets } from './errors'
+import { creditReleasedFees } from './fees'
+import type { StoredHolder } from './fold'
+import { findProblems, type Problem } from './health'
+import { INGEST_MARGIN_MS } from './mature'
+import { MongoStore } from './mongo'
+import { LIVE_TOKEN } from './public'
+import { finishClaim, roundLengthChanged, runBurn, settleDue, type SettleDeps, type SettleReport } from './settle'
+import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
+import { FINAL_STATUSES } from './store'
+
+/**
+ * Live mode's services for route handlers: the store, the chain, and the
+ * maintenance every trigger shares. Built once per server instance.
+ */
+
+export interface Live {
+  config: LiveConfig
+  store: MongoStore
+  /** Null without an RPC URL or a usable payout key; `chainError` says why. */
+  chain: SolanaChain | null
+  chainError: string | null
+  rpc: RawRpc | null
+  deps: SettleDeps
+}
+
+let cached: Promise<Live> | null = null
+
+/** Null when the site runs the demo, or live mode has no database yet. */
+export async function getLive(): Promise<Live | null> {
+  const config = liveConfig()
+  if (!config?.mongoUri) return null
+  cached ??= open(config).catch(err => {
+    cached = null
+    throw err
+  })
+  return cached
+}
+
+async function open(config: LiveConfig): Promise<Live> {
+  hideSecrets([
+    config.payoutKey, config.mongoUri, config.webhookSecret, config.cronSecret, config.jupiterKey, config.alerts.telegramToken,
+    // An address can carry a key: hide it whole, and each part that could be the key.
+    ...[config.rpcUrl, config.jupiterUrl, config.alerts.webhookUrl].filter(u => u != null).flatMap(u => {
+      const { searchParams, pathname, username, password } = new URL(u)
+      return [u, ...searchParams.values(), ...pathname.split('/'), username, password]
+    }),
+  ])
+  const store = await MongoStore.open(config.mongoUri!, config.mongoDb, config.mint)
+  let chain: SolanaChain | null = null
+  let chainError: string | null = null
+  if (!config.rpcUrl) chainError = 'SOLANA_RPC_URL is not set'
+  else if (!config.payoutKey) chainError = 'PAYOUT_WALLET_PRIVATE_KEY is not set'
+  else {
+    try {
+      chain = new SolanaChain({
+        rpcUrl: config.rpcUrl,
+        secretKey: config.payoutKey,
+        mint: config.mint,
+        priorityMicroLamports: config.priorityMicroLamports,
+        jupiterUrl: config.jupiterUrl,
+        jupiterKey: config.jupiterKey,
+      })
+    } catch (err) {
+      // Never echo the key: only the reason.
+      chainError = err instanceof Error && /64-byte/.test(err.message) ? err.message : 'PAYOUT_WALLET_PRIVATE_KEY could not be read'
+    }
+  }
+  const rpc = config.rpcUrl ? new RawRpc(config.rpcUrl) : null
+  return {
+    config,
+    store,
+    chain,
+    chainError,
+    rpc,
+    deps: {
+      mint: config.mint,
+      store,
+      chain,
+      rpc,
+      rules: config.rules,
+      config: {
+        payoutsEnabled: config.payoutsEnabled,
+        excludeWallets: config.excludeWallets,
+        minPayoutSol: config.minPayoutSol,
+        platformWallet: config.platformWallet,
+        burnEnabled: config.burnEnabled,
+        minBurnSol: config.minBurnSol,
+        reserveSol: config.reserveSol,
+      },
+    },
+  }
+}
+
+const FEES_FRESH_MS = 20_000
+const PAGE_SYNC_MS = 10_000
+/** How often a waiting round may be polled for, across all instances. */
+const DUE_SYNC_MS = 3_000
+/** How long one call keeps retrying a payout that hit a passing fault. Leaves the rest of the minute for the last try to finish. */
+const RETRY_FOR_MS = 20_000
+
+/** Most transactions one poll fetches while a round waits, and once a minute. With the webhook on, nearly all are stored already. */
+const DUE_FETCH = 600
+const TICK_FETCH = 1_500
+/** How long before 0:00 the leaders' token accounts are first checked, so a payout has little left to look up. */
+const AUDIT_BEFORE_MS = 150_000
+const AUDIT_LEADERS = 10
+/** Counted from when their balances are in, so one that takes long to answer leaves time for the others. */
+const AUDIT_MS = 10_000
+const AUDIT_FETCH = 1_500
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** Re-reads unclaimed creator fees for the pot display, at most every 20 seconds across all instances. */
+async function refreshFees(live: Live, now: number) {
+  if (!live.chain) return
+  if (!(await live.store.applyMeta({ feesCheckedBefore: now - FEES_FRESH_MS }, {}, { pendingFeesAt: now }))) return
+  const fees = await live.chain.pendingFeesSol().catch(() => null)
+  if (fees != null) await live.store.setMeta({ pendingFeesSol: fees })
+}
+
+/** Reads the payout wallet's balance and fee route for the health check, at most every 5 minutes. */
+async function refreshWallet(live: Live, now: number) {
+  if (!live.chain) return
+  if (!(await live.store.applyMeta({ walletCheckedBefore: now - 5 * 60_000 }, {}, { walletCheckedAt: now }))) return
+  const owed = async () => {
+    const m = await live.store.meta(now)
+    return m.claim || m.burn ? null : m.potSol + m.burnOwedSol
+  }
+  const before = await owed()
+  const [sol, route] = await Promise.allSettled([live.chain.walletSol(), live.chain.feeRoute()])
+  const after = await owed()
+  await live.store.setMeta({
+    ...(sol.status === 'fulfilled' ? { walletSol: sol.value } : {}),
+    // Only when no claim, payout or buyback moved SOL while it was read.
+    ...(sol.status === 'fulfilled' && after != null && after === before ? { walletSpareSol: sol.value - after } : {}),
+    ...(route.status === 'fulfilled' ? { feeRouteProblem: route.value.kind === 'none' ? route.value.reason : null, feeShared: route.value.kind === 'shared' } : {}),
+  })
+}
+
+const poll = (live: Live, now: number, maxFetch: number, prove: boolean) =>
+  backfill(live.store, live.rpc!, live.config.mint, { maxFetch, now, prove, roundMinutes: live.config.rules.roundMinutes })
+
+/**
+ * Pays any round that has ended. Cheap when nothing is due: one read.
+ *
+ * Before paying, it polls the chain itself: only a poll shows that no trade is
+ * missing, and this way a round pays about 20 seconds after 0:00 instead of
+ * waiting for the next tick. `polled` says the caller just made one. While the
+ * ledger isn't there yet, or a payout hits a passing fault, it tries again for
+ * a while instead of leaving the winners to the next trigger.
+ */
+export async function settleIfDue(live: Live, now = Date.now(), polled = false): Promise<SettleReport | null> {
+  const minutes = live.config.rules.roundMinutes
+  const meta = await live.store.meta(firstRoundStart(now, minutes), minutes)
+  if (roundLengthChanged(meta, minutes)) return null
+  const due = lastEndedRound(now, meta.start, minutes)
+  if (meta.lastSettledRound >= due) return null
+
+  const complete = roundEnd(due, meta.start, minutes) + INGEST_MARGIN_MS
+  const behind = async () => live.rpc != null && (await live.store.meta(meta.start)).ingestedUntil < complete
+  let polling = polled
+  if (!polled && now >= complete && (await behind())) {
+    // One poll at a time: whoever loses this leaves the round to the winner.
+    if (!(await live.store.applyMeta({ syncedBefore: now - DUE_SYNC_MS }, {}, { lastSyncAt: now }))) return null
+    await poll(live, now, DUE_FETCH, true)
+    polling = true
+  }
+
+  let report = await settleDue(live.deps)
+  while ((report.retry || (report.waiting && polling)) && Date.now() - now < RETRY_FOR_MS) {
+    await sleep(1_500)
+    if (report.waiting && live.rpc) await poll(live, Date.now(), DUE_FETCH, true)
+    report = await settleDue(live.deps)
+  }
+  // A payout changes the pot; show the new one straight away. Waiting for trades changes nothing.
+  if (!report.waiting && live.config.payoutsEnabled) await live.store.setMeta({ pendingFeesSol: 0, pendingFeesAt: 0 })
+  return report
+}
+
+/**
+ * Checks the token accounts of everyone near the front of the line for
+ * transfers the coin's own list can't show (audit.ts), twice before each 0:00.
+ * A payout checks its winners again; this leaves it only the last few minutes.
+ */
+async function auditLeaders(live: Live, by: number): Promise<string[]> {
+  const { chain, rpc, store, config } = live
+  if (!chain || !rpc) return []
+  const now = Date.now()
+  const minutes = config.rules.roundMinutes
+  const meta = await store.meta(firstRoundStart(now, minutes), minutes)
+  const next = roundEnd(lastEndedRound(now, meta.start, minutes) + 1, meta.start, minutes)
+  if (!meta.historyDone || (next - now > AUDIT_BEFORE_MS && !meta.auditBehind)) return []
+
+  const { rows, stored } = await buildSnapshot(store, { mint: config.mint, rules: config.rules, now, payoutsOn: config.payoutsEnabled, exclude: await excluded(live) })
+  const leaders = [...rows.values()].filter(x => x.place != null && x.verdict.eligible).sort((a, b) => a.place! - b.place!).slice(0, AUDIT_LEADERS).map(x => x.holder.wallet)
+  if (leaders.length === 0) return []
+  const held = await chain.tokenBalances(leaders, Math.max(...leaders.map(w => stored.get(w)?.slot ?? 0)))
+  const found = await auditAccounts(store, rpc, config.mint, [...held].map(([wallet, h]) => ({ wallet, ...h })), { now, roundMinutes: minutes, maxFetch: AUDIT_FETCH, stopAt: Math.min(Date.now() + AUDIT_MS, by) })
+  const auditBehind = found.complete.size < leaders.length
+  if (auditBehind !== meta.auditBehind) await store.setMeta({ auditBehind })
+  return [
+    ...(found.events > 0 ? [`found ${found.events} token move(s) by the leaders that the coin's own list doesn't show`] : []),
+    ...[...found.short].map(w => `${w} holds less than its trades say: marked as moved out`),
+    ...(auditBehind ? [`${leaders.length - found.complete.size} of the first ${leaders.length} in line still have transactions to check`] : []),
+  ]
+}
+
+/** What a page view may do after its response is sent. */
+export async function afterView(live: Live) {
+  const now = Date.now()
+  await Promise.allSettled([
+    settleIfDue(live, now),
+    refreshFees(live, now),
+    // Without a webhook, page views keep trades flowing between ticks.
+    !live.config.webhookSecret && live.rpc && (await live.store.applyMeta({ syncedBefore: now - PAGE_SYNC_MS }, {}, { lastSyncAt: now })) ? poll(live, now, 20, false) : null,
+  ])
+}
+
+/**
+ * The scheduled tick: catch up, pay, burn, and report what needs attention.
+ * Runs after the response is sent, because free schedulers hang up long before
+ * a payout confirms. What it did is kept in meta and shown by /api/live/status.
+ */
+export async function tick(live: Live) {
+  const now = Date.now()
+  const { store, config } = live
+  const minutes = config.rules.roundMinutes
+  const notes: string[] = []
+  const step = async <T>(name: string, run: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await run()
+    } catch (err) {
+      notes.push(`${name}: ${errorText(err)}`)
+    }
+  }
+  const meta = await store.meta(firstRoundStart(now, minutes), minutes)
+  await store.setMeta({ lastTickAt: now })
+
+  // Schedulers ping on the minute, which is exactly when rounds end. Wait out the
+  // settling margin here rather than leave an unwatched round to the next minute.
+  const due = lastEndedRound(now, meta.start, minutes)
+  const wait = roundEnd(due, meta.start, minutes) + INGEST_MARGIN_MS + 500 - now
+  if (live.rpc && meta.lastSettledRound < due && wait > 0) await sleep(wait)
+
+  const at = Date.now()
+  const [polled, released] = await Promise.all([
+    live.rpc
+      ? step('poll', async () => {
+          await store.setMeta({ lastSyncAt: at })
+          return poll(live, at, TICK_FETCH, true)
+        })
+      : undefined,
+    live.rpc && live.chain ? step('released fees', () => creditReleasedFees(store, live.rpc!, live.chain!.payer, meta.start, at)) : undefined,
+  ])
+  if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
+  notes.push(...(released ?? []))
+  notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null)))?.notes ?? []))
+  notes.push(...((await step('claim', () => finishClaim(live.deps))) ?? []))
+  notes.push(...((await step('burn', () => runBurn(live.deps))) ?? []))
+  notes.push(...((await step('audit', () => auditLeaders(live, now + 50_000))) ?? []))
+  await step('fees', () => refreshFees(live, at))
+  await step('wallet', () => refreshWallet(live, at))
+  await step('alerts', async () => {
+    const sent = await alertOn(store, config.alerts, await problems(live), `$${LIVE_TOKEN?.ticker ?? ''}`.trim(), Date.now())
+    if (sent.length) notes.push(`alerted: ${sent.join(', ')}`)
+  })
+  await store.setMeta({ lastTickNotes: notes.slice(-20) })
+  return notes
+}
+
+/** What needs the operator's attention right now. */
+export async function problems(live: Live, now = Date.now()): Promise<Problem[]> {
+  const { config } = live
+  const minutes = config.rules.roundMinutes
+  const [meta, rounds] = await Promise.all([live.store.meta(firstRoundStart(now, minutes), minutes), live.store.rounds(5)])
+  return findProblems({
+    meta,
+    rounds,
+    rules: config.rules,
+    now,
+    payoutsEnabled: config.payoutsEnabled,
+    chainError: live.chainError,
+    listingErrors: config.listingErrors,
+    webhook: config.webhookSecret != null,
+    launcherKnown: config.excludeWallets.length > 0,
+    reserveSol: config.reserveSol,
+  })
+}
+
+export interface LiveRound {
+  result: LiveResult
+  prices: { at: number; price: number }[]
+  from: number
+  payoutPrice: number
+  buys: number[]
+}
+
+/**
+ * A finished round for its share page and card. A finished round never
+ * changes, so it is cached for good; an open one is looked up again within seconds.
+ */
+export async function liveRound(n: number): Promise<LiveRound | null> {
+  'use cache'
+  if (!Number.isInteger(n) || n < 1) return null
+  const live = await getLive()
+  if (!live) {
+    cacheLife('seconds')
+    return null
+  }
+  const doc = await live.store.round(n)
+  if (!doc || !FINAL_STATUSES.has(doc.status)) {
+    cacheLife('seconds')
+    return null
+  }
+  cacheLife('max')
+  const result = toResult(doc)
+  const to = result.at
+  const top = doc.winners[0] ?? doc.practice?.winners[0]
+  const buys = top ? ((await live.store.eventsOf([top.wallet])).filter(e => e.kind === 'buy' && e.at <= to).map(e => e.at).sort((a, b) => a - b).slice(-8)) : []
+  const from = Math.max(to - 6 * 3_600_000, Math.min(to - 3_600_000, (buys[0] ?? to) - 5 * 60_000))
+  const step = Math.max(5_000, Math.ceil((to - from) / 180))
+  const [inWindow, before] = await Promise.all([live.store.pricePoints(from, to, step), live.store.lastTradeAt(from)])
+  const prices: { at: number; price: number }[] = before && before.tokens > 0 ? [{ at: from, price: before.sol / before.tokens }] : []
+  for (const p of inWindow) {
+    const last = prices[prices.length - 1]
+    if (last && Math.floor(last.at / step) === Math.floor(p.at / step)) prices[prices.length - 1] = p
+    else prices.push(p)
+  }
+  return { result, prices, from, payoutPrice: doc.price, buys }
+}
+
+let snap: { at: number; value: Promise<Standing> } | null = null
+const SNAP_MS = 1_500
+
+/**
+ * Every holder, kept in this instance's memory. After the first full read it
+ * asks the database only for holders written since the last look (with a
+ * minute of overlap for slow writes), and re-reads everything every 10 minutes.
+ * Without this, each snapshot would read every holder document.
+ */
+const HOLDER_OVERLAP_MS = 60_000
+const HOLDER_FULL_MS = 10 * 60_000
+let holderCache: { mint: string; byWallet: Map<string, StoredHolder>; syncedAt: number; fullAt: number } | null = null
+
+async function cachedHolders(live: Live, now = Date.now()): Promise<StoredHolder[]> {
+  const c = holderCache
+  if (!c || c.mint !== live.config.mint || now - c.fullAt > HOLDER_FULL_MS) {
+    const all = await live.store.holders()
+    holderCache = { mint: live.config.mint, byWallet: new Map(all.map(h => [h.wallet, h])), syncedAt: now, fullAt: now }
+    return all
+  }
+  const changed = await live.store.holdersChangedSince(c.syncedAt - HOLDER_OVERLAP_MS)
+  for (const h of changed) c.byWallet.set(h.wallet, h)
+  c.syncedAt = now
+  return [...c.byWallet.values()].filter(h => h.balance > 0 || h.bought > 0)
+}
+
+/** A finished round's receipt, exactly as it was fingerprinted. */
+export async function liveReceipt(n: number): Promise<string | null> {
+  if (!Number.isInteger(n) || n < 1) return null
+  const live = await getLive()
+  const doc = await live?.store.round(n)
+  if (!live || !doc?.receipt || !FINAL_STATUSES.has(doc.status)) return null
+  return live.store.receipt(n, doc.receipt)
+}
+
+/** Wallets never shown in line or paid. The coin's creator is read once per instance; until it can be, the rest still apply. */
+async function excluded(live: Live): Promise<string[]> {
+  const creator = await live.chain?.coinCreator().catch(() => null)
+  return [live.chain?.payer, live.config.platformWallet, creator, ...live.config.excludeWallets].filter((w): w is string => !!w)
+}
+
+/** The state every page polls. Shared within an instance for 1.5 seconds. */
+export function snapshot(live: Live, now = Date.now()): Promise<LiveSnapshot> {
+  return standing(live, now).then(s => s.snapshot)
+}
+
+function standing(live: Live, now: number): Promise<Standing> {
+  if (snap && now - snap.at < SNAP_MS) return snap.value
+  const value = Promise.all([cachedHolders(live, now), excluded(live)]).then(([holders, exclude]) =>
+    buildSnapshot(live.store, {
+      holders,
+      mint: live.config.mint,
+      rules: live.config.rules,
+      now,
+      payoutsOn: live.config.payoutsEnabled && live.chain != null,
+      exclude,
+    }),
+  )
+  snap = { at: now, value }
+  value.catch(() => (snap = null))
+  return value
+}
+
+/** Where any one wallet stands, including those too far down to be on the board. */
+export async function lookUp(live: Live, wallet: string, now = Date.now()): Promise<WalletAnswer> {
+  return standOf(await standing(live, now), wallet)
+}

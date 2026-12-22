@@ -1,0 +1,92 @@
+/**
+ * Geometry for the payout chart, shared by the live hero and the share cards
+ * so both tell the same story: where the deepest bag bought (green), how far
+ * the price fell below its average buy (red), and the payout at 0:00 (amber).
+ * The x axis is time, so markers land exactly where things happened.
+ */
+export interface PricePoint {
+  at: number
+  price: number
+}
+
+export interface ChartSpec {
+  /** Price samples, oldest first. */
+  prices: PricePoint[]
+  /** Left edge of the chart, unix ms. */
+  from: number
+  /** Right edge: the payout moment (0:00), unix ms. May be after the last price. */
+  to: number
+  /** Average buy of the wallet in focus, or null. */
+  entry: number | null
+  /** Times that wallet bought. */
+  buys: number[]
+}
+
+export interface ChartGeometry {
+  line: string
+  /** Area between the price and the average buy where the price is below it. */
+  under: string | null
+  entryY: number | null
+  /** The last price point. */
+  end: [number, number]
+  /** X of the right edge (0:00). */
+  payoutX: number
+  /** Buy markers on the price line, oldest first. */
+  buys: [number, number][]
+  /** Index into `buys` of the highest buy, the one worth a label. */
+  topBuy: number
+}
+
+const f = (n: number) => n.toFixed(1)
+
+/** Price at time t, interpolated between samples. */
+function priceAt(prices: PricePoint[], t: number): number {
+  if (t <= prices[0].at) return prices[0].price
+  for (let i = 1; i < prices.length; i++) {
+    if (prices[i].at >= t) {
+      const a = prices[i - 1]
+      const b = prices[i]
+      return a.price + ((b.price - a.price) * (t - a.at)) / Math.max(1, b.at - a.at)
+    }
+  }
+  return prices[prices.length - 1].price
+}
+
+export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 10, top: 0.16, bottom: 0.26 }): ChartGeometry {
+  const prices = spec.prices.length ? spec.prices : [{ at: spec.from, price: 0 }]
+  const values = prices.map(p => p.price).concat(spec.entry ? [spec.entry] : [])
+  const lo = Math.min(...values)
+  const hi = Math.max(...values)
+  const span = hi - lo || hi * 0.1 || 1
+  const yLo = lo - span * pad.bottom
+  const yHi = hi + span * pad.top
+  const y = (v: number) => h - ((v - yLo) / (yHi - yLo)) * h
+  const x = (t: number) => pad.x + ((t - spec.from) / Math.max(1, spec.to - spec.from)) * (w - 2 * pad.x)
+
+  const pts = prices.map(p => [x(p.at), y(p.price)] as const)
+  const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${f(px)} ${f(py)}`).join('')
+  const last = pts[pts.length - 1]
+  const buys = spec.buys
+    .filter(t => t >= spec.from && t <= prices[prices.length - 1].at)
+    .map(t => [x(t), y(priceAt(prices, t))] as [number, number])
+  const topBuy = buys.reduce((best, b, i) => (b[1] < buys[best][1] ? i : best), 0)
+  const base = { line, end: [last[0], last[1]] as [number, number], payoutX: x(spec.to), buys, topBuy }
+  if (!spec.entry) return { ...base, under: null, entryY: null }
+  const ye = y(spec.entry)
+  const under = `M${f(pts[0][0])} ${f(ye)}L${pts.map(([px, py]) => `${f(px)} ${f(Math.max(py, ye))}`).join('L')}L${f(last[0])} ${f(ye)}Z`
+  return { ...base, under, entryY: ye }
+}
+
+/** The chart's left edge: the last hour, stretched back to show the wallet's first buy. */
+export function chartFrom(to: number, buys: number[], historyStart: number): number {
+  const hour = to - 60 * 60_000
+  const earliest = buys.length ? Math.min(...buys) - 5 * 60_000 : hour
+  return Math.max(historyStart, Math.min(hour, earliest))
+}
+
+/** "−60m"-style labels for the left edge and the midpoint. */
+export function axisLabels(from: number, to: number): [string, string] {
+  const mins = Math.round((to - from) / 60_000)
+  const fmt = (m: number) => (m >= 120 ? `−${Math.round(m / 60)}h` : `−${m}m`)
+  return [fmt(mins), fmt(Math.round(mins / 2))]
+}

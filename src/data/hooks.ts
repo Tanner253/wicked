@@ -1,0 +1,58 @@
+'use client'
+
+import { useSyncExternalStore } from 'react'
+import { IS_LIVE } from '@/live/public'
+import { getUniverse, type DemoUniverse, type Listing } from './demo-universe'
+import { getLiveUniverse, type LiveUniverse } from './live-universe'
+
+/** What every page reads markets from: the demo, or the live token. */
+export interface Universe {
+  readonly version: number
+  subscribe(listener: () => void): () => void
+  listing(slug: string): Listing | null
+  listings(): Listing[]
+}
+
+const current = (): Universe => (IS_LIVE ? getLiveUniverse() : getUniverse())
+const subscribe = (listener: () => void) => current().subscribe(listener)
+const version = () => current().version
+const serverVersion = () => -1
+
+/**
+ * The markets, re-rendering on every tick. Null on the server and during
+ * hydration: demo simulations only run in the browser, because server and
+ * browser round floating point differently, and the live feed is fetched by
+ * the browser.
+ */
+export function useUniverse(): Universe | null {
+  return useSyncExternalStore(subscribe, version, serverVersion) < 0 ? null : current()
+}
+
+/** The demo universe, for demo-only controls. Null in live mode. */
+export function useDemoUniverse(): DemoUniverse | null {
+  const u = useUniverse()
+  return !IS_LIVE && u ? (u as DemoUniverse) : null
+}
+
+/** The live feed, for its connection status. Null in demo mode. */
+export function useLiveUniverse(): LiveUniverse | null {
+  const u = useUniverse()
+  return IS_LIVE && u ? (u as LiveUniverse) : null
+}
+
+export function useListing(slug: string): Listing | null {
+  return useUniverse()?.listing(slug) ?? null
+}
+
+/** Null until there is something to show: on the server, during hydration, and before the live feed's first answer. */
+export function useListings(): Listing[] | null {
+  const list = useUniverse()?.listings() ?? null
+  return list && list.length > 0 ? list : null
+}
+
+const noSubscribe = () => () => {}
+
+/** True once running in the browser, false on the server and during hydration. */
+export function useInBrowser(): boolean {
+  return useSyncExternalStore(noSubscribe, () => true, () => false)
+}

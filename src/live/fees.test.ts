@@ -1,0 +1,163 @@
+import { afterAll, describe, expect, it } from 'vitest'
+import bs58 from 'bs58'
+import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
+import { creditReleasedFees, releasedTo } from './fees'
+import type { RawTransaction } from './parse'
+import type { LiveStore } from './store'
+import { FakeRpc, newWallet, testStores } from './testing'
+
+const START = 1_800_000_000_000
+const NOW = START + 3_600_000
+const PAYER = newWallet()
+const COLLECT = '1416567bc61cdb84'
+const DISTRIBUTE = 'a572670079cef751'
+
+let n = 0
+/** A transaction paid for by `signer` that moves `lamports` to the payout wallet. */
+function release(o: { signer?: string; lamports: number; ix?: string; program?: string; inner?: boolean; at?: number; err?: unknown }): RawTransaction {
+  const signer = o.signer ?? newWallet()
+  const keys = signer === PAYER ? [PAYER, o.program ?? PUMP_PROGRAM] : [signer, PAYER, o.program ?? PUMP_PROGRAM]
+  const ix = { programIdIndex: keys.length - 1, data: bs58.encode(Buffer.from(o.ix ?? COLLECT, 'hex')) }
+  const at = keys.indexOf(PAYER)
+  return {
+    slot: 1_000 + ++n,
+    blockTime: Math.floor((o.at ?? NOW - 300_000) / 1000),
+    meta: { err: o.err ?? null, fee: 5_000, preBalances: keys.map(() => 1e9), postBalances: keys.map((_, i) => (i === at ? 1e9 + o.lamports : 1e9)), innerInstructions: o.inner ? [{ index: 0, instructions: [ix] }] : [] },
+    transaction: { signatures: [`sig${n}`], message: { header: { numRequiredSignatures: 1 }, accountKeys: keys, instructions: o.inner ? [] : [ix] } },
+  }
+}
+
+describe('releasedTo', () => {
+  it('counts creator fees somebody else released, and nothing else', () => {
+    expect(releasedTo(release({ lamports: 5e8 }), PAYER)).toBe(5e8)
+    expect(releasedTo(release({ lamports: 5e8, ix: DISTRIBUTE, inner: true }), PAYER)).toBe(5e8)
+    expect(releasedTo(release({ lamports: 5e8, ix: 'a039592ab58b2b42', program: PUMP_AMM_PROGRAM }), PAYER)).toBe(5e8)
+    // Our own claim is counted where it is made.
+    expect(releasedTo(release({ lamports: 5e8, signer: PAYER }), PAYER)).toBe(0)
+    // A plain transfer, another program, a failed one, another wallet.
+    expect(releasedTo(release({ lamports: 5e8, ix: '0200000000000000' }), PAYER)).toBe(0)
+    expect(releasedTo(release({ lamports: 5e8, program: newWallet() }), PAYER)).toBe(0)
+    expect(releasedTo(release({ lamports: 5e8, err: { x: 1 } }), PAYER)).toBe(0)
+    expect(releasedTo(release({ lamports: 5e8 }), newWallet())).toBe(0)
+  })
+})
+
+for (const { name, open, close } of await testStores()) {
+  afterAll(close)
+  describe(`creditReleasedFees (${name})`, () => {
+    const pot = async (s: LiveStore) => (await s.meta(START)).potSol
+    const run = (s: LiveStore, rpc: FakeRpc, now = NOW, maxFetch?: number) => creditReleasedFees(s, rpc, PAYER, START, now, { maxFetch })
+    async function setUp() {
+      const store = await open()
+      await store.meta(START, 15)
+      const rpc = new FakeRpc()
+      rpc.add(release({ lamports: 9e9 }), PAYER)
+      // The first look only marks where to start.
+      await run(store, rpc)
+      expect(await pot(store)).toBe(0)
+      return { store, rpc }
+    }
+
+    it('adds each release to the pot once, however often and by however many it is run', async () => {
+      const { store, rpc } = await setUp()
+      rpc.add(release({ lamports: 2e8 }), PAYER)
+      rpc.add(release({ lamports: 7e8, signer: PAYER }), PAYER)
+      rpc.add(release({ lamports: 3e8, ix: DISTRIBUTE }), PAYER)
+      await Promise.all([run(store, rpc), run(store, rpc), run(store, rpc)])
+      await run(store, rpc)
+      expect(await pot(store)).toBeCloseTo(0.5, 9)
+      rpc.add(release({ lamports: 1e8 }), PAYER)
+      expect(await run(store, rpc)).toEqual([expect.stringContaining('0.1 SOL')])
+      expect(await pot(store)).toBeCloseTo(0.6, 9)
+    })
+
+    it('counts from the start for a wallet that had never been used', async () => {
+      const store = await open()
+      await store.meta(START, 15)
+      const rpc = new FakeRpc()
+      await run(store, rpc)
+      rpc.add(release({ lamports: 4e8 }), PAYER)
+      await run(store, rpc)
+      expect(await pot(store)).toBeCloseTo(0.4, 9)
+    })
+
+    it('waits in front of one it can’t read, and leaves the newest for next time', async () => {
+      const { store, rpc } = await setUp()
+      rpc.add(release({ lamports: 1e8 }), PAYER)
+      const slow = rpc.add(release({ lamports: 2e8 }), PAYER)
+      rpc.add(release({ lamports: 4e8 }), PAYER)
+      rpc.add(release({ lamports: 8e8, at: NOW - 5_000 }), PAYER)
+      rpc.hidden.add(slow)
+      await run(store, rpc)
+      // It goes back from the newest settled one.
+      expect(await pot(store)).toBeCloseTo(0.4, 9)
+      await run(store, rpc)
+      expect(await pot(store)).toBeCloseTo(0.4, 9)
+      rpc.hidden.clear()
+      await run(store, rpc)
+      expect(await pot(store)).toBeCloseTo(0.7, 9)
+      await run(store, rpc, NOW + 120_000)
+      expect(await pot(store)).toBeCloseTo(1.5, 9)
+    })
+
+    it('goes on past one the RPC has lost, and says so', async () => {
+      const { store, rpc } = await setUp()
+      rpc.add(release({ lamports: 1e8, at: NOW - 15 * 60_000 }), PAYER)
+      rpc.hidden.add(rpc.add(release({ lamports: 2e8, at: NOW - 11 * 60_000 }), PAYER))
+      rpc.add(release({ lamports: 4e8, at: NOW - 60_000 }), PAYER)
+      expect(await run(store, rpc)).toEqual([expect.stringContaining('0.5 SOL'), expect.stringContaining("1 transaction(s)")])
+      expect(await pot(store)).toBeCloseTo(0.5, 9)
+    })
+
+    it('counts nothing on a node that doesn’t know the last one counted', async () => {
+      const { store } = await setUp()
+      const other = new FakeRpc()
+      other.add(release({ lamports: 9e9 }), PAYER)
+      const { feeCursor, feeCursorSlot } = await store.meta(START)
+      // Its list goes back past the cursor, to releases already counted or never the pot's.
+      other.add({ ...release({ lamports: 9e9 }), slot: feeCursorSlot - 1 }, PAYER)
+      expect(await run(store, other)).toEqual([expect.stringContaining('does not know')])
+      expect([await pot(store), (await store.meta(START)).feeCursor]).toEqual([0, feeCursor])
+    })
+
+    it('works through a pile of spam a part at a time', async () => {
+      const { store, rpc } = await setUp()
+      for (let i = 0; i < 30; i++) rpc.add(release({ lamports: 1, ix: '0200000000000000' }), PAYER)
+      rpc.add(release({ lamports: 5e8 }), PAYER)
+      for (let i = 0; i < 3; i++) await run(store, rpc, NOW, 12)
+      expect(await pot(store)).toBeCloseTo(0.5, 9)
+      expect(new Set(rpc.fetched).size).toBe(rpc.fetched.length)
+    })
+
+    it('gets through a pile longer than it can list in one go, and counts what is under it', async () => {
+      const { store, rpc } = await setUp()
+      const cursor = (await store.meta(START)).feeCursor
+      rpc.add(release({ lamports: 3e8 }), PAYER)
+      for (let i = 0; i < 2_500; i++) rpc.add(release({ lamports: 1, ix: '0200000000000000' }), PAYER)
+      rpc.add(release({ lamports: 4e8 }), PAYER)
+      const seen: number[] = []
+      for (let i = 0; i < 6; i++) {
+        await run(store, rpc, NOW, 500)
+        seen.push((await store.meta(START)).potSol)
+      }
+      expect(seen[0]).toBeCloseTo(0.4, 9)
+      expect(seen.at(-1)).toBeCloseTo(0.7, 9)
+      expect(new Set(rpc.fetched).size).toBe(rpc.fetched.length)
+      const m = await store.meta(START)
+      expect(m).toMatchObject({ feeTop: null, feeBefore: null, feeWalkAt: 0 })
+      expect(m.feeCursor).not.toBe(cursor)
+      // And the next release after it.
+      rpc.add(release({ lamports: 1e8 }), PAYER)
+      await run(store, rpc)
+      expect(await pot(store)).toBeCloseTo(0.8, 9)
+    })
+
+    it('skips failed transactions without spending its budget on them', async () => {
+      const { store, rpc } = await setUp()
+      rpc.add(release({ lamports: 6e8 }), PAYER)
+      for (let i = 0; i < 1_200; i++) rpc.add(release({ lamports: 1, err: { x: 1 } }), PAYER)
+      await run(store, rpc, NOW, 10)
+      expect(await pot(store)).toBeCloseTo(0.6, 9)
+    })
+  })
+}

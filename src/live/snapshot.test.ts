@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LiveMarket, LiveUniverse } from '@/data/live-universe'
+import { splitPot } from '@/engine/payout'
+import { rank } from '@/engine/ranking'
+import { DEFAULT_RULES } from '@/engine/rules'
+import { firstRoundStart } from './clock'
+import type { StoredHolder } from './fold'
+import { buildSnapshot as buildStanding, standOf, toResult, type SnapshotInput } from './snapshot'
+import { MemoryStore, type LiveStore } from './store'
+
+const buildSnapshot = async (s: LiveStore, input: SnapshotInput) => (await buildStanding(s, input)).snapshot
+
+const MIN = 60_000
+const START = firstRoundStart(1_800_000_000_000, 15)
+
+const holder = (wallet: string, spent: number): StoredHolder => ({
+  wallet,
+  balance: 1_000_000,
+  bought: 1_000_000,
+  spent,
+  firstBuyAt: START - 60 * MIN,
+  sold: false,
+  movedOut: false,
+  gotTransfer: false,
+  lastWinRound: null,
+  recent: [{ at: START - 60 * MIN, tokens: 1_000_000, sol: spent, cap: spent / 1_000_000 }],
+  buys: [{ at: START - 60 * MIN, sol: spent }],
+  slot: 1,
+  n: 1,
+})
+
+async function store() {
+  const s = new MemoryStore()
+  await s.meta(START)
+  await s.setMeta({ potSol: 1, pendingFeesSol: 0.25, lastPrice: 0.00001, firstPrice: 0.00004, volumeSol: 12 })
+  await s.noteIngested(START + 24 * 60 * MIN)
+  await s.saveHolders([holder('A', 30), holder('B', 20), holder('PAYER', 90)])
+  await s.insertEvents([
+    { id: 't1:0', sig: 't1', slot: 2, ix: 0, at: START - 30 * MIN, wallet: 'X', kind: 'buy', tokens: 1000, sol: 0.04, venue: 'curve', pre: null, post: 1000 },
+    { id: 't2:0', sig: 't2', slot: 3, ix: 0, at: START + 2 * MIN, wallet: 'X', kind: 'sell', tokens: 1000, sol: 0.01, venue: 'curve', pre: null, post: 0 },
+  ])
+  return s
+}
+
+const input = (now: number) => ({ mint: 'M', rules: DEFAULT_RULES, now, payoutsOn: true, exclude: ['PAYER'] })
+
+describe('buildSnapshot', () => {
+  it('shows the pot with unclaimed fees, the board without the payout wallet, and the price history', async () => {
+    const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
+    expect(snap.pot).toBeCloseTo(1.25)
+    expect(snap.holders.map(h => h.wallet)).toEqual(['A', 'B'])
+    expect(snap.buys.A).toHaveLength(1)
+    expect(snap.prices.map(p => p.price)).toEqual([0.00004, 0.00001])
+    expect(snap.stage).toBeNull()
+    expect(JSON.parse(JSON.stringify(snap))).toEqual(snap)
+  })
+
+  it('ranks the board at what the round would close at now: the average of the last 5 minutes', async () => {
+    const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
+    // 4e-5 carried in for 2 minutes, then the 1e-5 sale for 3; the last trade alone says 1e-5.
+    expect(snap.closePrice).toBeCloseTo((2 * 0.00004 + 3 * 0.00001) / 5, 12)
+    expect(snap.price).toBe(0.00001)
+    // B bought at 2e-5: underwater at the last trade, but not at the close the round would pay at.
+    expect(snap.counts.qualify).toBe(1)
+  })
+
+  it('flags a payout as under way once a round ends, until it settles', async () => {
+    const s = await store()
+    expect((await buildSnapshot(s, input(START + 15 * MIN + 3_000))).stage).toEqual({ round: 1, status: 'settling', sig: null })
+    await s.setMeta({ lastSettledRound: 1 })
+    expect((await buildSnapshot(s, input(START + 15 * MIN + 9_000))).stage).toBeNull()
+  })
+})
+
+describe('looking a wallet up', () => {
+  it('gives any holder’s place, even below the board, and says who is never paid', async () => {
+    const s = await store()
+    const deep = Array.from({ length: 130 }, (_, i) => holder(`D${i}`, 100 + i))
+    await s.saveHolders(deep)
+    const standing = await buildStanding(s, input(START + 5 * MIN))
+    expect(standing.snapshot.holders.some(h => h.wallet === 'A')).toBe(false)
+    expect(standOf(standing, 'A')).toMatchObject({ wallet: 'A', place: 131, excluded: false, holder: { balance: 1_000_000, spent: 30 } })
+    expect(standOf(standing, 'D129').place).toBe(1)
+    expect(standOf(standing, 'PAYER')).toMatchObject({ place: null, excluded: true })
+    expect(standOf(standing, 'STRANGER')).toMatchObject({ holder: null, place: null, excluded: false })
+  })
+})
+
+describe('practice rounds in the snapshot', () => {
+  it('shows who would have been paid, and never as winners', async () => {
+    const s = await store()
+    const winner = { wallet: 'A', place: 1, sol: 0.4, tokens: 0, drawdownPct: -50 }
+    await s.insertRound({
+      round: 1, status: 'paused', endsAt: START + 15 * MIN, at: START + 16 * MIN, lockId: 'x', lockedAt: 0, attempts: 1, potBefore: 1, price: 0.00001,
+      split: splitPot(1, 0), winners: [], practice: { winners: [winner], split: splitPot(1, 1) }, receipt: 'sha', tx: null, error: null,
+    })
+    const [r] = (await buildSnapshot(s, input(START + 17 * MIN))).results
+    expect(r).toMatchObject({ status: 'paused', winners: [], sig: null, practice: { winners: [winner] }, receipt: 'sha' })
+    expect(r.split.carry).toBe(1)
+    const failed = toResult({ ...(await s.round(1))!, status: 'failed', practice: null, winners: [winner], split: splitPot(1, 1) })
+    expect(failed).toMatchObject({ winners: [], split: { carry: 1 } })
+    expect(failed).not.toHaveProperty('practice')
+  })
+})
+
+describe('fresh buys in the snapshot', () => {
+  // F bought 1M tokens at 5e-6 (half the price) an hour ago, then 2M more at 1.5e-4 (15x the price) a minute before the snapshot.
+  const fresh: StoredHolder = {
+    ...holder('F', 5.123456789),
+    balance: 3_000_000,
+    bought: 3_000_000,
+    spent: 305.123456789,
+    recent: [
+      { at: START - 60 * MIN, tokens: 1_000_000, sol: 5.123456789, cap: 5.123456789 / 1_000_000 },
+      { at: START + 4 * MIN, tokens: 2_000_000, sol: 300 },
+    ],
+  }
+
+  it('sends only buys still too new to count, and only for holders that have them', async () => {
+    const s = await store()
+    await s.saveHolders([fresh])
+    const snap = await buildSnapshot(s, input(START + 5 * MIN))
+    const f = snap.holders.find(h => h.wallet === 'F')!
+    expect(f.recent).toEqual([{ at: START + 4 * MIN, tokens: 2_000_000, sol: 300 }])
+    expect(f.spent).toBe(305.123456789)
+    expect(snap.holders.find(h => h.wallet === 'A')).not.toHaveProperty('recent')
+  })
+
+  it('sends what each wallet was paid, so the browser judges the loss left as the server does', async () => {
+    const s = await store()
+    await s.recordWins([{ wallet: 'A', sol: 0.123456789 }], 1)
+    const now = START + 40 * MIN
+    const snap = await buildSnapshot(s, input(now))
+    const a = snap.holders.find(h => h.wallet === 'A')!
+    expect(a.paidSol).toBe(0.123456789)
+    expect(snap.holders.find(h => h.wallet === 'B')).not.toHaveProperty('paidSol')
+    const ctx = { price: snap.closePrice, pot: snap.pot, now, round: 3 }
+    const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, DEFAULT_RULES).find(r => r.holder.wallet === 'A')!.verdict
+    const browser = rank(snap.holders, ctx, DEFAULT_RULES).find(r => r.holder.wallet === 'A')!.verdict
+    expect(browser.lossSol).toBeCloseTo(server.lossSol, 12)
+    expect(browser.countedLossSol - browser.lossSol).toBeCloseTo(Math.min(0.123456789, browser.countedLossSol), 12)
+  })
+
+  it('folds the cut of matured lots into capCutSol for the browser', async () => {
+    const s = await store()
+    // G paid 3e-5 for its lot, capped at 2e-5: 10 SOL of the 30 doesn't count.
+    await s.saveHolders([{ ...holder('G', 30), recent: [{ at: START - 60 * MIN, tokens: 1_000_000, sol: 30, cap: 0.00002 }], capCutSol: 1 }])
+    const snap = await buildSnapshot(s, input(START + 5 * MIN))
+    const g = snap.holders.find(h => h.wallet === 'G')!
+    expect(g).not.toHaveProperty('recent')
+    expect(g.capCutSol).toBeCloseTo(11, 9)
+    expect(g.spent).toBe(30)
+  })
+
+  it('gives the browser the same verdicts as the server, before and after the fresh buy matures', async () => {
+    const s = await store()
+    await s.saveHolders([fresh])
+    const seen: { entry: number | null; blocker: string | null }[] = []
+    for (const now of [START + 5 * MIN, START + 19 * MIN + 30_000]) {
+      const snap = await buildSnapshot(s, input(now))
+      const ctx = { price: snap.closePrice, pot: snap.pot, now, round: new LiveMarket(snap, now - Date.now()).round }
+      const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, DEFAULT_RULES)
+      const f = (rows: typeof server) => rows.find(r => r.holder.wallet === 'F')!.verdict
+      // What the browser has: the snapshot's holders, ranked at the snapshot's close price.
+      const browser = f(rank(snap.holders, ctx, DEFAULT_RULES))
+      expect(browser.entry).toBeCloseTo(f(server).entry!, 12)
+      expect(browser.lossSol).toBeCloseTo(f(server).lossSol, 6)
+      expect(browser.eligible).toBe(f(server).eligible)
+      seen.push({ entry: browser.entry, blocker: browser.blocker })
+    }
+    // While the 2M are fresh, F's average is its first buy, so it is in profit; once they count, it qualifies.
+    expect(seen[0].entry).toBeCloseTo(5.123456789 / 1_000_000, 12)
+    expect(seen[0].blocker).toBe('In profit')
+    expect(seen[1].entry).toBeCloseTo(305.123456789 / 3_000_000, 12)
+    expect(seen[1].blocker).toBeNull()
+  })
+})
+
+describe('LiveMarket', () => {
+  it('runs the countdown on the server clock and ranks with the shared engine', async () => {
+    const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
+    // This browser's clock is 40 seconds behind the server's.
+    const offset = START + 5 * MIN - Date.now()
+    const m = new LiveMarket(snap, offset)
+    expect(m.round).toBe(1)
+    expect(Math.round(m.msLeft / 1000)).toBe(10 * 60)
+    expect(m.ranked().map(r => r.holder.wallet)).toEqual(['A', 'B'])
+    // The payout wallet holds tokens but is not counted as a holder.
+    expect(m.holderCount).toBe(2)
+  })
+})
+
+describe('LiveUniverse polling', () => {
+  afterEach(() => vi.useRealTimers())
+
+  /** The wait before the next request, with the browser at `at` on the server's clock. */
+  async function delayAt(at: number, opts: { settled?: boolean; idleFor?: number } = {}) {
+    vi.useFakeTimers()
+    vi.setSystemTime(at - (opts.idleFor ?? 0))
+    const u = new LiveUniverse() as unknown as { market: LiveMarket; nextDelay(): number }
+    vi.setSystemTime(at)
+    const s = await store()
+    if (opts.settled) await s.setMeta({ lastSettledRound: 1 })
+    const snap = await buildSnapshot(s, input(at))
+    if (opts.settled) snap.results = [{ round: 1, at, potBefore: 0, split: snap.results[0]?.split ?? { payout: 0, platform: 0, burn: 0, winners: [], carry: 0 }, winners: [], status: 'rollover', sig: null }]
+    u.market = new LiveMarket(snap, 0)
+    return u.nextDelay()
+  }
+
+  it('asks every 15 seconds mid-round, and once a minute when nobody is using the page', async () => {
+    const mid = START + 5 * MIN
+    expect(await delayAt(mid)).toBeGreaterThanOrEqual(15_000)
+    expect(await delayAt(mid)).toBeLessThan(15_700)
+    expect(await delayAt(mid, { idleFor: 4 * MIN })).toBeGreaterThanOrEqual(60_000)
+  })
+
+  it('wakes just after 0:00 and watches closely only until the payout shows', async () => {
+    expect(Math.round((await delayAt(START + 15 * MIN - 5_000)) / 1000)).toBe(7)
+    expect(await delayAt(START + 15 * MIN + 3_000)).toBe(1_500)
+    expect(await delayAt(START + 15 * MIN + 3_000, { settled: true })).toBeGreaterThanOrEqual(15_000)
+    expect(await delayAt(START + 15 * MIN + 2 * MIN)).toBeGreaterThanOrEqual(15_000)
+  })
+})

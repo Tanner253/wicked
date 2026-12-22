@@ -1,0 +1,37 @@
+import { after } from 'next/server'
+import { firstRoundStart } from '@/live/clock'
+import { sameSecret } from '@/live/config'
+import { MINT_SET } from '@/live/public'
+import { getLive, tick } from '@/live/server'
+
+/**
+ * Called every minute by Vercel's cron (vercel.json), with `Authorization: Bearer CRON_SECRET`.
+ * Catches the ledger up with the chain, pays any round that has ended, runs the
+ * buyback and burn, and sends alerts. Safe to call as often as you like.
+ *
+ * Answers at once and works afterwards, so a scheduler with a short timeout
+ * never records a payout in progress as a failure. The answer says what the
+ * previous call did.
+ */
+
+export const maxDuration = 60
+
+async function handle(req: Request) {
+  // The cron also runs on the demo, where there is nothing to do and nothing is wrong.
+  if (!MINT_SET) return Response.json({ ok: true, mode: 'demo' })
+  const live = await getLive().catch(() => null)
+  if (!live) return Response.json({ error: 'live mode is off or has no database' }, { status: 503 })
+  if (!live.config.cronSecret) return Response.json({ error: 'CRON_SECRET is not set' }, { status: 503 })
+  const given = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
+  if (!sameSecret(given, live.config.cronSecret)) return Response.json({ error: 'unauthorized' }, { status: 401 })
+  const minutes = live.config.rules.roundMinutes
+  const meta = await live.store.meta(firstRoundStart(Date.now(), minutes), minutes)
+  after(() => tick(live).catch(() => undefined))
+  return Response.json(
+    { ok: true, previous: meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+export const GET = handle
+export const POST = handle
