@@ -21,7 +21,7 @@ There is no long-running process. Work starts from three places, and every step 
 
 A round is paid by whichever comes first once its margin is over. The last scheduled call before 0:00 stays for it (`stayFor` in [`server.ts`](../src/live/server.ts)), so winners don't wait for the next minute when nobody has the site open.
 
-A round is paid by whichever comes first. The routes:
+The routes:
 
 | Route | What it is |
 | --- | --- |
