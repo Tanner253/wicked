@@ -202,12 +202,12 @@ describe('reading the chain', () => {
       const chain = chainAt('http://127.0.0.1:1')
       Object.assign(chain, { feeRoute: async () => ({ kind: 'shared', config: key.publicKey, shareBps: 10_000, graduated, curveFee: 0n }) })
       Object.assign((chain as unknown as { sdk: object }).sdk, { getCreatorVaultBalanceBothPrograms: async () => ({ toString: () => String(Math.round(sol * 1e9)) }) })
-      return chain.pendingFeesSol()
+      return chain.feesWaiting().then(async both => (expect(await chain.pendingFeesSol()).toBe(both.claimable), both))
     }
-    expect(await pending(0.0099)).toBe(0)
-    expect(await pending(0.01)).toBe(0.01)
+    expect(await pending(0.0099)).toEqual({ claimable: 0, small: 0.0099 })
+    expect(await pending(0.01)).toEqual({ claimable: 0.01, small: 0 })
     // After graduation the pool's own bucket isn't in the number, so a small one is still shown.
-    expect(await pending(0.004, true)).toBe(0.004)
+    expect(await pending(0.004, true)).toEqual({ claimable: 0.004, small: 0 })
   })
 
   it('finds the addresses that cannot be sent SOL', async () => {

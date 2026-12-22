@@ -167,8 +167,9 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 async function refreshFees(live: Live, now: number) {
   if (!live.wallet) return
   if (!(await live.store.applyMeta({ feesCheckedBefore: now - FEES_FRESH_MS }, {}, { pendingFeesAt: now }))) return
-  const fees = await live.wallet.pendingFeesSol().catch(() => null)
-  if (fees != null) await live.store.setMeta({ pendingFeesSol: fees })
+  const read = live.wallet.feesWaiting?.() ?? live.wallet.pendingFeesSol().then(claimable => ({ claimable, small: 0 }))
+  const fees = await read.catch(() => null)
+  if (fees) await live.store.setMeta({ pendingFeesSol: fees.claimable, smallFeesSol: fees.small })
 }
 
 /** Reads the payout wallet's balance and fee route for the health check, at most every 5 minutes. */

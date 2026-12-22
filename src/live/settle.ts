@@ -68,6 +68,8 @@ export interface Chain {
   walletSol(): Promise<number>
   /** Creator fees not yet claimed (an estimate, for display). */
   pendingFeesSol(): Promise<number>
+  /** The same, with the part that is still too little to claim beside it. */
+  feesWaiting?(): Promise<{ claimable: number; small: number }>
   /** A signed fee claim, or null when there is too little to claim. `fault` says why the fees themselves can't be claimed, when only stray SOL can. */
   buildClaim(): Promise<(SignedTx & { fault?: string }) | null>
   buildPayout(transfers: readonly { to: string; lamports: number }[], memo: string): Promise<SignedTx>
@@ -599,7 +601,7 @@ async function resolveClaim(store: LiveStore, chain: Chain, rules: Rules, start:
     // The burn share is set aside in the same step that counts the claim, so neither can happen without the other.
     const credit = creditOf(sol, rules)
     // What was waiting is in the pot now. Read again a little later, or a node that lags would show it twice.
-    if (await store.applyMeta({ claimSig: tx.sig }, credit, { claim: null, claimedSigs: counted, pendingFeesSol: 0, pendingFeesAt: Date.now() })) notes.push(`claimed ${sol} SOL of creator fees, ${credit.burnOwedSol} of it set aside to burn`)
+    if (await store.applyMeta({ claimSig: tx.sig }, credit, { claim: null, claimedSigs: counted, pendingFeesSol: 0, smallFeesSol: 0, pendingFeesAt: Date.now() })) notes.push(`claimed ${sol} SOL of creator fees, ${credit.burnOwedSol} of it set aside to burn`)
   } else {
     await store.applyMeta({ claimSig: tx.sig }, {}, { claim: null })
   }

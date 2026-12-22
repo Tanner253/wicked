@@ -73,6 +73,8 @@ export interface LiveMeta {
   /** Unclaimed creator fees, as last read from the chain, and when. Shown as part of the pot. */
   pendingFeesSol: number
   pendingFeesAt: number
+  /** Fees read at the same time that are still too little to claim. Shown beside the pot, never as part of it. */
+  smallFeesSol?: number
   /**
    * How far the ledger is known to be complete, unix ms: the last time a poll
    * listed the chain and everything it listed was stored. Only grows. A

@@ -203,8 +203,13 @@ export class SolanaChain implements Chain {
   }
 
   async pendingFeesSol() {
+    return (await this.feesWaiting()).claimable
+  }
+
+  /** Creator fees that haven't reached the wallet: what a claim would bring, or what is still too little to claim. One of the two is 0. */
+  async feesWaiting() {
     const route = await this.feeRoute()
-    if (route.kind === 'none') return 0
+    if (route.kind === 'none') return { claimable: 0, small: 0 }
     const owner = route.kind === 'shared' ? route.config : this.key.publicKey
     let lamports = BigInt((await this.sdk.getCreatorVaultBalanceBothPrograms(owner)).toString())
     // Fees from newer curve trades wait on the curve itself until swept.
@@ -212,7 +217,7 @@ export class SolanaChain implements Chain {
     if (route.kind === 'shared') lamports = (lamports * BigInt(route.shareBps)) / 10_000n
     const sol = Number(lamports) / 1e9
     // Too little to claim yet, so no pot may count on it. After graduation the pool's own bucket isn't in this number, so it says less than there is.
-    return !route.graduated && sol < MIN_CLAIM_SOL ? 0 : sol
+    return !route.graduated && sol < MIN_CLAIM_SOL ? { claimable: 0, small: sol } : { claimable: sol, small: 0 }
   }
 
   /** Null when there is too little to claim. Throws when fees are waiting but no claim would go through. */

@@ -66,6 +66,8 @@ export interface LiveSnapshot {
   next?: Clock & { at: number }
   /** SOL the next payout would split: claimed fees carried in the wallet, plus fees not yet claimed, all less the burn share. */
   pot: number
+  /** SOL on its way to the pot: its part of fees that are still too little to claim. No payout can count on it yet. */
+  comingSol?: number
   /** Last trade price, for showing. */
   price: number
   /**
@@ -274,6 +276,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   // Fees not claimed yet are split the way they will be when they are.
   const pending = splitFees(meta.pendingFeesSol, rules)
   const pot = Math.max(0, meta.potSol + pending.pot)
+  const coming = splitFees(meta.smallFeesSol ?? 0, rules).pot
   const exclude = new Set([...input.exclude, ...(meta.launchers ?? [])])
   const holderCount = stored.filter(h => h.balance > 0 && !exclude.has(h.wallet)).length
   const everyone = rankAtZero(
@@ -332,6 +335,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     stage,
     volumeSol: meta.volumeSol,
     paidOutSol: meta.paidOutSol,
+    ...(coming > 0 ? { comingSol: sig(coming) } : {}),
     paidWallets: paid.length,
     topPaid: paid.slice(0, 10).map(h => ({ wallet: h.wallet, sol: sig(h.paidSol!), round: h.lastWinRound ?? 0 })),
     burnedTokens: meta.burnedTokens,

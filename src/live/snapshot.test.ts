@@ -59,6 +59,16 @@ describe('buildSnapshot', () => {
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap)
   })
 
+  it('shows fees that are still too little to claim beside the pot, never in it', async () => {
+    const s = await store()
+    const before = await buildSnapshot(s, input(START + 5 * MIN))
+    expect(before).not.toHaveProperty('comingSol')
+    await s.setMeta({ smallFeesSol: 0.008 })
+    const snap = await buildSnapshot(s, input(START + 5 * MIN))
+    expect(snap.comingSol).toBeCloseTo(0.008 * 0.85)
+    expect(snap).toMatchObject({ pot: before.pot, feesSol: before.feesSol, burnOwedSol: before.burnOwedSol })
+  })
+
   it('adds up who was paid over every round, not only the ones it sends', async () => {
     const s = await store()
     await s.recordWins([{ wallet: 'B', sol: 0.5 }], 1)

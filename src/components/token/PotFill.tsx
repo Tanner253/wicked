@@ -35,6 +35,8 @@ export function PotFill({ market, className = '' }: { market: MarketView; classN
         {f.full
           ? 'The next 0:00 pays whoever is in line. If nobody is, it keeps growing.'
           : `It pays once it holds ${money.fmt(f.needs)}. Until then every round rolls over and the pot grows.`}
+        {/* Under a few cents it isn't worth a line. */}
+        {(market.coming ?? 0) >= 0.0005 && <span className="text-mint"> +{money.fmt(market.coming!)} is on its way from the latest trades.</span>}
       </p>
     </div>
   )

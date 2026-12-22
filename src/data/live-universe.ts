@@ -110,6 +110,9 @@ export class LiveMarket implements MarketView {
   get holdsBack() {
     return this.snap.payouts === 'on' ? null : ('off' as const)
   }
+  get coming() {
+    return this.snap.comingSol ?? 0
+  }
   get minPot() {
     return this.clock === this.snap.next ? this.snap.next.rules.minPotSol : this.snap.minPot
   }

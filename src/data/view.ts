@@ -33,6 +33,8 @@ export interface MarketView {
   /** Countdown for display, smoothed between ticks. */
   readonly displayMsLeft: number
   readonly pot: number
+  /** SOL from the latest trades that is on its way to the pot, but too little to be claimed yet. */
+  readonly coming?: number
   /** SOL the pot must hold to be paid out. Missing means any amount. */
   readonly minPot?: number
   /** `off` while payouts are switched off. */
