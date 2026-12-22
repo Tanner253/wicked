@@ -14,12 +14,11 @@ import { tokenRules } from '@/data/token-rules'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN, solscanTx } from '@/live/public'
 import { liveRound } from '@/live/server'
 import { ART, BRAND } from '@/lib/brand'
-import { depth, shortAddress, sol } from '@/lib/format'
+import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
 import { xIntent } from '@/lib/share'
 import { SITE_URL } from '@/lib/site'
 
-const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
 const POT = PRACTICE_RUN ? 'pretend pot' : 'pot'
 const KIND = PRACTICE_RUN ? 'Practice round' : IS_LIVE ? 'Round' : 'Demo round'
 
@@ -147,7 +146,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
           <ol className="divide-y divide-line border-y border-line">
             {r.winners.map((w, i) => (
               <li key={w.wallet} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-4">
-                <span className="font-mono text-sm text-mint">{PLACE[w.place - 1]}</span>
+                <span className="font-mono text-sm text-mint">{ordinal(w.place)}</span>
                 <span className="min-w-0">
                   <span className="block truncate font-mono text-ink-2">{shortAddress(w.wallet)}</span>
                   <span className="block font-mono text-xs text-red">{depth(w.drawdownPct)} below counted avg buy</span>
@@ -175,7 +174,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
               <ol className="mt-2 divide-y divide-line border-y border-line">
                 {practice.winners.map(w => (
                   <li key={w.wallet} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-4">
-                    <span className="font-mono text-sm text-ink-3">{PLACE[w.place - 1]}</span>
+                    <span className="font-mono text-sm text-ink-3">{ordinal(w.place)}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-mono text-ink-2">{shortAddress(w.wallet)}</span>
                       <span className="block font-mono text-xs text-ink-3">{depth(w.drawdownPct)} below counted avg buy</span>

@@ -10,7 +10,7 @@ import { DEFAULT_RULES, type Rules } from './rules'
  */
 export interface ListingSettings {
   /** Wallets paid per round. */
-  winners: 1 | 2 | 3 | 5
+  winners: 1 | 2 | 3 | 5 | 10
   /** How the winners' share is divided between places. */
   split: SplitStyle
   roundMinutes: 15 | 30 | 60
@@ -23,7 +23,7 @@ export interface ListingSettings {
 export type SplitStyle = 'top' | 'balanced' | 'even'
 
 export const SETTING_OPTIONS = {
-  winners: [1, 2, 3, 5],
+  winners: [1, 2, 3, 5, 10],
   split: ['top', 'balanced', 'even'],
   roundMinutes: [15, 30, 60],
   holdMinutes: [15, 30, 60],
@@ -38,6 +38,11 @@ const SPLITS: Record<ListingSettings['winners'], Record<SplitStyle, number[]>> =
   2: { top: [0.7, 0.3], balanced: [0.6, 0.4], even: [0.5, 0.5] },
   3: { top: [0.6, 0.25, 0.15], balanced: [0.45, 0.33, 0.22], even: [1 / 3, 1 / 3, 1 / 3] },
   5: { top: [0.4, 0.25, 0.15, 0.12, 0.08], balanced: [0.3, 0.25, 0.2, 0.15, 0.1], even: [0.2, 0.2, 0.2, 0.2, 0.2] },
+  10: {
+    top: [0.28, 0.18, 0.13, 0.1, 0.08, 0.07, 0.05, 0.04, 0.04, 0.03],
+    balanced: [0.18, 0.15, 0.13, 0.11, 0.1, 0.09, 0.08, 0.06, 0.05, 0.05],
+    even: Array(10).fill(0.1),
+  },
 }
 
 export function sharesFor(winners: ListingSettings['winners'], split: SplitStyle): number[] {
@@ -87,6 +92,12 @@ export function parseSettings(input: unknown): { settings: ListingSettings; erro
   return { settings, errors }
 }
 
+/** The split in short: "60/25/15", and "28/18/13…3" once a list of every place would be a wall of numbers. */
+export function splitLabel(shares: readonly number[]): string {
+  const p = shares.map(s => Math.round(s * 100))
+  return p.length > 5 ? `${p.slice(0, 3).join('/')}…${p[p.length - 1]}` : p.join('/')
+}
+
 const compactTokens = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
 
 /** One line for lists: how many are paid and how often. */
@@ -99,7 +110,7 @@ export function rulesSummary(rules: Rules): string {
 export function describeRules(rules: Rules): string[] {
   const n = rules.shares.length
   return [
-    n === 1 ? '1 winner a round' : `${n} winners, split ${rules.shares.map(s => Math.round(s * 100)).join('/')}`,
+    n === 1 ? '1 winner a round' : `${n} winners, split ${splitLabel(rules.shares)}`,
     `${rules.roundMinutes}-min rounds`,
     `hold ${rules.minHoldMinutes} min`,
     ...(rules.feeBurnPct ? [`${rules.feeBurnPct}% of fees burn $WICK`] : []),

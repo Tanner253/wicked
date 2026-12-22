@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CoinArt } from '@/components/site/CoinArt'
+import { CoinArt, mintOf } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
+import { TokenBanner } from './TokenBanner'
 import { useListing } from '@/data/hooks'
 import { TOKEN_SUPPLY, type DemoToken } from '@/demo/tokens'
 import { PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
@@ -26,7 +27,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
   const m = listing?.market
   const progress = m ? 1 - m.displayMsLeft / (m.rules.roundMinutes * 60_000) : 0
   const holders = m ? (m.holderCount ?? m.ranked().filter(r => r.holder.balance > 0).length) : null
-  const mint = 'mint' in token && typeof token.mint === 'string' ? token.mint : null
+  const mint = mintOf(token)
 
   // A round's share page is about that round: a single line of context, no dashboard.
   if (/^\/t\/[^/]+\/payouts\/[^/]+$/.test(path)) {
@@ -34,7 +35,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
       <div className="border-b border-line">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <Link href={base} className="flex min-w-0 items-center gap-2.5 hover:text-white">
-            <CoinArt ticker={token.ticker} hue={token.hue} size={28} />
+            <CoinArt token={token} size={28} />
             <span className="truncate font-semibold">{token.name}</span>
             <span className="font-mono text-sm text-ink-3">${token.ticker}</span>
           </Link>
@@ -67,83 +68,91 @@ export function TokenHeader({ token }: { token: DemoToken }) {
 
   return (
     <div className="border-b border-line">
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <CoinArt ticker={token.ticker} hue={token.hue} size={44} />
-            <div className="min-w-0">
-              <h1 className="display text-2xl leading-tight font-semibold sm:text-3xl">{token.name}</h1>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-sm text-ink-3">
-                ${token.ticker}
-                {token.platform && <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[11px] text-accent-text">platform token</span>}
-                {PRACTICE_RUN && <PracticeTag />}
-                {mint ? (
-                  <>
-                    <a href={solscanAccount(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
-                      {shortAddress(mint)} ↗
-                    </a>
-                    {/* No link to where it's sold while it isn't our coin. */}
-                    {!PRACTICE_RUN && (
-                      <a href={pumpFunCoin(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
-                        pump.fun ↗
+      <div className="mx-auto max-w-7xl sm:px-6 sm:pt-6">
+        <div className="md:grid md:grid-cols-[minmax(0,1fr)_20rem] md:gap-8 lg:grid-cols-[minmax(0,1fr)_27rem]">
+          <TokenBanner token={token} market={m ?? null} className="max-h-40 w-full sm:rounded-xl md:order-last" />
+          <div className="relative px-4 sm:px-0">
+            <div className="flex min-w-0 items-center gap-3 pt-3 md:pt-0">
+              <span className="-mt-12 shrink-0 self-start rounded-full border-4 border-abyss md:m-0 md:self-center md:border-0">
+                <CoinArt token={token} size={64} />
+              </span>
+              <div className="min-w-0">
+                <h1 className="display text-2xl leading-tight font-semibold sm:text-3xl">{token.name}</h1>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-sm text-ink-3">
+                  ${token.ticker}
+                  {token.platform && <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[11px] text-accent-text">platform token</span>}
+                  {PRACTICE_RUN && <PracticeTag />}
+                  {mint ? (
+                    <>
+                      <a href={solscanAccount(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
+                        {shortAddress(mint)} ↗
                       </a>
-                    )}
-                  </>
-                ) : (
-                  <DemoTag />
-                )}
-              </p>
+                      {/* No link to where it's sold while it isn't our coin. */}
+                      {!PRACTICE_RUN && (
+                        <a href={pumpFunCoin(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
+                          pump.fun ↗
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <DemoTag />
+                  )}
+                </p>
+              </div>
             </div>
+            <p className="mt-3 max-w-3xl text-base text-ink-2 sm:text-lg md:mt-4">
+              {PRACTICE_RUN ? (
+                <>
+                  This is what a listing on Wicked looks like, tested on another project&rsquo;s real trades. Every {every} we work out which {winners === 1 ? 'holder' : `${winners} holders`} the pot{' '}
+                  <em className="text-amber not-italic">would</em> pay: the ones furthest below their average buy. Nothing is sent.
+                </>
+              ) : (
+                <>
+                  Buy, hold and don&rsquo;t sell. Every {every} the pot pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below {winners === 1 ? 'its' : 'their'} average buy.
+                </>
+              )}
+            </p>
           </div>
-          <CurrencySwitch />
         </div>
 
-        <p className="mt-4 max-w-3xl text-base text-ink-2 sm:text-lg">
-          {PRACTICE_RUN ? (
-            <>
-              A test on real trades: every {every} we work out which {winners === 1 ? 'holder' : `${winners} holders`} of this coin the pot <em className="not-italic text-amber">would</em> pay, the ones furthest below their average buy.
-              Nothing is sent.
-            </>
-          ) : (
-            <>
-              Buy, hold and don&rsquo;t sell. Every {every} the pot pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below {winners === 1 ? 'its' : 'their'} average buy.
-            </>
-          )}
-        </p>
-
-        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[auto_repeat(4,minmax(0,1fr))] sm:gap-x-8">
-          <div className="col-span-2 sm:col-span-1 sm:pr-4">
-            <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {PRACTICE_RUN ? 'ends in' : 'pays in'}</dt>
-            <dd className="font-mono text-4xl text-amber tabular">{m ? clock(m.displayMsLeft) : '–:––'}</dd>
-            <dd className="mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
-              <span className="block h-full bg-amber transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
-            </dd>
-          </div>
-          {stats.map(x => (
-            <div key={x.label} className="border-l border-line pl-4">
-              <dt className="text-sm text-ink-3">{x.label}</dt>
-              <dd className="font-mono text-2xl tabular">{x.value}</dd>
-              <dd className="text-xs text-ink-3">{x.note}</dd>
+        <div className="px-4 sm:px-0">
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[auto_repeat(4,minmax(0,1fr))] sm:gap-x-8">
+            <div className="col-span-2 sm:col-span-1 sm:pr-4">
+              <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {PRACTICE_RUN ? 'ends in' : 'pays in'}</dt>
+              <dd className="font-mono text-4xl text-amber tabular">{m ? clock(m.displayMsLeft) : '–:––'}</dd>
+              <dd className="mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
+                <span className="block h-full bg-amber transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+              </dd>
             </div>
-          ))}
-        </dl>
+            {stats.map(x => (
+              <div key={x.label} className="border-l border-line pl-4">
+                <dt className="text-sm text-ink-3">{x.label}</dt>
+                <dd className="font-mono text-2xl tabular">{x.value}</dd>
+                <dd className="text-xs text-ink-3">{x.note}</dd>
+              </div>
+            ))}
+          </dl>
 
-        <nav aria-label={`${token.name} sections`} className="mt-4 flex gap-1">
-          {TABS.map(t => {
-            const href = base + t.seg
-            const on = path === href || (t.seg !== '' && path.startsWith(`${href}/`))
-            return (
-              <Link
-                key={t.label}
-                href={href}
-                aria-current={on ? 'page' : undefined}
-                className={`flex min-h-11 items-center border-b-2 px-3.5 text-[15px] font-semibold ${on ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}
-              >
-                {t.label}
-              </Link>
-            )
-          })}
-        </nav>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <nav aria-label={`${token.name} sections`} className="flex">
+              {TABS.map(t => {
+                const href = base + t.seg
+                const on = path === href || (t.seg !== '' && path.startsWith(`${href}/`))
+                return (
+                  <Link
+                    key={t.label}
+                    href={href}
+                    aria-current={on ? 'page' : undefined}
+                    className={`flex min-h-11 items-center border-b-2 px-3 text-[15px] font-semibold sm:px-3.5 ${on ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}
+                  >
+                    {t.label}
+                  </Link>
+                )
+              })}
+            </nav>
+            <CurrencySwitch />
+          </div>
+        </div>
       </div>
     </div>
   )

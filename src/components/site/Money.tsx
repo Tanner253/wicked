@@ -138,7 +138,7 @@ export function CurrencySwitch({ className = '' }: { className?: string }) {
           </button>
         ))}
       </div>
-      {rate && <span className="font-mono text-[11px] whitespace-nowrap text-ink-3">1 SOL = {usd(rate)}</span>}
+      {rate && <span className="hidden font-mono text-[11px] whitespace-nowrap text-ink-3 sm:inline">1 SOL = {usd(rate)}</span>}
     </div>
   )
 }

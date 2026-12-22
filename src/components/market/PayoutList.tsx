@@ -3,11 +3,10 @@ import type { MarketView, PaidWinner, RoundResult } from '@/data/view'
 import type { Rules } from '@/engine/rules'
 import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { capOf } from '@/lib/cap'
-import { ago, pct, sol } from '@/lib/format'
+import { ago, ordinal, pct, sol } from '@/lib/format'
 import { GOT } from '@/lib/got'
 import { nameOf, type NameMode } from './names'
 
-const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
 
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
 export function PayoutList({
@@ -59,7 +58,7 @@ export function PayoutList({
               {r.winners.map((w, i) => (
                 <li key={w.wallet} className="flex items-center justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate">
-                    <span className="mr-2 font-mono text-[11px] text-ink-3">{PLACE[w.place - 1]}</span>
+                    <span className="mr-2 font-mono text-[11px] text-ink-3">{ordinal(w.place)}</span>
                     <span className={nameOf(market, w.wallet, names).isYou ? 'font-semibold text-white' : 'font-mono text-ink-2'}>
                       {nameOf(market, w.wallet, names).name}
                     </span>
@@ -105,7 +104,7 @@ function WouldPay({ market, winners, names }: { market: MarketView; winners: rea
       {winners.map(w => (
         <li key={w.wallet} className="flex items-center justify-between gap-3 text-sm">
           <span className="min-w-0 truncate">
-            <span className="mr-2 font-mono text-[11px] text-ink-3">{PLACE[w.place - 1]}</span>
+            <span className="mr-2 font-mono text-[11px] text-ink-3">{ordinal(w.place)}</span>
             <span className="font-mono text-ink-3">{nameOf(market, w.wallet, names).name}</span>
             <span className="ml-2 font-mono text-xs text-ink-3">{pct(w.drawdownPct)}</span>
           </span>

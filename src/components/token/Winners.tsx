@@ -54,7 +54,7 @@ export function Winners() {
             {most.map((w, i) => (
               <li key={w.wallet} className="flex items-center gap-3 py-2.5">
                 <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
-                <CoinArt ticker={w.token.ticker} hue={w.token.hue} size={24} />
+                <CoinArt token={w.token} size={24} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-mono text-sm text-ink-2">{shortAddress(w.wallet)}</span>
                   <span className="block font-mono text-[11px] text-ink-3">
@@ -80,7 +80,7 @@ function Board({ title, rows }: { title: string; rows: { key: string; p: Paid; v
           <li key={key}>
             <Link prefetch={false} href={`/t/${p.token.slug}/payouts/${p.round}`} className="flex items-center gap-3 py-2.5 hover:bg-ink/[0.03]">
               <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
-              <CoinArt ticker={p.token.ticker} hue={p.token.hue} size={24} />
+              <CoinArt token={p.token} size={24} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-sm text-ink-2">
                   {shortAddress(p.wallet)} <span className="text-ink-3">${p.token.ticker}</span>

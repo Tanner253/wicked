@@ -1,4 +1,4 @@
-import { parseSettings, wickRules } from '@/engine/listing'
+import { parseSettings, rulesFor, wickRules } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { isAddress } from './address'
 import type { AlertConfig } from './alerts'
@@ -74,16 +74,19 @@ const num = (name: string, fallback: number, min: number, max: number) => {
   return Number.isFinite(n) && n >= min && n <= max && env(name) != null ? n : fallback
 }
 
+/** $WICK burns part of its own fees first. A practice run stands in for a listed token, whose pot gets every fee. */
+const rulesOf = PRACTICE_RUN ? rulesFor : wickRules
+
 function listing(): { rules: Rules; listingErrors: string[] } {
   const raw = env('TOPBLAST_LISTING')
   let json: unknown = null
   try {
     json = raw ? JSON.parse(raw) : null
   } catch {
-    return { rules: wickRules(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
+    return { rules: rulesOf(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
   }
   const { settings, errors } = parseSettings(json)
-  return { rules: wickRules(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
+  return { rules: rulesOf(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
 }
 
 /**

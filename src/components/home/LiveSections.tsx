@@ -39,7 +39,7 @@ function TokenTile({ listing }: { listing: Listing }) {
   return (
     <Link href={`/t/${token.slug}`} className="group block p-5 hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-accent">
       <div className="flex items-center gap-3">
-        <CoinArt ticker={token.ticker} hue={token.hue} size={40} />
+        <CoinArt token={token} size={40} />
         <div className="min-w-0">
           <p className="truncate font-semibold group-hover:text-white">{token.name}</p>
           <p className="font-mono text-xs text-ink-3">${token.ticker}</p>
@@ -127,7 +127,7 @@ export function RecentPayouts({ limit = 6 }: { limit?: number }) {
       {rows.map(({ l, r, age }) => (
         <li key={`${l.token.slug}-${r.round}`} className="rise-in">
           <Link prefetch={false} href={`/t/${l.token.slug}/payouts/${r.round}`} className="flex items-center gap-3 py-3 hover:bg-ink/[0.03]">
-            <CoinArt ticker={l.token.ticker} hue={l.token.hue} size={28} />
+            <CoinArt token={l.token} size={28} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm">
                 <span className="font-semibold">${l.token.ticker}</span> <span className="text-ink-3">round {r.round}</span>

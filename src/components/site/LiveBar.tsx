@@ -22,8 +22,7 @@ export function LiveBar() {
     dot = 'bg-amber'
     text = (
       <>
-        <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> real ${LIVE_TOKEN?.ticker} trades run through $WICK&rsquo;s payout rules, to test them before we launch. We didn&rsquo;t make this coin. The pot is pretend and
-        the winners are who we would have paid.
+        <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> a listing, simulated. The ${LIVE_TOKEN?.ticker} trades are real; the pot is pretend, and the winners are who it would have paid.
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades: rounds start once that&rsquo;s done.</span>}
         {m.snap.testPay && (
           <>

@@ -1,0 +1,140 @@
+/*
+ * The opening: the poster, acted out. The bagholder stands in the dark, the
+ * stick shoots up beside him while the camera pulls back, its fuse catches, it
+ * goes off, and the site shows through the hole.
+ *
+ * All of it is CSS on a few cut-outs, so it runs before any script has loaded.
+ * Lengths are poster pixels times --u, measured from a point on the ground
+ * (640, 1500) that sits at 82% of the screen's height.
+ */
+#intro {
+  --u: 0.055svh;
+  --t: 3.2s;
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #161617;
+  cursor: pointer;
+}
+#intro.on { display: block; }
+#intro.play { animation: intro-open var(--t) linear both; }
+#intro.skip { animation: none; opacity: 0; transition: opacity 160ms linear; }
+
+#intro .cam,
+#intro .shake { position: absolute; left: 50%; top: 82%; width: 0; height: 0; }
+#intro .shake { left: 0; top: 0; }
+#intro .cam { transform: translate(-14svh, -12svh) scale(3.4); will-change: transform; }
+#intro .cam > .shake > * {
+  position: absolute;
+  left: calc((var(--x) - 640) * var(--u));
+  top: calc((var(--y) - 1500) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  max-width: none;
+}
+#intro .road { --x: 465; --y: 1405; --w: 1700; --h: 640; clip-path: inset(0 100% 0 0); }
+#intro .road svg,
+#intro .stick img { position: absolute; inset: 0; width: 100%; height: 100%; }
+#intro .road img { position: absolute; left: 0; top: calc(7 * var(--u)); width: calc(497 * var(--u)); height: calc(180 * var(--u)); }
+#intro .stick { --x: 396; --y: 380; --w: 232; --h: 1088; overflow: hidden; border-radius: 0 0 50% 50% / 0 0 calc(40 * var(--u)) calc(40 * var(--u)); }
+#intro .stick img { transform: translateY(101%); }
+#intro .flame { --x: 440; --y: 196; --w: 192; --h: 246; opacity: 0; transform-origin: 45% 72%; }
+#intro .man { --x: 672; --y: 1330; --w: 90; --h: 182; fill: #ebe0ca; }
+
+#intro .line {
+  position: absolute;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96, "wdth" 90;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
+  opacity: 0;
+}
+#intro .got { left: calc(50% + 3.4svh); top: 34%; color: #ebe0ca; font-size: clamp(28px, min(15svh, 13.2vw - 0.92svh - 4px), 150px); }
+#intro .burst {
+  position: absolute;
+  left: calc(50% - 6.2svh);
+  top: 17svh;
+  width: 60vmax;
+  height: 60vmax;
+  margin: -30vmax 0 0 -30vmax;
+  background: #ebe0ca;
+  clip-path: polygon(49.3% 11.1%, 54.6% 30.0%, 67.1% 12.0%, 63.0% 30.4%, 80.3% 20.1%, 67.4% 38.9%, 95.2% 34.9%, 71.3% 46.9%, 98.9% 55.8%, 71.6% 57.2%, 81.6% 70.3%, 65.8% 65.3%, 73.7% 80.3%, 60.9% 73.2%, 60.6% 93.2%, 49.7% 72.6%, 42.0% 86.9%, 42.2% 69.9%, 24.4% 83.9%, 32.4% 66.4%, 14.7% 70.6%, 26.2% 57.0%, 6.0% 55.8%, 24.1% 47.2%, 11.6% 36.5%, 32.5% 38.8%, 15.0% 19.0%, 35.6% 31.6%, 29.6% 9.2%, 45.6% 26.4%);
+  transform: scale(0);
+}
+#intro .flood { position: absolute; inset: 0; background: #ebe0ca; opacity: 0; }
+#intro .paid { inset: 0; display: grid; place-items: center; color: #18181a; font-size: clamp(64px, 19vw, 280px); white-space: nowrap; }
+
+#intro.play .cam { animation: intro-cam var(--t) linear both; }
+#intro.play .shake { animation: intro-shake var(--t) linear both; }
+#intro.play .road { animation: intro-road var(--t) linear both; }
+#intro.play .stick img { animation: intro-stick var(--t) linear both; }
+#intro.play .flame { animation: intro-flame var(--t) linear both; }
+#intro.play .got { animation: intro-got var(--t) linear both; }
+#intro.play .burst { animation: intro-burst var(--t) linear both; }
+#intro.play .flood { animation: intro-flood var(--t) step-end both; }
+#intro.play .paid { animation: intro-paid var(--t) step-end both; }
+
+@keyframes intro-cam {
+  0% { transform: translate(-14svh, -12svh) scale(3.4); animation-timing-function: linear; }
+  17% { transform: translate(-13.4svh, -12.4svh) scale(3.25); animation-timing-function: cubic-bezier(0.5, 0, 0.1, 1); }
+  46% { transform: translate(0, 0) scale(1); animation-timing-function: linear; }
+  70%, 100% { transform: translate(0, 0) scale(1.03); }
+}
+@keyframes intro-shake {
+  0%, 17% { transform: none; }
+  19% { transform: translate(0.3svh, -0.2svh); }
+  22% { transform: translate(-0.3svh, 0.25svh); }
+  25% { transform: translate(0.25svh, 0.2svh); }
+  28% { transform: translate(-0.3svh, -0.2svh); }
+  31% { transform: translate(0.3svh, 0.15svh); }
+  34% { transform: translate(-0.2svh, 0.2svh); }
+  38% { transform: translate(0.15svh, -0.1svh); }
+  42%, 60% { transform: none; }
+  62% { transform: translate(0.2svh, 0.1svh); }
+  64% { transform: translate(-0.25svh, -0.15svh); }
+  66% { transform: translate(0.35svh, 0.2svh); }
+  68%, 100% { transform: translate(-0.4svh, 0.2svh); }
+}
+@keyframes intro-road {
+  0%, 18% { clip-path: inset(0 100% 0 0); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  42%, 100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes intro-stick {
+  0%, 17% { transform: translateY(101%); animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1); }
+  44%, 100% { transform: translateY(0); }
+}
+@keyframes intro-flame {
+  0%, 44% { opacity: 0; transform: scale(0.2); }
+  45% { opacity: 1; transform: scale(1.35); }
+  48% { opacity: 1; transform: scale(0.92); }
+  51% { opacity: 1; transform: scale(1.06) skewX(-3deg); }
+  54% { opacity: 1; transform: scale(0.97) skewX(2deg); }
+  57% { opacity: 1; transform: scale(1.08) skewX(3deg); }
+  60% { opacity: 1; transform: scale(1) skewX(-2deg); }
+  63% { opacity: 1; transform: scale(1.2) skewX(2deg); }
+  68%, 100% { opacity: 1; transform: scale(1.7); }
+}
+@keyframes intro-got {
+  0%, 47% { opacity: 0; transform: translateY(18%); animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1); }
+  52%, 100% { opacity: 1; transform: none; }
+}
+@keyframes intro-burst {
+  0%, 67% { transform: scale(0) rotate(-12deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
+  73%, 100% { transform: scale(7) rotate(0deg); }
+}
+@keyframes intro-flood {
+  0% { opacity: 0; }
+  72.5%, 100% { opacity: 1; }
+}
+@keyframes intro-paid {
+  0% { opacity: 0; }
+  72.5%, 100% { opacity: 1; }
+}
+@keyframes intro-open {
+  0%, 86% { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + -0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + 0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + 0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax), calc(50% + -0.0vmax) calc(50% + -0.0vmax)); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); visibility: visible; }
+  99.9% { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(50% + -2.6vmax) calc(50% + -149.3vmax), calc(50% + 18.1vmax) calc(50% + -79.1vmax), calc(50% + 65.6vmax) calc(50% + -145.9vmax), calc(50% + 51.4vmax) calc(50% + -77.7vmax), calc(50% + 116.2vmax) calc(50% + -114.8vmax), calc(50% + 68.9vmax) calc(50% + -43.8vmax), calc(50% + 173.4vmax) calc(50% + -57.8vmax), calc(50% + 84.4vmax) calc(50% + -12.1vmax), calc(50% + 187.5vmax) calc(50% + 22.1vmax), calc(50% + 85.4vmax) calc(50% + 28.5vmax), calc(50% + 121.3vmax) calc(50% + 78.0vmax), calc(50% + 62.6vmax) calc(50% + 60.6vmax), calc(50% + 91.0vmax) calc(50% + 116.4vmax), calc(50% + 43.1vmax) calc(50% + 92.0vmax), calc(50% + 40.8vmax) calc(50% + 165.7vmax), calc(50% + -1.2vmax) calc(50% + 89.4vmax), calc(50% + -30.8vmax) calc(50% + 141.7vmax), calc(50% + -31.0vmax) calc(50% + 78.9vmax), calc(50% + -98.2vmax) calc(50% + 130.2vmax), calc(50% + -69.6vmax) calc(50% + 65.1vmax), calc(50% + -135.4vmax) calc(50% + 79.0vmax), calc(50% + -94.5vmax) calc(50% + 27.6vmax), calc(50% + -168.9vmax) calc(50% + 22.1vmax), calc(50% + -102.7vmax) calc(50% + -11.1vmax), calc(50% + -147.4vmax) calc(50% + -51.6vmax), calc(50% + -69.3vmax) calc(50% + -44.6vmax), calc(50% + -134.3vmax) calc(50% + -118.9vmax), calc(50% + -57.0vmax) calc(50% + -73.0vmax), calc(50% + -78.5vmax) calc(50% + -156.4vmax), calc(50% + -17.3vmax) calc(50% + -93.4vmax), calc(50% + -2.6vmax) calc(50% + -149.3vmax)); visibility: visible; }
+  100% { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(50% + -2.6vmax) calc(50% + -149.3vmax), calc(50% + 18.1vmax) calc(50% + -79.1vmax), calc(50% + 65.6vmax) calc(50% + -145.9vmax), calc(50% + 51.4vmax) calc(50% + -77.7vmax), calc(50% + 116.2vmax) calc(50% + -114.8vmax), calc(50% + 68.9vmax) calc(50% + -43.8vmax), calc(50% + 173.4vmax) calc(50% + -57.8vmax), calc(50% + 84.4vmax) calc(50% + -12.1vmax), calc(50% + 187.5vmax) calc(50% + 22.1vmax), calc(50% + 85.4vmax) calc(50% + 28.5vmax), calc(50% + 121.3vmax) calc(50% + 78.0vmax), calc(50% + 62.6vmax) calc(50% + 60.6vmax), calc(50% + 91.0vmax) calc(50% + 116.4vmax), calc(50% + 43.1vmax) calc(50% + 92.0vmax), calc(50% + 40.8vmax) calc(50% + 165.7vmax), calc(50% + -1.2vmax) calc(50% + 89.4vmax), calc(50% + -30.8vmax) calc(50% + 141.7vmax), calc(50% + -31.0vmax) calc(50% + 78.9vmax), calc(50% + -98.2vmax) calc(50% + 130.2vmax), calc(50% + -69.6vmax) calc(50% + 65.1vmax), calc(50% + -135.4vmax) calc(50% + 79.0vmax), calc(50% + -94.5vmax) calc(50% + 27.6vmax), calc(50% + -168.9vmax) calc(50% + 22.1vmax), calc(50% + -102.7vmax) calc(50% + -11.1vmax), calc(50% + -147.4vmax) calc(50% + -51.6vmax), calc(50% + -69.3vmax) calc(50% + -44.6vmax), calc(50% + -134.3vmax) calc(50% + -118.9vmax), calc(50% + -57.0vmax) calc(50% + -73.0vmax), calc(50% + -78.5vmax) calc(50% + -156.4vmax), calc(50% + -17.3vmax) calc(50% + -93.4vmax), calc(50% + -2.6vmax) calc(50% + -149.3vmax)); visibility: hidden; }
+}

@@ -6,7 +6,7 @@ import { demoRound } from '@/demo/rounds'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { liveRound } from '@/live/server'
 import { capOf } from '@/lib/cap'
-import { depth, shortAddress, sol } from '@/lib/format'
+import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { OG, OG_SIZE, OgChart, OgFrame, ogArt, ogFonts } from '@/lib/og'
 import { SITE_URL } from '@/lib/site'
 
@@ -14,7 +14,6 @@ export const alt = 'A Wicked payout card: the hour before the payout, who was pa
 export const size = OG_SIZE
 export const contentType = 'image/png'
 
-const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
 const CHART = { w: 580, h: 300 }
 
 /** The share card for one payout round, drawn from the round's own price data. */
@@ -65,7 +64,7 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 470, paddingRight: 32 }}>
           {top ? (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${PLACE[top.place - 1]} place`}</div>
+              <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${ordinal(top.place)} place`}</div>
               <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: PRACTICE_RUN ? OG.amber : OG.mint }}>
                 <span style={{ fontSize: 96, letterSpacing: -5 }}>{`${PRACTICE_RUN ? '' : '+'}${sol(top.sol)}`}</span>
                 <span style={{ marginLeft: 14, fontSize: 34, color: OG.ink2 }}>SOL</span>

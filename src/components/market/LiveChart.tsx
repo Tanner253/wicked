@@ -41,6 +41,8 @@ const TOP = 34
 const BOTTOM = 46
 const CHIP_H = 20
 const CHAR = 7.3
+/** Winners drawn per round; the rest of a longer line are in the round itself. */
+const STACK = 5
 
 /** Everything drawn before `at` that a line of samples needs, thinned to about one point per pixel. */
 function windowOf(prices: readonly PricePoint[], from: number, to: number, max: number): PricePoint[] {
@@ -155,7 +157,7 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
   // Everyone a round paid, on the price line where it ended: the winner that got the most on the line, the others stacked above it (below it near the top edge).
   const most = Math.max(0, ...ends.flatMap(r => winnersOf(r).map(w => w.sol)))
   const bubbles = ends.flatMap(r => {
-    const paid = winnersOf(r)
+    const paid = winnersOf(r).slice(0, STACK)
     const [rx, ry] = [x(r.at), y(priceAt(line, r.at))]
     const size = (sol: number) => (narrow ? 7 : 8) + 5 * Math.sqrt(most > 0 ? sol / most : 0)
     const tall = paid.reduce((s, w) => s + 2 * size(w.sol) + 2, 0)
@@ -418,7 +420,7 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-ink-3">
         {bubbles.length > 0 && (
           <li>
-            <span className={PRACTICE_RUN ? 'text-amber' : 'text-mint'}>①</span> a wallet a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it got more (tap it)
+            <span className={PRACTICE_RUN ? 'text-amber' : 'text-mint'}>①</span> a wallet a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it got more{market.rules.shares.length > STACK && `, the first ${STACK} of each round`} (tap it)
           </li>
         )}
         <li>

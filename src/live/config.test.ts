@@ -1,4 +1,5 @@
 import { Keypair } from '@solana/web3.js'
+import { rulesFor } from '@/engine/listing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const MINT = '4BBnPCMP5Jd76sUreNEEQVCRq1VtseX3YVKXfoJTpump'
@@ -53,6 +54,11 @@ describe('liveConfig', () => {
 
     it('follows the practice coin and keeps the key away from settlement', async () => {
       expect(await read(practice)).toMatchObject({ mint: OTHER, slug: 'practice', practiceRun: true, payoutKey: null, testPayoutKey: null, webhookSecret: null })
+    })
+
+    it('runs the coin as a listing: its pot gets every fee, and payouts split 88/8/4', async () => {
+      expect((await read(practice))!.rules).toEqual(rulesFor())
+      expect((await read({ ...practice, NEXT_PUBLIC_TOKEN_MINT: MINT }))!.rules.feeBurnPct).toBe(15)
     })
 
     it('ends by itself once our own coin is set, with nothing of it left over', async () => {

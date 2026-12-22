@@ -22,6 +22,9 @@ export function compact(n: number): string {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 
+/** 1st, 2nd, 3rd... for places in a round (at most 10). */
+export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
+
 /** m:ss for a countdown. */
 export function clock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))

@@ -16,6 +16,8 @@ export const BRAND = {
 export const ART = {
   /** The dynamite alone, square. Header, footer, favicon. */
   mark: '/brand/mark.png',
+  /** The poster as a wide strip, with "got wicked? get paid." 1500×500. */
+  banner: '/brand/banner.webp',
   /** The poster without its headline, edges faded into the page: dynamite, lit fuse, tiny bagholder. 1240×1656. */
   hero: '/brand/hero.webp',
   /** The fuse ran out and it paid: the bagholder blasted up with coins. 1100×1375. */

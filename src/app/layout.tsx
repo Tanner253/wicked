@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Bricolage_Grotesque, JetBrains_Mono } from 'next/font/google'
 import { DemoBar } from '@/components/site/DemoBar'
+import { Intro } from '@/components/site/Intro'
 import { LiveBar } from '@/components/site/LiveBar'
 import { PracticeStrip } from '@/components/site/PracticeStrip'
 import { IS_LIVE, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${bricolage.variable} ${jetbrains.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
+        <Intro />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-ink focus:px-3 focus:py-2 focus:text-abyss">
           Skip to content
         </a>

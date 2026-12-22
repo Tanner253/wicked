@@ -94,7 +94,7 @@ function Row({ listing }: { listing: Listing }) {
       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-2 py-4 hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-accent lg:grid-cols-[minmax(0,1.6fr)_7rem_7rem_7rem_9rem_6rem]"
     >
       <span className="flex min-w-0 items-center gap-3">
-        <CoinArt ticker={token.ticker} hue={token.hue} size={40} />
+        <CoinArt token={token} size={40} />
         <span className="min-w-0">
           <span className="block truncate font-semibold">
             {token.name} <span className="font-mono text-xs font-normal text-ink-3">${token.ticker}</span>

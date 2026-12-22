@@ -2,8 +2,8 @@
 
 import bs58 from 'bs58'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { CoinArt } from '@/components/site/CoinArt'
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, rulesFor, sharesFor, type ListingSettings, type SplitStyle } from '@/engine/listing'
+import { CoinPicture } from '@/components/site/CoinArt'
+import { DEFAULT_SETTINGS, SETTING_OPTIONS, rulesFor, sharesFor, splitLabel, type ListingSettings, type SplitStyle } from '@/engine/listing'
 import { splitPot } from '@/engine/payout'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { lookupCoin, mintFrom, type CoinProfile, type Lookup } from '@/lib/coin-profile'
@@ -17,6 +17,7 @@ const WINNER_HINT: Record<ListingSettings['winners'], string> = {
   2: 'Two payouts a round.',
   3: 'The default: three payouts a round.',
   5: 'Smaller payouts, more holders paid each round.',
+  10: 'The most holders paid. Shares get small, so this suits a pot that fills fast.',
 }
 const BAR = ['bg-mint', 'bg-mint/75', 'bg-mint/55', 'bg-mint/40', 'bg-mint/25']
 const compactTokens = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
@@ -199,7 +200,7 @@ export function LaunchForm() {
               options={SETTING_OPTIONS.split}
               value={settings.split}
               onChange={set('split')}
-              label={s => `${SPLIT_NAME[s]} ${sharesFor(settings.winners, s).map(x => Math.round(x * 100)).join('/')}`}
+              label={s => `${SPLIT_NAME[s]} ${splitLabel(sharesFor(settings.winners, s))}`}
               hint="How the winners' share divides from first place down."
             />
           )}
@@ -294,7 +295,7 @@ export function LaunchForm() {
               </dt>
               <dd className="mt-2 flex h-2 gap-px overflow-hidden rounded-full">
                 {shares.map((s, i) => (
-                  <span key={i} className={BAR[i]} style={{ width: `${s * 100}%` }} />
+                  <span key={i} className={BAR[Math.min(i, BAR.length - 1)]} style={{ width: `${s * 100}%` }} />
                 ))}
               </dd>
               <dd className="mt-3 grid gap-1 text-xs">
@@ -360,30 +361,11 @@ function CoinStatus({ result, hue }: { result: Lookup | { status: 'looking' }; h
   )
 }
 
-/** The coin's own picture, or its initials when it has none or it won't load. */
-function CoinPicture({ src, ...art }: { src: string | null; ticker: string; hue: number; size: number }) {
-  const [broken, setBroken] = useState<string | null>(null)
-  if (!src || broken === src) return <CoinArt {...art} />
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- the picture is on the token list's servers, not ours
-    <img
-      src={src}
-      width={art.size}
-      height={art.size}
-      alt=""
-      referrerPolicy="no-referrer"
-      onError={() => setBroken(src)}
-      className="shrink-0 rounded-full object-cover"
-      style={{ width: art.size, height: art.size }}
-    />
-  )
-}
-
 function Banner({ src }: { src: string }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- as above
+    // eslint-disable-next-line @next/next/no-img-element -- the picture is on the token list's servers, not ours
     <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="-mx-6 -mt-6 mb-5 aspect-3/1 w-[calc(100%+3rem)] max-w-none object-cover" />
   )
 }

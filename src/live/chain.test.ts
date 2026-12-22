@@ -1,4 +1,5 @@
 import { createServer, type Server } from 'node:http'
+import { receiptMemo } from '@/engine/receipt'
 import { AddressLookupTableAccount, Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from '@solana/web3.js'
 import { AuthorityType, createApproveInstruction, createCloseAccountInstruction, createSetAuthorityInstruction, createSyncNativeInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
 import bs58 from 'bs58'
@@ -107,6 +108,16 @@ describe('send', () => {
     // It had landed all along; only the search through history finds it.
     const landed = await rpc({ getSignatureStatuses: (_, n) => statuses(2_000, n > 1 ? status('finalized') : null), sendTransaction: () => SIG, getEpochInfo: () => epoch(1_001, 2_000) })
     expect(await chainAt(landed).send(TX, 1_000)).toBe('confirmed')
+  })
+})
+
+describe('a payout', () => {
+  it('fits in one transaction with ten winners, the platform and the receipt', async () => {
+    const url = await rpc({ getLatestBlockhash: () => ({ context: { slot: 1 }, value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 } }) })
+    const transfers = Array.from({ length: 11 }, () => ({ to: Keypair.generate().publicKey.toBase58(), lamports: 90_000_000_000 }))
+    const { raw } = await chainAt(url).buildPayout(transfers, receiptMemo(999_999, 'f'.repeat(64)))
+    // The largest transaction Solana takes.
+    expect(Buffer.from(raw, 'base64').length).toBeLessThanOrEqual(1_232)
   })
 })
 

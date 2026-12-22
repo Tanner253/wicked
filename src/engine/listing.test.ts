@@ -64,6 +64,8 @@ describe('listing settings', () => {
   it('describes rules in short labels', () => {
     expect(describeRules(DEFAULT_RULES)).toEqual(['3 winners, split 60/25/15', '15-min rounds', 'hold 15 min', '8% of payouts burn $WICK', 'min bag 1K tokens'])
     expect(describeRules(rulesFor({ winners: 1 }))[0]).toBe('1 winner a round')
+    expect(describeRules(rulesFor({ winners: 5 }))[0]).toBe('5 winners, split 40/25/15/12/8')
+    expect(describeRules(rulesFor({ winners: 10 }))[0]).toBe('10 winners, split 28/18/13…3')
     expect(describeRules(wickRules())).toContain('15% of fees burn $WICK')
   })
 })
