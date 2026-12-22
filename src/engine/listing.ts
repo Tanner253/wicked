@@ -72,7 +72,7 @@ export function rulesFor(settings: Partial<ListingSettings> = {}): Rules {
 export const WICK_FEE_BURN_PCT = 15
 
 /** What $WICK's pot pays by until its holders vote for something else. Small pots roll over until there is one worth winning. */
-export const WICK_SETTINGS: ListingSettings = { ...DEFAULT_SETTINGS, minPot: 0.25 }
+export const WICK_SETTINGS: ListingSettings = { ...DEFAULT_SETTINGS, winners: 10, minPot: 0.25 }
 
 /** The rules $WICK runs under: a listing's, plus the burn on its own fees. */
 export const wickRules = (settings: Partial<ListingSettings> = {}): Rules => ({ ...rulesFor({ ...WICK_SETTINGS, ...settings }), feeBurnPct: WICK_FEE_BURN_PCT })

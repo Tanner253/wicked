@@ -44,7 +44,7 @@ flowchart LR
 | --- | --- | --- |
 | A creator fee arrives | 15% | Set aside to buy $WICK and burn it |
 | | 85% | The pot |
-| A round pays | 88% | The winners, split 60/25/15 by default |
+| A round pays | 88% | The winners, up to 10, first place the most |
 | | 8% | Set aside to buy $WICK and burn it |
 | | 4% | The platform |
 
@@ -66,7 +66,7 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | 7 | Down at least 0.05 SOL | On counted buys, after what it was already paid. Over its life a wallet is never paid more than its counted loss. |
 | 8 | Didn't win the last round | Winners sit one round out. |
 
-- $WICK holders can vote on the number of winners (1, 2, 3, 5 or 10), the split, the round length (15, 30 or 60 minutes) and the smallest pot that pays (any size, 0.1, 0.25, 0.5 or 1 SOL). $WICK starts with 3 winners, 60/25/15, 15 minutes and 0.25 SOL. The [token's page](https://gotwicked.fun/t/wick) shows what is in force.
+- $WICK holders can vote on the number of winners (1, 2, 3, 5 or 10), the split, the round length (15, 30 or 60 minutes) and the smallest pot that pays (any size, 0.1, 0.25, 0.5 or 1 SOL). $WICK starts with 10 winners, 28/18/13/10/8/7/5/4/4/3, 15 minutes and 0.25 SOL. Visitors to the site had picked the 10 winners in the unsigned vote. The [token's page](https://gotwicked.fun/t/wick) shows what is in force.
 - The eight rules, the burn and the platform share can't be voted on.
 - Never paid: the wallet that launched the coin, the payout wallet, the platform wallet and any wallet named as the team's.
 

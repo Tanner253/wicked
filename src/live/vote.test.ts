@@ -13,7 +13,7 @@ import { FakeChain, FakeRpc, newWallet, testStores } from './testing'
 import { applyVote, checkVoters, clockNow, countVotes, rulesNow, scramble, signedBy, standings, votersNow, weightOf, type Standings } from './vote'
 
 const MIN = 60_000
-const RULES = wickRules()
+const RULES = wickRules({ winners: 3 })
 const START = firstRoundStart(1_800_000_000_000, 60)
 const NOW: Ballot = { winners: 3, split: 'top', roundMinutes: 15, minPot: 0.25 }
 

@@ -45,8 +45,9 @@ const blank = (round: number): RoundDoc => ({
   round, status: 'settling', endsAt: START + round * 15 * MIN, at: 0, lockId: '', lockedAt: AFTER_ROUND(round), attempts: 1, potBefore: 0, price: 0, split: splitPot(0, 0), winners: [], tx: null, error: null,
 })
 
-const ANY_POT = wickRules({ minPot: 0 })
-const deps = (store: LiveStore, chain: Chain | null, now: number, config: Partial<SettleConfig> = {}, rules = wickRules()) => ({
+const THREE = wickRules({ winners: 3 })
+const ANY_POT = { ...THREE, minPotSol: 0 }
+const deps = (store: LiveStore, chain: Chain | null, now: number, config: Partial<SettleConfig> = {}, rules = THREE) => ({
   mint: 'MINT',
   store,
   chain,
@@ -597,6 +598,26 @@ describe(`settleDue (${name})`, () => {
     expect(second.small).toBeUndefined()
     expect(second.potBefore).toBe(0.25)
     expect(second.winners.map(w => w.wallet)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('has ten places on $WICK, and leaves the empty ones in the pot', async () => {
+    const line = (n: number) => Array.from({ length: n }, (_, i) => holder(`W${String(i).padStart(2, '0')}`, 30 - i))
+    const [few, many] = [await seeded(0.25, line(4)), await seeded(0.25, line(12))]
+    const chain = new FakeChain()
+    await settleDue(deps(few, chain, AFTER_ROUND(1), {}, wickRules()))
+    const four = (await few.round(1))!
+    expect(four.winners.map(w => [w.place, w.wallet])).toEqual([[1, 'W00'], [2, 'W01'], [3, 'W02'], [4, 'W03']])
+    // 28 + 18 + 13 + 10 of 100: the other 31% rolls into the next round.
+    expect((await few.meta(START)).potSol).toBeCloseTo(0.25 - 0.25 * 0.99 * 0.69, 9)
+
+    await settleDue(deps(many, chain, AFTER_ROUND(1), {}, wickRules()))
+    const ten = (await many.round(1))!
+    expect(ten.winners.map(w => w.sol)).toEqual(splitPot(0.25, 10, wickRules()).winners.map(w => expect.closeTo(w, 8)))
+    expect(chain.built[1].transfers).toHaveLength(11)
+    expect(ten.winners[9].sol).toBeGreaterThan(0.006)
+    for (const [store, round] of [[few, four], [many, ten]] as const) {
+      expect(recheck(JSON.parse((await store.receipt(1, round.receipt!))!) as Receipt).filter(c => !c.ok)).toEqual([])
+    }
   })
 
   it('says nobody qualified, not that the pot was short, when nobody was in line', async () => {

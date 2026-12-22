@@ -77,7 +77,7 @@ export function VotePanel({ rules }: { rules: Rules }) {
   const asVisitor = () =>
     send(async () => {
       await castVote(ballot)
-      return holders ? 'Counted as a visitor’s vote. It shows what people want, and doesn’t change the pot.' : 'Your vote is in. Change it any time.'
+      return holders ? 'Counted as a visitor’s vote. It shows what people want. Only holders’ votes are counted into the rules.' : 'Your vote is in. Change it any time.'
     })
   const withWallet = (app: WalletApp) =>
     send(async () => {
@@ -212,7 +212,7 @@ function Status({ view, failed, holders }: { view: VoteView | null; failed: bool
       </p>
       {visitors && (
         <p className="text-ink-3">
-          {view.crowd!.voters.toLocaleString('en-US')} {view.crowd!.voters === 1 ? 'visitor' : 'visitors'} would pick {inWords(visitors, Object.keys(view.crowd!.answers.minPot).length > 0)}. That doesn&rsquo;t change the pot.
+          {view.crowd!.voters.toLocaleString('en-US')} {view.crowd!.voters === 1 ? 'visitor' : 'visitors'} would pick {inWords(visitors, Object.keys(view.crowd!.answers.minPot).length > 0)}. Only holders&rsquo; votes are counted into the rules.
         </p>
       )}
     </div>

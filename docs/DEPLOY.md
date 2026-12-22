@@ -113,12 +113,15 @@ A number outside its allowed range is ignored and the default is used. The range
 | `roundMinutes` | 15, 30, 60 | 15 |
 | `holdMinutes` | 15, 30, 60 | 15 |
 | `minBalance` | 1000, 100000, 1000000 | 1000 |
+| `minPot` | 0, 0.1, 0.25, 0.5, 1 | 0 (a pot of any size pays) |
+
+$WICK's own defaults differ in two: 10 `winners` (`"top"` is then 28/18/13/10/8/7/5/4/4/3) and a `minPot` of 0.25.
 
 - Anything off that list turns payouts off. `/api/live/status` says why under `listingErrors`.
 - **Set it in the same deploy as `NEXT_PUBLIC_TOKEN_MINT`**, and check `listingErrors` before sharing the site. The first live request fixes the round length, even from an invalid listing, which falls back to 15 minutes.
 - Changing `roundMinutes` after that stops payouts until it is put back.
 - Before any round has paid, a wrong length can be reset: delete this mint's `v2_meta` document and its `v2_rounds` documents, then redeploy.
-- Once the coin is live, a holder vote can change `winners`, `split` and `roundMinutes`. See [the vote](ARCHITECTURE.md#the-vote).
+- Once the coin is live, a holder vote can change `winners`, `split`, `roundMinutes` and `minPot`. See [the vote](ARCHITECTURE.md#the-vote).
 
 ## 4. Point the trade feed at the site
 

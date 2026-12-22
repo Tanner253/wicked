@@ -19,7 +19,7 @@ export const metadata: Metadata = pageMeta(
 
 /** The rules this page describes: the live token's listing in live mode, the defaults on the demo. What $WICK's holders can vote on is asked for in the page. */
 const r = LIVE_TOKEN ? tokenRules(LIVE_TOKEN) : DEFAULT_RULES
-/** The defaults, for the listing menu and the worked example. */
+/** The defaults, for the listing menu. */
 const d = DEFAULT_RULES
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const o = SETTING_OPTIONS
@@ -40,7 +40,6 @@ const LISTING_FIXED = [
   `Of each payout, ${d.burnPct}% buys $WICK and burns it and ${d.platformPct}% goes to the platform. Holders are paid in SOL.`,
 ]
 const winnersPct = 100 - r.burnPct - r.platformPct
-const example = splitPot(1, d.shares.length, d)
 
 /** In the engine's order (engine/rules.ts), so this list and every wallet's checklist match. */
 const RULES = [
@@ -138,7 +137,13 @@ const faq = (winners: number, minPot: number) => [
 ]
 
 export default async function HowItWorksPage() {
-  const { shares, roundMinutes, minPotSol } = await rulesInForce()
+  const rules = await rulesInForce()
+  const { shares, roundMinutes, minPotSol } = rules
+  // The worked example runs on the rules in force, unless they pay so few that its first place would hit the cap.
+  const own = splitPot(1, 3, rules)
+  const inForce = own.winners[0] < 0.6
+  const example = inForce ? own : splitPot(1, 3, d)
+  const empty = (inForce ? shares : d.shares).length - example.winners.length
   const winnersWord = WORDS[shares.length] ?? String(shares.length)
   const places = shares.map((s, i) => ({ place: i + 1, pct: Math.round(s * 100) }))
   const checks: { label: string; value: React.ReactNode }[] = [
@@ -203,7 +208,7 @@ export default async function HowItWorksPage() {
 
       <section aria-labelledby="example-heading" className="mt-14 grid gap-8 rounded-2xl border border-line-strong p-6 sm:p-10 lg:grid-cols-2">
         <div>
-          <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase">A round, worked through{IS_LIVE ? ' (default rules)' : ''}</p>
+          <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase">A round, worked through{inForce ? '' : ' (default rules)'}</p>
           <h2 id="example-heading" className="display mt-2 text-3xl font-semibold">
             A 1 SOL pot, three wallets in line.
           </h2>
@@ -239,7 +244,7 @@ export default async function HowItWorksPage() {
             <dd className="tabular">{sol(example.burn, 4)} SOL</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-ink-3">Stays in the pot</dt>
+            <dt className="text-ink-3">Stays in the pot{empty > 0 && `, ${WORDS[empty]} ${empty === 1 ? 'place' : 'places'} empty`}</dt>
             <dd className="tabular">{sol(example.carry, 4)} SOL</dd>
           </div>
         </dl>

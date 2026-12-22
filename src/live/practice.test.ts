@@ -16,7 +16,7 @@ import type { LiveStore } from './store'
 import { curveEvent, FakeChain, FakeRpc, fakeTx, newWallet, testStores } from './testing'
 
 const MIN = 60_000
-const RULES = wickRules()
+const RULES = wickRules({ winners: 3 })
 const START = firstRoundStart(1_800_000_000_000, RULES.roundMinutes)
 const PRICE = 0.00001
 const CONFIG: SettleConfig = { payoutsEnabled: true, minPayoutSol: 0.01, platformWallet: null, burnEnabled: true, minBurnSol: 0.05, reserveSol: 0.02, practiceRun: true }
