@@ -70,7 +70,7 @@ export function Winners() {
               </p>
             )}
             {own && <InLineNow market={own} className="mt-3" />}
-            <Link href={`/t/${FEATURED_SLUG}`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
+            <Link href={`/t/${FEATURED_SLUG}#qualify`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
               See if you qualify →
             </Link>
           </div>

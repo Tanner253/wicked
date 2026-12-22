@@ -6,6 +6,7 @@ import { wickRules } from '@/engine/listing'
 import { firstRoundStart } from './clock'
 import type { StoredHolder } from './fold'
 import { buildSnapshot as buildStanding, standOf, toResult, type SnapshotInput } from './snapshot'
+import { closingPrice } from './prices'
 import { MemoryStore, type LiveStore } from './store'
 
 const buildSnapshot = async (s: LiveStore, input: SnapshotInput) => (await buildStanding(s, input)).snapshot
@@ -58,13 +59,43 @@ describe('buildSnapshot', () => {
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap)
   })
 
-  it('ranks the board at what the round would close at now: the average of the last 5 minutes', async () => {
+  it('ranks the board at what the round will close at if the price stays, not at the average of the minutes just gone', async () => {
     const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
-    // 4e-5 carried in for 2 minutes, then the 1e-5 sale for 3; the last trade alone says 1e-5.
+    // 4e-5 carried in for 2 minutes, then the 1e-5 sale for 3.
     expect(snap.closePrice).toBeCloseTo((2 * 0.00004 + 3 * 0.00001) / 5, 12)
-    expect(snap.price).toBe(0.00001)
-    // B bought at 2e-5: underwater at the last trade, but not at the close the round would pay at.
-    expect(snap.counts.qualify).toBe(1)
+    // The closing window is all still to come, at the last price.
+    expect(snap.zeroPrice).toBeCloseTo(0.00001, 12)
+    // B bought at 2e-5: not under water by that average, but it is by 0:00.
+    expect(snap.counts.qualify).toBe(2)
+  })
+
+  it('keeps the part of the closing window that has passed at its real prices, and ends where settlement does', async () => {
+    const s = await store()
+    await s.insertEvents([{ id: 't3:0', sig: 't3', slot: 4, ix: 0, at: START + 12 * MIN, wallet: 'X', kind: 'buy', tokens: 1000, sol: 0.03, venue: 'curve', pre: null, post: 1000 }])
+    // 14:00: 2 of the 5 minutes went by at 1e-5 and 2 at 3e-5, and the last one is taken to stay at 3e-5.
+    const at14 = await buildSnapshot(s, input(START + 14 * MIN))
+    expect(at14.zeroPrice).toBeCloseTo((2 * 0.00001 + 3 * 0.00003) / 5, 12)
+    const last = await buildSnapshot(s, input(START + 15 * MIN - 1))
+    expect(last.zeroPrice).toBeCloseTo(last.closePrice, 9)
+    expect(last.closePrice).toBeCloseTo(await closingPrice(s, RULES, START + 15 * MIN, null), 9)
+  })
+
+  it('shows the browser the same line: places, and a hold that runs out before 0:00', async () => {
+    const s = await store()
+    const fresh = (wallet: string, minutesIn: number) => ({ ...holder(wallet, 40), firstBuyAt: START + minutesIn * MIN, recent: [{ at: START + minutesIn * MIN, tokens: 1_000_000, sol: 40 }] })
+    // Bought just before this round, so old enough by its 0:00; the other bought in it, so not.
+    await s.saveHolders([fresh('SOON', -1), fresh('LATE', 1)])
+    const now = START + 5 * MIN
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const snap = await buildSnapshot(s, input(now))
+    const line = new LiveMarket(snap, 0).ranked()
+    expect(line.filter(r => r.place != null)).toHaveLength(snap.counts.qualify)
+    expect(line.slice(0, 3).map(r => [r.holder.wallet, r.place])).toEqual([['A', 1], ['B', 2], ['SOON', 3]])
+    // It counts at the average price over its first 15 minutes, as settlement would have it, not at the 4e-5 it paid.
+    expect(line[2].verdict.entry).toBeCloseTo((3 * 0.00004 + 12 * 0.00001) / 15, 9)
+    const late = line.find(r => r.holder.wallet === 'LATE')!
+    expect(late).toMatchObject({ place: null, verdict: { eligible: false, blocker: '11 min to go' } })
   })
 
   it('flags a payout as under way once a round ends, until it settles', async () => {

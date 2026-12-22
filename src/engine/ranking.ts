@@ -33,6 +33,23 @@ export function rank(holders: Iterable<Holder>, ctx: RoundContext, rules: Rules 
   return rows
 }
 
+/** One holder as 0:00 will see it: `ctx` is now, with the price the round closes at if the price stays. */
+export function judgeAtZero(h: Holder, ctx: RoundContext, endsAt: number, rules: Rules = DEFAULT_RULES): Verdict {
+  const then = judge(h, { ...ctx, now: endsAt }, rules)
+  // A hold that won't be over by 0:00 counts down to its own end, not to what is left of it at 0:00.
+  return then.checks.some(c => c.id === 'held' && !c.ok) ? judge(h, ctx, rules) : then
+}
+
+/**
+ * The line as it will be at 0:00 if nobody trades again: every hold run on to
+ * then, and the price the round would close at. Ranked at the average of the
+ * minutes just gone instead, a fast dip would show nobody in line until the
+ * average caught up. For showing only: settlement ranks what really happened.
+ */
+export function rankAtZero(holders: Iterable<Holder>, ctx: RoundContext, endsAt: number, rules: Rules = DEFAULT_RULES): Ranked[] {
+  return rank(holders, { ...ctx, now: endsAt }, rules).map(r => (r.verdict.eligible ? r : { ...r, verdict: judgeAtZero(r.holder, ctx, endsAt, rules) }))
+}
+
 export function winners(ranked: Ranked[], rules: Rules = DEFAULT_RULES): Ranked[] {
   return ranked.filter(r => r.verdict.eligible).slice(0, rules.shares.length)
 }

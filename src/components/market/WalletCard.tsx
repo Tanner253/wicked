@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
 import { marketCap, type MarketView } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
-import { judge, type Verdict } from '@/engine/rules'
+import type { Verdict } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { ago, compact, pct, shortAddress } from '@/lib/format'
 import { useMyWallet } from '@/lib/my-wallet'
@@ -70,8 +70,7 @@ export function useWallet(address: string | null, market: MarketView, ranked: re
   if (got?.address !== address) return { ...NOTHING, state: 'loading' }
   if (got.answer === 'error') return { ...NOTHING, state: 'error' }
   const { holder, place, excluded, program, buys } = got.answer
-  const ctx = { price: market.closePrice ?? market.price, pot: market.pot, now: market.now, round: market.round }
-  return { state: 'ready', holder, verdict: holder ? judge(holder, ctx, market.rules) : null, place, buys, excluded, program }
+  return { state: 'ready', holder, verdict: (holder && market.judge?.(holder)) ?? null, place, buys, excluded, program }
 }
 
 /** A wallet's story on this coin: how it is doing, what it put in, and where it stands with the rules. */

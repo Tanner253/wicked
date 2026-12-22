@@ -64,7 +64,7 @@ export function LiveBar() {
     text = (
       <>
         <strong className="font-semibold text-ink">{n > 0 ? `Round ${m.round} could be the first payout:` : 'Why no payout yet?'}</strong>{' '}
-        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} right now, and that has to hold until 0:00.` : 'Nobody met every rule when a round ended, so the whole pot carries over and grows.'}{' '}
+        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} at 0:00 if the price stays here.` : 'Nobody met every rule when a round ended, so the whole pot carries over and grows.'}{' '}
         <Link href="/winners" className="whitespace-nowrap text-accent-text hover:underline">
           {n > 0 ? 'Why none yet →' : 'See why →'}
         </Link>

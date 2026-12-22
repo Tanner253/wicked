@@ -22,10 +22,10 @@ export function blockedBy(rows: readonly { verdict: Pick<Verdict, 'checks'> }[])
 export const nobodyPaidYet = (m: Pick<MarketView, 'round' | 'paidOutSol' | 'results' | 'holdsBack'>): boolean =>
   m.round > 1 && !m.holdsBack && m.paidOutSol === 0 && m.results.length > 0 && m.results.every(r => r.status === 'rollover')
 
-/** Wallets that would be in line if the round ended now. */
+/** Wallets 0:00 finds in line if the price stays. */
 export const qualifying = (m: Pick<MarketView, 'counts' | 'ranked'>): number => m.counts?.qualify ?? m.ranked().filter(r => r.verdict.eligible).length
 
-/** What 0:00 will do as things stand: with nobody in line the round only ends, and its pot carries over. */
+/** What 0:00 does if the price stays: with nobody in line the round only ends, and its pot carries over. */
 export const paysOrEnds = (m: Pick<MarketView, 'counts' | 'ranked'> | undefined): 'pays' | 'ends' => (PRACTICE_RUN || (m && qualifying(m) === 0) ? 'ends' : 'pays')
 
 /** Those who can still get in line come first, those who are out for good last. */

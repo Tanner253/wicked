@@ -27,6 +27,7 @@
 .rs-dark .rs-sub { color: var(--color-ink-2); }
 .rs-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: inherit; }
 .rs-close svg { width: 16px; height: 16px; }
+.rs-show > .rs-close { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); z-index: 4; background: rgb(0 0 0 / 0.45); }
 .rs-close:hover { background: rgb(0 0 0 / 0.12); }
 .rs-dark .rs-close:hover { background: rgb(255 255 255 / 0.1); }
 .rs-man { flex: none; height: 54px; width: auto; fill: currentColor; }
@@ -56,7 +57,7 @@
   background: #151515;
   color: var(--color-ink);
   cursor: pointer;
-  animation: rs-flood 0.12s linear both, rs-leave 0.3s ease-in 6.7s forwards;
+  animation: rs-flood 0.12s linear both, rs-leave 0.3s ease-in 9.7s forwards;
 }
 .rs-stage { position: relative; min-height: 0; }
 .rs-art {

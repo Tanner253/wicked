@@ -502,7 +502,7 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 
 /** The picture in one or two sentences, for the wallet in focus. */
 function Caption({ focus, round, me, cap, fmt, from, why }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number; why: string | null }) {
-  if (!focus) return round ? <>Round {round.round}: nobody qualified, so the pot carried over.</> : <>Nobody qualifies right now{why && `: ${why}`}. The pot carries over unless someone does by 0:00.</>
+  if (!focus) return round ? <>Round {round.round}: nobody qualified, so the pot carried over.</> : <>If the price stays here, nobody qualifies at 0:00{why && `: ${why}`}.</>
   const who = <strong className="font-mono font-semibold text-ink">{focus.wallet === me ? 'You' : shortAddress(focus.wallet)}</strong>
   const earlier = focus.buys.length > 0 && focus.buys.every(b => b.at < from)
   if (round) {
@@ -530,7 +530,7 @@ function Caption({ focus, round, me, cap, fmt, from, why }: { focus: Focus | nul
       {focus.getsSol != null && focus.getsSol > 0 && (
         <>
           {' '}
-          {PRACTICE_RUN ? 'Would get' : 'Gets'} <strong className="font-semibold text-amber">{fmt(focus.getsSol)}</strong> if it ended now.
+          {PRACTICE_RUN ? 'Would get' : 'Gets'} <strong className="font-semibold text-amber">{fmt(focus.getsSol)}</strong> at 0:00 if the price stays here.
         </>
       )}
     </>

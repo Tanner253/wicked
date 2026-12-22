@@ -1,9 +1,9 @@
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import type { FeedItem, PersonaKey, RoundResult } from '@/demo/market'
 import type { Ranked } from '@/engine/ranking'
-import type { Rules } from '@/engine/rules'
+import type { Rules, Verdict } from '@/engine/rules'
 import type { Blocked } from '@/lib/why'
-import type { Side } from '@/engine/types'
+import type { Holder, Side } from '@/engine/types'
 
 export type { FeedItem, RoundResult, PaidWinner } from '@/demo/market'
 
@@ -39,12 +39,6 @@ export interface MarketView {
   readonly holdsBack?: 'off' | null
   /** SOL per token. */
   readonly price: number
-  /**
-   * The price the line is ranked at, when it differs from `price`: what the
-   * round would close at if it ended now (a time-weighted average over the
-   * last `rules.closeWindowMinutes`).
-   */
-  readonly closePrice?: number
   readonly startPrice: number
   /** Tokens that exist, when it isn't the billion every pump.fun coin starts with (some have been burned). */
   readonly supply?: number
@@ -66,7 +60,10 @@ export interface MarketView {
   readonly minBurnSol?: number
   /** A buyback is on its way: bought or being bought, and not burned yet. */
   readonly burning?: boolean
+  /** The line, first to last. Live, it is the one 0:00 finds if the price stays. */
   ranked(): Ranked[]
+  /** One holder by the same measure, when it is too far down to be in `ranked`. */
+  judge?(holder: Holder): Verdict
   /** A wallet's latest market buys, oldest first (at most the last 8). Live mode reads them from the trade ledger. */
   buysOf(wallet: string): readonly { at: number; sol: number }[]
   /** The demo's named cast (Top Ticker, Paper Hands...). Live wallets have no persona. */

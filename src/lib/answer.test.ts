@@ -16,7 +16,7 @@ const ask = (over: Partial<Holder>, place: number | null = null, practice = fals
 
 describe('do I qualify?', () => {
   it('says what the wallet’s place would pay, and never promises it in a practice run', () => {
-    expect(ask({}, 2)).toEqual({ word: 'Yes', tone: 'in', text: 'You’re #2 in line: $4.20 is yours if the round ended now.' })
+    expect(ask({}, 2)).toEqual({ word: 'Yes', tone: 'in', text: 'You’re #2 in line: $4.20 is yours at 0:00 if the price stays here.' })
     expect(ask({}, 2, true).text).toContain('would be yours')
     expect(ask({}, 7)).toMatchObject({ word: 'Yes', tone: 'line', text: expect.stringContaining('#7 in line. The pot pays the first 3') })
     expect(ask({}, null)).toMatchObject({ tone: 'line', text: expect.stringContaining('further back') })

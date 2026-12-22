@@ -26,7 +26,8 @@ export interface RoundMemory {
 export const newMemory = (): RoundMemory => ({ from: null, seen: null, closed: new Set() })
 
 export const LAST_MS = 60_000
-export const FULL_MS = 7_000
+/** The scene slides away just before this: `rs-leave` in round-show.css starts 0.3 s earlier. Change both. */
+export const FULL_MS = 10_000
 export const STRIP_MS = 70_000
 export const NOBODY_MS = 14_000
 /** A result this old is news no more. */

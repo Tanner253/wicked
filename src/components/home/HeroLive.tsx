@@ -73,7 +73,7 @@ export function HeroLive() {
           role="img"
           aria-label={
             first
-              ? `${shortAddress(first.holder.wallet)} bought near the top and is ${pct(first.verdict.drawdownPct)} against its counted average buy. If the round ended now it would get ${sol(pay[0] ?? 0)} SOL.`
+              ? `${shortAddress(first.holder.wallet)} bought near the top and is ${pct(first.verdict.drawdownPct)} against its counted average buy. If the price stays here it gets ${sol(pay[0] ?? 0)} SOL at 0:00.`
               : 'Price over the last hour. Nobody qualifies yet.'
           }
         >
@@ -124,7 +124,7 @@ export function HeroLive() {
 
       <div className="mt-3 border-t border-line px-4 py-3">
         <div className="flex items-baseline justify-between font-mono text-[11px] text-ink-3">
-          <span>Paid if the round ended now</span>
+          <span>Paid at 0:00 if the price stays here</span>
           <span>
             pot <span className="text-ink tabular">{sol(m.pot)}</span> SOL
           </span>

@@ -1,4 +1,7 @@
-import { rank, type Ranked } from '@/engine/ranking'
+import { twap } from '@/engine/price'
+import { judgeAtZero, rankAtZero, type Ranked } from '@/engine/ranking'
+import type { Verdict } from '@/engine/rules'
+import type { Holder, RoundContext } from '@/engine/types'
 import type { Blocked } from '@/lib/why'
 import { roundAt, roundEnd, roundMs } from '@/live/clock'
 import { LIVE_TOKEN } from '@/live/public'
@@ -114,15 +117,24 @@ export class LiveMarket implements MarketView {
     return this.msLeft
   }
 
-  /** Re-ranked at most once a second, with this browser's clock, so hold timers count down between polls. */
+  private get context(): RoundContext {
+    const { start, rules, serverNow, zeroPrice, closePrice } = this.snap
+    // Past 0:00 the last answer's closing price belongs to the round before: this one is all still to come.
+    const price = this.round === roundAt(serverNow, start, rules.roundMinutes) ? (zeroPrice ?? closePrice) : this.price
+    return { price, pot: this.pot, now: this.now, round: this.round, twap: (from, to) => twap(this.prices, from, to) }
+  }
+
+  /** The line 0:00 finds if the price stays. Re-ranked at most once a second, with this browser's clock, so hold timers count down between polls. */
   ranked(): Ranked[] {
     const second = Math.floor(this.now / 1000)
     if (second !== this.rankedAt) {
       this.rankedAt = second
-      // Ranked at the server's closing-window price, so the line shown is the line that gets paid.
-      this.rankedRows = rank(this.snap.holders, { price: this.snap.closePrice ?? this.price, pot: this.pot, now: this.now, round: this.round }, this.rules)
+      this.rankedRows = rankAtZero(this.snap.holders, this.context, this.now + this.msLeft, this.rules)
     }
     return this.rankedRows
+  }
+  judge(holder: Holder): Verdict {
+    return judgeAtZero(holder, this.context, this.now + this.msLeft, this.rules)
   }
 
   buysOf(wallet: string) {

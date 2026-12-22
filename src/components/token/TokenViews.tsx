@@ -146,11 +146,11 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
         <aside className="grid content-start gap-9 lg:row-span-2">
           <section aria-labelledby="inline-heading">
             <h2 id="inline-heading" className={HEAD}>
-              If the round ended now
+              If the price stays here
             </h2>
             {inLine.length === 0 ? (
               <>
-                <p className="mt-2 text-sm text-ink-2">Nobody qualifies right now. Unless someone does by 0:00, nothing is paid and the whole pot carries over. Here is why:</p>
+                <p className="mt-2 text-sm text-ink-2">Nobody qualifies at 0:00, so nothing is paid and the whole pot carries over. Here is why:</p>
                 <WhyNobody market={market} className="mt-3" />
               </>
             ) : (
@@ -169,6 +169,11 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                   </li>
                 ))}
               </ol>
+            )}
+            {inLine.length > 0 && (
+              <p className="mt-2 text-sm text-ink-3">
+                That is what 0:00 pays. It counts the average price of the last {market.rules.closeWindowMinutes} minutes, and selling puts a wallet out.
+              </p>
             )}
             {small && <p className="mt-2 text-sm text-ink-3">The pot is still too small to pay, so it would carry over.</p>}
             <PotRules market={market} votes={votes} />

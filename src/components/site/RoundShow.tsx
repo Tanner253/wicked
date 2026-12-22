@@ -15,9 +15,10 @@ import './round-show.css'
 
 const PAGE = `/t/${LIVE_TOKEN?.slug}`
 
-const typing = () => {
+/** Somebody is typing, or the site's opening is still playing: nothing may cover the page. */
+const busy = () => {
   const on = document.activeElement
-  return on instanceof HTMLElement && (on.matches('input, textarea, select') || on.isContentEditable)
+  return (on instanceof HTMLElement && (on.matches('input, textarea, select') || on.isContentEditable)) || document.querySelector('#intro.on') != null
 }
 
 /** The end of a round, over whatever page is open: the last minute, the check, and who was paid or that nobody was. */
@@ -31,7 +32,7 @@ export function RoundShow() {
     let shown = ''
     look.current = () => {
       const market = universe.market
-      const next = market ? roundView(market, memory.current, typing(), myWallet()) : null
+      const next = market ? roundView(market, memory.current, busy(), myWallet()) : null
       if (viewKey(next) === shown) return
       shown = viewKey(next)
       setView(next)
@@ -110,7 +111,7 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
           <strong className="rs-lead">{money.fmt(view.pot)} in the pot</strong>
           <span className="rs-sub">
             {place > 0 ? (
-              <b>You’re {ordinal(place)} in line. Don’t sell.</b>
+              <b>You’re {ordinal(place)} in line. Selling puts you out.</b>
             ) : n === 0 ? (
               'Nobody in line. It carries over unless that changes.'
             ) : (
@@ -208,6 +209,7 @@ function Paid({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; o
 
   return (
     <section aria-label={`Round ${r.round} paid`} className="rs-show" onClick={onClose}>
+      <Close onClose={onClose} label="Close" />
       <div className="rs-stage" aria-hidden>
         <span className="rs-burst" />
         <span className="rs-burst in" />

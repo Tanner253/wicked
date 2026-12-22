@@ -28,14 +28,14 @@ export function NotPaidYet() {
           The pot only pays holders who are down. At 0:00 you must have held for {m.rules.minHoldMinutes} minutes, never sold or sent, and be down at least {m.rules.minLossSol} SOL.
         </p>
         <p className="mt-3 max-w-sm text-ink-2">Nobody met every rule when {done === 1 ? 'that round' : 'those rounds'} ended, so the whole pot carried over. It keeps growing until somebody does.</p>
-        <Link href={`/t/${FEATURED_SLUG}`} className="mt-2 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
+        <Link href={`/t/${FEATURED_SLUG}#qualify`} className="mt-2 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
           Check if you qualify →
         </Link>
       </div>
       <div className="grid content-start gap-9">
         <CarriedPots market={m} />
         <div>
-          <h3 className={HEAD}>{inLine > 0 ? 'In line right now, and who isn’t' : 'Why nobody is in line right now'}</h3>
+          <h3 className={HEAD}>{inLine > 0 ? 'In line if the price stays here, and who isn’t' : 'Why nobody is in line right now'}</h3>
           {inLine > 0 && <InLineNow market={m} className="mt-3" />}
           <WhyNobody market={m} className="mt-3" />
         </div>
@@ -49,7 +49,7 @@ export function InLineNow({ market, className = '' }: { market: MarketView; clas
   if (n === 0) return null
   return (
     <p className={`max-w-xl font-semibold text-mint ${className}`}>
-      {n === 1 ? '1 wallet qualifies' : `${n} wallets qualify`} right now. If that holds until 0:00, round {market.round} pays.
+      If the price stays here, {n === 1 ? '1 wallet qualifies' : `${n} wallets qualify`} at 0:00 and round {market.round} pays.
     </p>
   )
 }

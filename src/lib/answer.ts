@@ -5,12 +5,12 @@ import { clock, depth } from './format'
 export interface Answer {
   /** The short answer to "do I qualify?". */
   word: 'Yes' | 'Not yet' | 'Not now' | 'No'
-  /** `in`: paid if the round ended now. `line`: meets every rule, but isn't near enough the front. `wait`: something can change. `out`: nothing can. */
+  /** `in`: paid at 0:00 if the price stays. `line`: meets every rule, but isn't near enough the front. `wait`: something can change. `out`: nothing can. */
   tone: 'in' | 'line' | 'wait' | 'out'
   text: string
 }
 
-/** Why nobody would be paid if the round ended now, whoever is in line: payouts are switched off, or the pot is still too small to send. */
+/** Why the round would pay nobody, whoever is in line: payouts are switched off, or the pot is still too small to send. */
 export type Holds = 'off' | 'small' | null
 
 /** Where a wallet stands, said to its owner. Null if there is nothing to judge. `gets` is what its place would pay, already written out. */
@@ -24,7 +24,7 @@ export function answerFor(o: { holder: Holder; verdict: Verdict; place: number |
           ? `You’re #${place} in line, but the pot is still too small to pay. It would carry over to the next round.`
           : holds === 'off'
             ? `You’re #${place} in line${gets ? `: ${gets} would be yours if payouts were switched on` : ''}.`
-            : `You’re #${place} in line${gets ? `: ${gets} ${practice ? 'would be yours' : 'is yours'} if the round ended now` : ''}.`
+            : `You’re #${place} in line${gets ? `: ${gets} ${practice ? 'would be yours' : 'is yours'} at 0:00 if the price stays here` : ''}.`
       return { word: 'Yes', tone: 'in', text }
     }
     const first = winners === 1 ? 'only the first' : `the first ${winners}`

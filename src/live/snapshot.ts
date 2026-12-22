@@ -4,14 +4,15 @@ import { lotCut } from '@/engine/ledger'
 import { splitFees, splitPot } from '@/engine/payout'
 import type { Rules } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
-import { rank, type Ranked } from '@/engine/ranking'
+import { closeWindow, twap } from '@/engine/price'
+import { rankAtZero, type Ranked } from '@/engine/ranking'
 import { blockedBy, type Blocked } from '@/lib/why'
 import { firstRoundStart, roundAt, roundEnd } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
 import { matureLots, withMatured } from './mature'
 import { isWallet } from './parse'
 import { neverSent } from './practice'
-import { closingPrice } from './prices'
+import { closeOf } from './prices'
 import { FINAL_STATUSES, type LiveStore, type RoundDoc, type RoundStatus } from './store'
 import { changeOf, clockNow, type Clock } from './vote'
 
@@ -73,6 +74,13 @@ export interface LiveSnapshot {
    * price, the same way settlement ranks at 0:00.
    */
   closePrice: number
+  /**
+   * What the round will close at if the price stays: the part of the closing
+   * window that has passed at its real prices, the rest at the last one. The
+   * line shown, its counts and everybody's place are ranked at this, so a dip
+   * shows who it puts in line at once.
+   */
+  zeroPrice?: number
   startPrice: number
   /** Tokens that exist now. Missing until the chain has been asked. */
   supply?: number
@@ -94,7 +102,7 @@ export interface LiveSnapshot {
   /** A buyback is on its way: bought or being bought, and not burned yet. */
   burning?: true
   holderCount: number
-  /** The deepest holders, by the board's order at serverNow. */
+  /** The deepest holders, in the order 0:00 would find them if the price stays. */
   holders: Holder[]
   /** Counted over every holder, not only the ones sent. */
   counts: { qualify: number; holding: number; profit: number }
@@ -102,7 +110,7 @@ export interface LiveSnapshot {
   blocked: Blocked
   /** The latest buys and sells, newest first. */
   trades: TradeMark[]
-  /** Latest buys of the first few holders on the board, and of recent winners. */
+  /** Latest buys of the holders who could be in line soonest (the highest average buys that never sold), and of recent winners. */
   buys: Record<string, BuyMark[]>
   payouts: 'on' | 'paused'
   /** SOL a pot must hold to be paid out. */
@@ -113,7 +121,7 @@ export interface LiveSnapshot {
 }
 
 const BOARD = 100
-const WITH_BUYS = 12
+const WITH_BUYS = 24
 const RESULTS = 12
 const TRADES = 60
 /** The last hour, close up. */
@@ -245,12 +253,14 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const [given, docs, close, latest, prices] = await Promise.all([
     input.holders ?? store.holders(),
     store.rounds(RESULTS + 2),
-    closingPrice(store, rules, now, meta.lastPrice),
+    closeOf(store, rules, now, meta.lastPrice),
     store.recentTrades(TRADES),
     chartPrices(store, now),
   ])
   // Rounded as sent, so the browser ranks at exactly the price the server did.
-  const closePrice = sig(close)
+  const closePrice = sig(close.price)
+  const endsAt = roundEnd(round, start, rules.roundMinutes)
+  const zeroPrice = sig(twap(close.points, ...closeWindow(endsAt, rules)) ?? close.price)
   // Cap lots that matured since the last look, so the board counts them as settlement will.
   const stored = withMatured(given, await matureLots(store, rules, now, given, meta.ingestedUntil))
 
@@ -260,9 +270,11 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const pot = Math.max(0, meta.potSol + pending.pot)
   const exclude = new Set([...input.exclude, ...(meta.launchers ?? [])])
   const holderCount = stored.filter(h => h.balance > 0 && !exclude.has(h.wallet)).length
-  const everyone = rank(
+  const everyone = rankAtZero(
     stored.filter(h => !exclude.has(h.wallet)),
-    { price: closePrice, pot, now, round },
+    // Buys that turn old enough before 0:00 have no cap yet: the chart's prices give it, here and in the browser alike.
+    { price: zeroPrice, pot, now, round, twap: (from, to) => twap(prices, from, to) },
+    endsAt,
     rules,
   )
   const holding = everyone.filter(r => r.holder.balance > 0)
@@ -276,7 +288,11 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const board = [...holding, ...everyone.filter(r => r.holder.balance <= 0)].slice(0, BOARD)
   const byWallet = new Map(stored.map(h => [h.wallet, h]))
   const buys: Record<string, BuyMark[]> = {}
-  for (const row of board.slice(0, WITH_BUYS)) buys[row.holder.wallet] = marksOf(byWallet.get(row.holder.wallet))
+  // By what they paid, so the next dip's line has its buys on the chart too.
+  const near = holding
+    .filter(r => !r.holder.sold && !r.holder.movedOut && r.holder.balance >= rules.minBalance && r.holder.bought > 0)
+    .sort((a, b) => b.holder.spent / b.holder.bought - a.holder.spent / a.holder.bought)
+  for (const row of near.slice(0, WITH_BUYS)) buys[row.holder.wallet] = marksOf(byWallet.get(row.holder.wallet))
 
   const results = docs.filter(d => FINAL_STATUSES.has(d.status)).slice(0, RESULTS).map(toResult)
   // A past winner can be looked into on the chart, so its buys come along too.
@@ -301,6 +317,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     pot,
     price,
     closePrice,
+    zeroPrice,
     startPrice: meta.firstPrice ?? price,
     ...(meta.supply ? { supply: Math.round(meta.supply.tokens) } : {}),
     prices,
