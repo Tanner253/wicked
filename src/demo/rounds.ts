@@ -33,13 +33,13 @@ function replay(slug: string, round: number) {
   return result ? { rules, market, result } : null
 }
 
-export async function demoRound(slug: string, round: number): Promise<DemoRound | null> {
+export async function demoRound(slug: string, round: number, place = 1): Promise<DemoRound | null> {
   'use cache'
   cacheLife('max')
   const replayed = replay(slug, round)
   if (!replayed) return null
   const { market, result } = replayed
-  const top = result.winners[0]
+  const top = result.winners.find(w => w.place === place) ?? result.winners[0]
   const buys = top ? market.buysOf(top.wallet).filter(b => b.at <= result.at).map(b => b.at) : []
   const history = market.prices.filter(p => p.at <= result.at)
   const from = chartFrom(result.at, buys, history[0]?.at ?? result.at)

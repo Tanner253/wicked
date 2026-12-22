@@ -1,6 +1,7 @@
 'use client'
 
 import { ShareX } from '@/components/site/ShareX'
+import { myWin } from '@/lib/share'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
@@ -248,15 +249,17 @@ function Paid({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; o
         <p className="rs-note">
           {hidden > 0 && `And ${hidden} more. `}Sent straight to {r.winners.length === 1 ? 'the wallet' : 'their wallets'}. {money.fmt(r.split.burn)} more is set aside to buy and burn $WICK.
         </p>
-        <Actions view={view} total={total} />
+        <Actions view={view} total={total} mine={mine} />
       </div>
     </section>
   )
 }
 
-function Actions({ view, total }: { view: Extract<RoundView, { kind: 'paid' }>; total: number }) {
+function Actions({ view, total, mine }: { view: Extract<RoundView, { kind: 'paid' }>; total: number; mine: string | null }) {
   const { result: r } = view
+  const win = r.winners.find(w => w.wallet === mine)
   const text = `Round ${r.round} on Wicked just paid ${r.winners.length} ${r.winners.length === 1 ? 'holder who was' : 'holders who were'} down: ${total.toFixed(3)} SOL, straight to ${r.winners.length === 1 ? 'the wallet' : 'their wallets'}.`
+  const post = win ? myWin(PAGE, LIVE_TOKEN?.ticker ?? '', r.round, win) : { text, url: `${PAGE}/payouts/${r.round}`, picture: `${PAGE}/payouts/${r.round}/opengraph-image` }
   return (
     <div className="rs-actions" onClick={e => e.stopPropagation()}>
       {r.sig && (
@@ -264,7 +267,7 @@ function Actions({ view, total }: { view: Extract<RoundView, { kind: 'paid' }>; 
           See it on Solscan ↗
         </a>
       )}
-      <ShareX text={text} url={`${location.origin}${PAGE}/payouts/${r.round}`} picture={`${PAGE}/payouts/${r.round}/opengraph-image`} className="rs-button">
+      <ShareX {...post} url={location.origin + post.url} className="rs-button">
         Share on X
       </ShareX>
     </div>

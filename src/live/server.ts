@@ -384,8 +384,9 @@ export interface LiveRound {
 /**
  * A finished round for its share page and card. A finished round never
  * changes, so it is cached for good; an open one is looked up again within seconds.
+ * The chart starts and is marked by the buys of the wallet paid `place`.
  */
-export async function liveRound(n: number): Promise<LiveRound | null> {
+export async function liveRound(n: number, place = 1): Promise<LiveRound | null> {
   'use cache'
   if (!Number.isInteger(n) || n < 1) return null
   const live = await getLive()
@@ -401,7 +402,8 @@ export async function liveRound(n: number): Promise<LiveRound | null> {
   cacheLife('max')
   const result = toResult(doc)
   const to = result.at
-  const top = doc.winners[0] ?? doc.practice?.winners[0]
+  const winners = doc.winners.length ? doc.winners : (doc.practice?.winners ?? [])
+  const top = winners.find(w => w.place === place) ?? winners[0]
   const buys = top ? ((await live.store.eventsOf([top.wallet])).filter(e => e.kind === 'buy' && e.at <= to).map(e => e.at).sort((a, b) => a - b).slice(-8)) : []
   const from = Math.max(to - 6 * 3_600_000, Math.min(to - 3_600_000, (buys[0] ?? to) - 5 * 60_000))
   const step = Math.max(5_000, Math.ceil((to - from) / 180))

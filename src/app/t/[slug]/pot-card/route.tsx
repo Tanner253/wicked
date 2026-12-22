@@ -44,7 +44,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
           <div style={{ display: 'flex', fontFamily: OG.mono, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: OG.ink3 }}>In the pot</div>
           <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 12, fontFamily: OG.mono, fontWeight: 600, color: fill && !fill.full ? OG.ink : OG.mint }}>
             <span style={{ fontSize: 96, letterSpacing: -5 }}>{sol(s.pot)}</span>
-            <span style={{ marginLeft: 14, marginBottom: 18, fontSize: 34, color: OG.ink2 }}>SOL</span>
+            <span style={{ marginLeft: 14, position: 'relative', top: -18, fontSize: 34, color: OG.ink2 }}>SOL</span>
           </div>
           <div style={{ display: 'flex', marginTop: 14, fontSize: 30, fontWeight: 600, lineHeight: 1.22 }}>{line}</div>
           <div style={{ display: 'flex', alignItems: 'center', marginTop: 24, fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>

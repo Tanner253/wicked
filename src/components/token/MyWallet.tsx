@@ -9,6 +9,7 @@ import { canAlert, setAlerts, show, useAlerts } from '@/lib/alerts'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
 import { addressIn, setMyWallet } from '@/lib/my-wallet'
+import { myWin } from '@/lib/share'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 const CHIP: Record<Answer['tone'], string> = {
@@ -130,6 +131,13 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
   const down = stand.verdict?.drawdownPct
   const won = IS_LIVE && !PRACTICE_RUN && !nothing ? (stand.holder?.paidSol ?? 0) : 0
   const lastWin = stand.holder?.lastWinRound
+  const page = `/t/${slug}`
+  const win = market.results.find(r => r.round === lastWin)?.winners.find(w => w.wallet === address)
+  // A payout from longer ago than this page knows: the total so far, and that round's own card.
+  const post =
+    win && lastWin != null
+      ? myWin(page, ticker, lastWin, win)
+      : { text: `Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot so far.`, url: `${page}/payouts/${lastWin}`, picture: `${page}/payouts/${lastWin}/opengraph-image` }
   return (
     <section id="qualify" aria-label="Do I qualify?" className="scroll-mt-40 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
       <p className="font-mono text-sm text-ink-2">
@@ -174,12 +182,7 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
       {won > 0 && lastWin != null && (
         <p className="flex basis-full flex-wrap items-center gap-x-4 border-t border-line text-sm">
           <span className="font-semibold text-mint tabular">The pot has paid you {money.fmt(won)}.</span>
-          <ShareX
-            text={`Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot.`}
-            url={`${location.origin}/t/${slug}/payouts/${lastWin}`}
-            picture={`/t/${slug}/payouts/${lastWin}/opengraph-image`}
-            className={LINK}
-          >
+          <ShareX {...post} url={location.origin + post.url} className={LINK}>
             Share it on X ↗
           </ShareX>
         </p>

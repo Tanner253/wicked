@@ -92,6 +92,8 @@ export interface OgChartProps {
   drawdownPct: number | null
   /** Its payout in SOL, or null for a rollover. */
   paid: number | null
+  /** The words under the drawdown. */
+  under?: string
   w: number
   h: number
 }
@@ -156,7 +158,7 @@ const pill = { display: 'flex', position: 'absolute' as const, fontFamily: OG.mo
  * the price fell below its average buy (red), and the payout at 0:00 (amber).
  * Labels are HTML laid over the SVG so they use the card's own fonts.
  */
-export function OgChart({ spec, wallet, drawdownPct, paid, w, h }: OgChartProps) {
+export function OgChart({ spec, wallet, drawdownPct, paid, under = 'DEEPEST BAG', w, h }: OgChartProps) {
   const g = chartGeometry(spec, w, h)
   const [left, mid] = axisLabels(spec.from, spec.to)
   const buy = g.buys[g.topBuy]
@@ -208,7 +210,7 @@ export function OgChart({ spec, wallet, drawdownPct, paid, w, h }: OgChartProps)
             }}
           >
             <span style={{ fontSize: 22 }}>{`${drawdownPct!.toFixed(1)}%`}</span>
-            <span style={{ fontSize: 13, fontWeight: 400, letterSpacing: 1.5 }}>DEEPEST BAG</span>
+            <span style={{ fontSize: 13, fontWeight: 400, letterSpacing: 1.5, textTransform: 'uppercase' }}>{under}</span>
           </div>
         )}
         {paid !== null && (
