@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import bs58 from 'bs58'
 import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
-import { creditReleasedFees, releasedTo } from './fees'
+import { MIN_GIFT, creditReleasedFees, giftTo, releasedTo } from './fees'
 import type { RawTransaction } from './parse'
 import type { LiveStore } from './store'
 import { FakeRpc, newWallet, testStores } from './testing'
@@ -42,8 +42,81 @@ describe('releasedTo', () => {
   })
 })
 
+const SYSTEM = '11111111111111111111111111111111'
+/** Plain SOL transfers to `to` in one transaction. */
+function gift(o: { from?: string; signer?: string; lamports: number; to?: string; kind?: 2 | 3 | 11; inner?: boolean; err?: unknown; gained?: number }): RawTransaction {
+  const from = o.from ?? newWallet()
+  const signer = o.signer ?? from
+  const to = o.to ?? PAYER
+  const keys = [...new Set([signer, ...(o.kind === 11 ? [newWallet()] : []), ...(from === signer ? [] : [from]), to, SYSTEM])]
+  const data = new Uint8Array(12)
+  const view = new DataView(data.buffer)
+  view.setUint32(0, o.kind ?? 2, true)
+  view.setBigUint64(4, BigInt(o.lamports), true)
+  const accounts = o.kind === 11 ? [keys.indexOf(from), 1, keys.indexOf(to)] : [keys.indexOf(from), keys.indexOf(to)]
+  const ix = { programIdIndex: keys.indexOf(SYSTEM), accounts, data: bs58.encode(data) }
+  return {
+    slot: 1_000 + ++n,
+    blockTime: Math.floor((NOW - 300_000) / 1000),
+    meta: { err: o.err ?? null, fee: 5_000, preBalances: keys.map(() => 5e9), postBalances: keys.map(k => (k === to ? 5e9 + (o.gained ?? o.lamports) : 5e9)), innerInstructions: o.inner ? [{ index: 0, instructions: [ix] }] : [] },
+    transaction: { signatures: [`gift${n}`], message: { header: { numRequiredSignatures: 1 }, accountKeys: keys, instructions: o.inner ? [] : [ix] } },
+  }
+}
+
+describe('giftTo', () => {
+  const [platform, launcher] = [newWallet(), newWallet()]
+  const own = [PAYER, platform, launcher]
+  it('counts SOL anybody sends to the pot', () => {
+    expect(giftTo(gift({ lamports: 25e8 }), PAYER, own)).toBe(25e8)
+    expect(giftTo(gift({ lamports: 1e8, inner: true }), PAYER, own)).toBe(1e8)
+    expect(giftTo(gift({ lamports: 1e8, kind: 11 }), PAYER, own)).toBe(1e8)
+    // Somebody else may pay for the transaction.
+    expect(giftTo(gift({ lamports: 1e8, signer: newWallet() }), PAYER, own)).toBe(1e8)
+    expect(giftTo(gift({ lamports: MIN_GIFT }), PAYER, own)).toBe(MIN_GIFT)
+  })
+  it('leaves out top-ups by the operator, dust, failures and everything that is not a transfer to the pot', () => {
+    expect(giftTo(gift({ lamports: 1e9, from: platform }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, from: launcher, signer: newWallet() }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, signer: launcher, from: newWallet() }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, from: PAYER }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: MIN_GIFT - 1 }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, err: { x: 1 } }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, to: newWallet() }), PAYER, own)).toBe(0)
+    expect(giftTo(gift({ lamports: 1e9, kind: 3 }), PAYER, own)).toBe(0)
+    // Released fees are fees, burn share and all.
+    expect(giftTo(release({ lamports: 5e8 }), PAYER, own)).toBe(0)
+  })
+  it('never counts more than the wallet gained', () => {
+    expect(giftTo(gift({ lamports: 1e9, gained: 4e8 }), PAYER, own)).toBe(4e8)
+    expect(giftTo(gift({ lamports: 1e9, gained: -5 }), PAYER, own)).toBe(0)
+  })
+})
+
 for (const { name, open, close } of await testStores()) {
   afterAll(close)
+  describe(`gifts to the pot (${name})`, () => {
+    it('go to the pot whole and once, beside fees that still give their burn share', async () => {
+      const store = await open()
+      await store.meta(START, 15)
+      const rpc = new FakeRpc()
+      const operator = newWallet()
+      const run = () => creditReleasedFees(store, rpc, PAYER, START, NOW, { feeBurnPct: 15 }, { own: [operator] })
+      // What came before the first look is not the pot's.
+      rpc.add(gift({ lamports: 9e9 }), PAYER)
+      await run()
+      rpc.add(gift({ lamports: 2e9 }), PAYER)
+      rpc.add(gift({ lamports: 7e9, from: operator }), PAYER)
+      rpc.add(release({ lamports: 1e9 }), PAYER)
+      const notes = (await Promise.all([run(), run(), run()])).flat()
+      await run()
+      const m = await store.meta(START)
+      expect(m.giftsSol).toBeCloseTo(2, 9)
+      expect(m.feesSol).toBeCloseTo(1, 9)
+      expect(m.burnOwedSol).toBeCloseTo(0.15, 9)
+      expect(m.potSol).toBeCloseTo(2.85, 9)
+      expect(notes.filter(x => x === 'added 2 SOL given to the pot')).toHaveLength(1)
+    })
+  })
   describe(`creditReleasedFees (${name})`, () => {
     /** Every release counted so far. Whatever happens, 15% of it is set aside to burn and the rest is the pot's. */
     const counted = async (s: LiveStore) => {

@@ -1,7 +1,6 @@
-import { canonicalPumpPoolPda } from '@pump-fun/pump-sdk'
-import { PublicKey } from '@solana/web3.js'
-import { decodeInstructionData, PUMP_AMM_PROGRAM, PUMP_PROGRAM, type PumpEvent } from '@/engine/pump/events'
+import { decodeInstructionData, PUMP_AMM_PROGRAM, PUMP_PROGRAM, WSOL_MINT, type PumpEvent } from '@/engine/pump/events'
 import type { Venue } from '@/engine/types'
+import { addressBytes, onCurve, programAddress } from './pda'
 
 /**
  * Turns one confirmed Solana transaction into ledger events for our token.
@@ -63,6 +62,8 @@ export interface LedgerEvent {
 interface RawInstruction {
   programIdIndex?: number
   programId?: string
+  /** The accounts it was given, as places in the transaction's key list. */
+  accounts?: number[]
   data?: string
 }
 
@@ -117,7 +118,7 @@ export function isWallet(address: string): boolean {
   let hit = onCurveCache.get(address)
   if (hit === undefined) {
     try {
-      hit = PublicKey.isOnCurve(new PublicKey(address).toBytes())
+      hit = onCurve(addressBytes(address))
     } catch {
       hit = false
     }
@@ -163,12 +164,15 @@ function balancesByOwner(list: RawTokenBalance[] | null | undefined, mint: strin
 }
 
 const poolCache = new Map<string, string>()
+const seed = (text: string) => new TextEncoder().encode(text)
 
 /** The coin's official PumpSwap pool. Only pump.fun's own program can open it, always with the coin as base and SOL as quote. */
 export function officialPool(mint: string): string {
   let pool = poolCache.get(mint)
   if (!pool) {
-    pool = canonicalPumpPoolPda(new PublicKey(mint)).toBase58()
+    // Pool number 0, opened by the address pump.fun derives for this coin alone.
+    const opener = programAddress([seed('pool-authority'), addressBytes(mint)], PUMP_PROGRAM)
+    pool = programAddress([seed('pool'), Uint8Array.of(0, 0), addressBytes(opener), addressBytes(mint), addressBytes(WSOL_MINT)], PUMP_AMM_PROGRAM)
     poolCache.set(mint, pool)
   }
   return pool

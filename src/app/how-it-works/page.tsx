@@ -102,6 +102,14 @@ const faq = (winners: number) => [
     q: 'What does Wicked take?',
     a: `${r.burnPct + r.platformPct}% of each payout: ${r.burnPct}% buys $WICK on the market and burns it, whichever token paid, and ${r.platformPct}% runs the platform. $WICK also sets aside ${WICK_FEE_BURN_PCT}% of its own creator fees to buy and burn itself, before its pot fills. Burning means fewer tokens; it doesn’t promise a price.`,
   },
+  ...(LAUNCHED && PAYOUT_WALLET
+    ? [
+        {
+          q: 'Can I add to the pot?',
+          a: `Yes. SOL sent from your own wallet to the payout wallet, ${PAYOUT_WALLET}, is added to $WICK’s pot within a few minutes, all of it. The rounds then pay it out like the rest of the pot. It’s a gift: there is no refund and nothing in return, and it doesn’t move you up the line. Send only SOL, at least 0.001: tokens sent there don’t count.`,
+        },
+      ]
+    : []),
   {
     q: 'How fast does a payout arrive?',
     a: 'The line is kept current as trades happen, so the likely winners are known before the round ends. At 0:00 Wicked takes the closing price, checks on-chain that the leaders still hold their tokens and never sent any away, and sends one transaction that pays all of them in SOL, with a priority fee. It is built to land within a minute of 0:00 and shows as paid with the transaction linked. If somebody floods a leader’s wallet with junk transactions, the round waits up to 6 minutes while they are checked. A leader who still can’t be checked keeps their place and their share stays in the pot, so nobody moves up. If a send fails, it is retried with the same transaction, so a round can never pay twice; after 10 minutes it shows as failed and the pot carries over. Failed and rolled-over rounds are listed too.',
@@ -380,7 +388,7 @@ export default async function HowItWorksPage() {
           </li>
           <li className="border-l-2 border-line-strong pl-3">
             <span className="block font-semibold">It can’t be changed later</span>
-            <span className="mt-1 block text-ink-3">A live payout carries its receipt’s fingerprint in the transaction itself. What the receipt can’t prove is its trades: those you check on Solana.</span>
+            <span className="mt-1 block text-ink-3">A live payout carries its receipt’s fingerprint in the transaction itself. Its trades you check on Solana: the same button has your browser read them from a public node that isn’t ours.</span>
           </li>
         </ul>
         <dl className="mt-8 divide-y divide-line border-y border-line font-mono text-sm">
@@ -417,7 +425,7 @@ export default async function HowItWorksPage() {
                   +
                 </span>
               </summary>
-              <p className="mt-3 max-w-3xl text-sm text-ink-2">{f.a}</p>
+              <p className="mt-3 max-w-3xl text-sm [overflow-wrap:anywhere] text-ink-2">{f.a}</p>
             </details>
           ))}
         </div>

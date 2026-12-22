@@ -76,11 +76,12 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | --- | --- |
 | The pot and every transaction | The payout wallet, [`BAvUrFA7Yv51TYhroyrfUkATq4QrPYTr7ukAaUs2Frnv`](https://solscan.io/account/BAvUrFA7Yv51TYhroyrfUkATq4QrPYTr7ukAaUs2Frnv), on Solscan |
 | The live settings | [/api/live/status](https://gotwicked.fun/api/live/status): the rules, the pot, the fee split, who is never paid, and whether anything is wrong |
-| Who won, and why | Open a round under [Payouts](https://gotwicked.fun/t/wick/payouts) and press "Run the rules again". Your browser reruns the rules over the round's receipt. |
+| Who won, and why | Open a round under [Payouts](https://gotwicked.fun/t/wick/payouts) and press "Check it yourself". Your browser reruns the rules over the round's receipt. |
+| That the winners really bought and held | The same button. Your browser asks a public Solana node, not us, for every transaction of the winners' token accounts, and compares them and the payout with the receipt ([`proof.ts`](src/live/proof.ts)). |
 | That a receipt hasn't changed | Hash it: `curl -s https://gotwicked.fun/t/wick/payouts/ROUND/receipt \| sha256sum`. A paid round's memo reads `Wicked round ROUND receipt sha256 HASH`. |
 | The trades behind it | Rebuild the ledger from the chain: see "Rehearse on a real coin" in [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-A receipt proves the rules were followed for the holders and prices it lists. Whether those are true is what the coin's trades on Solana show.
+A receipt proves the rules were followed for the holders and prices it lists. The check on Solana covers the holders it names. The closing price and the wallets it leaves out are for the rebuilt ledger.
 
 ## Quick start
 
@@ -115,7 +116,7 @@ npm run build
 ## Known limits
 
 - **Custody.** The pot sits in a hot wallet. Whoever holds its key can move the pot, and nothing on chain stops that.
-- **Receipts prove the rules, not the trades.**
+- **Receipts prove the rules, not the trades.** The check in the browser covers the winners' trades and up to three wallets passed over, not the closing price.
 - **A quiet coin is easier to game.** Holding up a pumped price costs less when few others trade.
 - **Rounds can be slowed down** by flooding a leader's account with junk transactions, for up to six minutes.
 

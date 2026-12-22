@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { failedRule, fingerprint, recheck, type Receipt, type ReceiptCheck } from '@/engine/receipt'
 import { judge } from '@/engine/rules'
-import { PRACTICE_RUN, solscanTx } from '@/live/public'
+import { LAUNCHED, PAYOUT_WALLET, PRACTICE_RUN, solscanAccount, solscanTx } from '@/live/public'
+import type { Proof } from '@/live/proof'
 import { pct, shortAddress } from '@/lib/format'
 
 interface Checked {
@@ -22,6 +23,21 @@ const SHOWN = 5
  */
 export function RoundCheck({ href, sig, demo }: { href: string; sig: string | null; demo: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'error' | Checked>('idle')
+  // What Solana says, as it comes in. Null until asked.
+  const [proofs, setProofs] = useState<{ list: Proof[]; reading: boolean } | null>(null)
+  const onChain = LAUNCHED && sig != null
+
+  const askSolana = async (receipt: Receipt, sha: string) => {
+    setProofs({ list: [], reading: true })
+    try {
+      // The code that reads transactions is only fetched by those who check.
+      const [{ proveOnChain }, { publicNode }] = await Promise.all([import('@/live/proof'), import('@/live/public-node')])
+      await proveOnChain({ receipt, sha, sig: sig!, payer: PAYOUT_WALLET, chain: publicNode(), onProof: p => setProofs(s => ({ list: [...(s?.list ?? []), p], reading: true })) })
+    } catch {
+      // Whatever came in stays; the summary says what is missing.
+    }
+    setProofs(s => ({ list: s?.list ?? [], reading: false }))
+  }
 
   const run = async () => {
     setState('busy')
@@ -30,7 +46,9 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
       if (!res.ok) throw new Error(String(res.status))
       const text = await res.text()
       const receipt = JSON.parse(text) as Receipt
-      setState({ receipt, checks: recheck(receipt), sha: await fingerprint(text) })
+      const sha = await fingerprint(text)
+      setState({ receipt, checks: recheck(receipt), sha })
+      if (onChain && receipt.winners.length > 0) void askSolana(receipt, sha)
     } catch {
       setState('error')
     }
@@ -47,6 +65,7 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
       <p className="mt-2 text-sm text-ink-3">
         This round has a receipt: the pot, the closing prices, the wallets in line and the ones passed over. Your browser can run the rules over it again and see
         whether the same wallets win the same amounts.
+        {onChain && ' Then it asks a public Solana node, not us, what the winners really bought, held and were sent.'}
       </p>
       {!done && (
         <button
@@ -55,7 +74,7 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
           disabled={state === 'busy'}
           className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-line-strong px-4 text-sm font-semibold hover:border-ink-3 disabled:text-ink-3"
         >
-          {state === 'busy' ? 'Checking…' : 'Run the rules again'}
+          {state === 'busy' ? 'Checking…' : onChain ? 'Check it yourself' : 'Run the rules again'}
         </button>
       )}
       <div aria-live="polite">
@@ -67,18 +86,10 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
             </p>
             <ul className="mt-3 grid gap-2.5 text-sm">
               {done.checks.map(c => (
-                <li key={c.id} className="flex items-start gap-2.5">
-                  <span aria-hidden className={`mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold ${c.ok ? 'bg-mint/15 text-mint' : 'bg-red/15 text-red-text'}`}>
-                    {c.ok ? '✓' : '✕'}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="text-ink-2">{c.what}</span>
-                    <span className="sr-only">{c.ok ? ': yes. ' : ': no. '}</span>
-                    <span className="block font-mono text-[11px] text-ink-3">{c.detail}</span>
-                  </span>
-                </li>
+                <Row key={c.id} ok={c.ok} what={c.what} detail={c.detail} />
               ))}
             </ul>
+            {proofs && <OnChain list={proofs.list} reading={proofs.reading} again={() => askSolana(done.receipt, done.sha)} />}
             <PassedOver receipt={done.receipt} />
             <dl className="mt-6 grid gap-2 text-sm text-ink-3">
               <div>
@@ -112,6 +123,62 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
         )}
       </div>
     </section>
+  )
+}
+
+/** One check and how it came out. Null is neither: it couldn't be read. */
+function Row({ ok, wallet, what, detail }: { ok: boolean | null; wallet?: string; what: string; detail: string }) {
+  return (
+    <li className="flex items-start gap-2.5">
+      <span aria-hidden className={`mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold ${ok ? 'bg-mint/15 text-mint' : ok == null ? 'bg-amber/15 text-amber' : 'bg-red/15 text-red-text'}`}>
+        {ok ? '✓' : ok == null ? '?' : '✕'}
+      </span>
+      <span className="min-w-0">
+        <span className="text-ink-2">
+          {wallet && (
+            <a href={solscanAccount(wallet)} target="_blank" rel="noopener noreferrer" className="mr-1.5 font-mono text-ink hover:underline">
+              {shortAddress(wallet)}
+            </a>
+          )}
+          {what}
+        </span>
+        <span className="sr-only">{ok ? ': yes. ' : ok == null ? ': not known. ' : ': no. '}</span>
+        <span className="block font-mono text-[11px] text-ink-3">{detail}</span>
+      </span>
+    </li>
+  )
+}
+
+/** The same round as Solana tells it, line by line as the node answers. */
+function OnChain({ list, reading, again }: { list: Proof[]; reading: boolean; again: () => void }) {
+  const wrong = list.filter(p => p.ok === false).length
+  const unread = list.filter(p => p.ok == null).length
+  const verdict = reading
+    ? 'Reading Solana…'
+    : wrong
+      ? `${wrong} of ${list.length} came out differently on Solana.`
+      : unread || list.length === 0
+        ? 'The node couldn’t show everything just now.'
+        : 'Solana says the same.'
+  return (
+    <div className="mt-6">
+      <h3 className={`font-semibold ${reading ? 'text-ink' : wrong ? 'text-red-text' : unread || list.length === 0 ? 'text-amber' : 'text-mint'}`}>{verdict}</h3>
+      <ul className="mt-3 grid gap-2.5 text-sm">
+        {list.map(p => (
+          <Row key={p.id} ok={p.ok} wallet={p.wallet} what={p.what} detail={p.detail} />
+        ))}
+      </ul>
+      {!reading && (
+        <p className="mt-3 text-xs text-ink-3">
+          Read by your browser from a public node we don&rsquo;t run. It doesn&rsquo;t check the closing price or what a wallet was paid before.
+          {(unread > 0 || list.length === 0) && (
+            <button type="button" onClick={again} className="ml-2 min-h-11 font-semibold text-accent-text hover:underline sm:min-h-0">
+              Ask again
+            </button>
+          )}
+        </p>
+      )}
+    </div>
   )
 }
 

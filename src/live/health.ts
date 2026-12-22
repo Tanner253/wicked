@@ -103,8 +103,8 @@ export function findProblems(h: HealthInput): Problem[] {
     if (meta.burnOwedSol > 1.5 * h.minBurnSol && failedAt('burn')) add('burn', false, `The buyback isn't going through, and ${sol(meta.burnOwedSol)} is waiting for it.${because('burn')}`)
     if (meta.walletSol != null && meta.walletSpareSol != null) {
       const spare = meta.walletSpareSol
-      if (spare < -1e-6) add('wallet-short', true, `The payout wallet holds ${sol(meta.walletSol)}, which is ${sol(-spare)} less than it owes the pot and the buyback. Payouts are cut to what is there. Top it up, and check what took the SOL.`)
-      else if (meta.walletSol < h.reserveSol) add('wallet-empty', true, `The payout wallet holds ${sol(meta.walletSol)}, less than the ${sol(h.reserveSol)} kept for fees. Top it up.`)
+      if (spare < -1e-6) add('wallet-short', true, `The payout wallet holds ${sol(meta.walletSol)}, which is ${sol(-spare)} less than it owes the pot and the buyback. Payouts are cut to what is there. Top it up from the platform wallet or the one that launched the coin: SOL from anywhere else is a gift to the pot. Then check what took the SOL.`)
+      else if (meta.walletSol < h.reserveSol) add('wallet-empty', true, `The payout wallet holds ${sol(meta.walletSol)}, less than the ${sol(h.reserveSol)} kept for fees. Top it up from the platform wallet or the one that launched the coin: SOL from anywhere else is a gift to the pot.`)
       else if (spare < h.reserveSol + DAY_OF_FEES_SOL) add('wallet-low', false, `The payout wallet has ${sol(spare)} to spare for network fees. Top it up soon, or fees start coming out of the pot.`)
     }
   }

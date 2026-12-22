@@ -1,7 +1,34 @@
 import type { NextConfig } from 'next'
+import { BROWSER_HOSTS } from './src/lib/hosts'
+
+const DEV = process.env.NODE_ENV === 'development'
+
+/**
+ * What a page may load and talk to: this site and the few in lib/hosts.ts. No
+ * script comes from anywhere else, and nothing may frame the site or send a
+ * form away from it. Two gaps, on purpose: pages are prerendered, which rules
+ * out a nonce per visit, so Next's own inline scripts have to be allowed; and
+ * coin art sits on gateways that redirect to hosts nobody can list beforehand,
+ * so pictures may come from any https address.
+ */
+const POLICY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${DEV ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "media-src 'self' data: blob:",
+  `connect-src 'self' ${BROWSER_HOSTS.join(' ')}${DEV ? ' ws: http://localhost:*' : ''}`,
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
 
 /** Applied to every response. The site embeds nothing and is embedded nowhere. */
 const securityHeaders = [
+  { key: 'Content-Security-Policy', value: POLICY },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },

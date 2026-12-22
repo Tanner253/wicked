@@ -1,4 +1,5 @@
 import { isAddress } from '@/live/address'
+import { DEXSCREENER, JUPITER_LIST } from './hosts'
 
 /**
  * What the public token lists say about a coin: name, ticker, art and links.
@@ -21,8 +22,8 @@ export interface CoinProfile {
 
 export type Lookup = { status: 'found'; profile: CoinProfile } | { status: 'unknown' } | { status: 'failed' }
 
-const DEX_URL = 'https://api.dexscreener.com/tokens/v1/solana/'
-const JUP_URL = 'https://lite-api.jup.ag/tokens/v2/search?query='
+const DEX_URL = `${DEXSCREENER}/tokens/v1/solana/`
+const JUP_URL = `${JUPITER_LIST}/tokens/v2/search?query=`
 const SOL_MINT = 'So11111111111111111111111111111111111111112'
 const PUMP_DEXES = new Set(['pumpfun', 'pumpswap'])
 /** Art is only loaded from the lists' own image hosts and the usual public gateways, never from a coin's own server. */

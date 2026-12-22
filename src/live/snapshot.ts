@@ -98,6 +98,8 @@ export interface LiveSnapshot {
   burnedTokens: number
   /** Creator fees so far, what buybacks have spent of them, and what is set aside for the next one. */
   feesSol: number
+  /** SOL people gave to the pot. */
+  giftsSol: number
   burnSpentSol: number
   burnOwedSol: number
   /** What has to be set aside before a buyback. */
@@ -333,6 +335,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     topPaid: paid.slice(0, 10).map(h => ({ wallet: h.wallet, sol: sig(h.paidSol!), round: h.lastWinRound ?? 0 })),
     burnedTokens: meta.burnedTokens,
     feesSol: sig((meta.feesSol ?? 0) + pending.pot + pending.burn),
+    giftsSol: sig(meta.giftsSol ?? 0),
     burnSpentSol: sig(meta.burnSpentSol ?? 0),
     burnOwedSol: sig(meta.burnOwedSol + pending.burn),
     minBurnSol: input.minBurnSol,

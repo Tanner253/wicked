@@ -39,6 +39,7 @@ What you can check without trusting any of them:
 
 - **Every payout is a public transaction**, and so is everything else the payout wallet does.
 - **A receipt proves the rules, not the trades.** It shows that these holders and prices give these winners and amounts. That the holders and prices are true is checked against the coin's trades on Solana.
+- **The winners' trades can be checked in the browser**, against a public node this site doesn't run ([`src/live/proof.ts`](src/live/proof.ts)). It reads each winner's token accounts, up to three wallets passed over, and the payout. It doesn't check the closing price, the caps on what a buy counts for, or a second token account.
 - **A paid round's receipt can't be changed later**, because its sha256 is in the payout's memo. A round that paid nobody has a receipt too, but no transaction carries its hash.
 
 ## Attacks considered
@@ -59,6 +60,8 @@ What you can check without trusting any of them:
 | **A winner that can't be sent SOL**, so the whole payout fails | It is skipped before the payout is built | `cannotReceive` in `src/live/chain.ts` |
 | **Program vaults**, which could hide who really holds the tokens | An address only a program can sign for never becomes a holder and is never paid | `isProgram` in `src/live/parse.ts` |
 | **A swap transaction that does more than swap** | Only known programs and instructions, one signer, and a simulation of what it takes and leaves | `swapFault`, `checkSwap` in `src/live/chain.ts` |
+| **A script smuggled onto a page** | A Content-Security-Policy: no scripts from other sites, and pages can only talk to this one and the few in `lib/hosts.ts`. Inline scripts are allowed, because prerendered pages can't carry a nonce, and so are pictures from any https address. | `next.config.ts`, `src/lib/hosts.ts` |
+| **A buyback made twice**, because Jupiter named the wrong expiry | The expiry comes from our own node's block height, never from Jupiter | `buildBuyback` in `src/live/chain.ts` |
 | **Voting with borrowed tokens, or with a script** | Votes are signed. Balances are read at random minutes and the lowest counts. Visitors' votes change nothing. | `src/live/vote.ts` |
 | **Secrets in error messages** | Configured secrets are blanked and addresses are cut to their host before anything is stored, shown or sent | `src/live/errors.ts` |
 

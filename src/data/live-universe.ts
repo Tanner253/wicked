@@ -15,7 +15,7 @@ import type { MarketView } from './view'
  * for new trades and payouts:
  * - every 15 seconds while someone is using the page, every minute once idle;
  * - every 5 seconds while someone is using a page with the live chart (`follow`) and the coin is trading;
- * - never while the tab is hidden;
+ * - never while the tab is hidden, but for two looks a round if its visitor turned alerts on (`refresh`);
  * - right after each 0:00, then every 1.5 seconds until that round's payout
  *   shows (for at most a minute).
  * Every request costs hosting money, so this is the one place to tune it.
@@ -50,6 +50,7 @@ export class LiveMarket implements MarketView {
   readonly topPaid
   readonly burnedTokens
   readonly feesSol
+  readonly giftsSol
   readonly burnSpentSol
   readonly burnOwedSol
   readonly youAddress = null
@@ -77,6 +78,7 @@ export class LiveMarket implements MarketView {
     this.topPaid = snap.topPaid
     this.burnedTokens = snap.burnedTokens
     this.feesSol = snap.feesSol
+    this.giftsSol = snap.giftsSol ?? 0
     this.burnSpentSol = snap.burnSpentSol
     this.burnOwedSol = snap.burnOwedSol
     this.holderCount = snap.holderCount
@@ -206,11 +208,17 @@ export class LiveUniverse {
     this.followers++
     if (this.followers === 1 && this.poller) {
       clearTimeout(this.poller)
-      this.poller = setTimeout(this.poll, this.nextDelay())
+      this.poller = setTimeout(() => void this.poll(), this.nextDelay())
     }
     return () => {
       this.followers--
     }
+  }
+
+  /** Asks now, even in a hidden tab. False if there was no fresh answer. */
+  refresh = async (): Promise<boolean> => {
+    await this.poll(true)
+    return this.failures === 0 && this.market != null && this.market.now - this.market.snap.serverNow < 30_000
   }
 
   private hidden() {
@@ -251,11 +259,11 @@ export class LiveUniverse {
     return Math.min(base, m.msLeft + AFTER_ZERO_MS) + Math.random() * 600
   }
 
-  private poll = async () => {
+  private poll = async (evenHidden = false) => {
     if (this.poller) clearTimeout(this.poller)
     this.poller = null
     if (this.inFlight || this.listeners.size === 0) return
-    if (this.hidden()) return
+    if (this.hidden() && !evenHidden) return
     this.inFlight = true
     this.lastPollAt = Date.now()
     try {
@@ -282,7 +290,7 @@ export class LiveUniverse {
     } finally {
       this.inFlight = false
       this.bump()
-      if (this.listeners.size > 0) this.poller = setTimeout(this.poll, this.nextDelay())
+      if (this.listeners.size > 0) this.poller = setTimeout(() => void this.poll(), this.nextDelay())
     }
   }
 

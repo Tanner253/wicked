@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Stand } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
 import { marketCap, type MarketView } from '@/data/view'
+import { canAlert, setAlerts, show, useAlerts } from '@/lib/alerts'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
 import { addressIn, setMyWallet } from '@/lib/my-wallet'
 import { xIntent } from '@/lib/share'
-import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 const CHIP: Record<Answer['tone'], string> = {
   in: 'bg-mint text-abyss',
@@ -33,12 +34,32 @@ function noAnswer(stand: Stand, ticker: string): string | null {
   return null
 }
 
+/** The switch for browser alerts, and a line that says what they do once it is used. */
+function useAlertSwitch() {
+  const possible = useSyncExternalStore(never, canAlert, () => false)
+  const on = useAlerts()
+  const [note, setNote] = useState<string | null>(null)
+  const flip = async () => {
+    const now = await setAlerts(!on)
+    setNote(
+      now === 'on'
+        ? 'Alerts are on while this tab stays open, also in the background: about two minutes before a round would pay you, and when you’re paid.'
+        : now === 'blocked'
+          ? 'Your browser blocks alerts from this site. Allow notifications in its site settings, then try again.'
+          : 'Alerts are off.',
+    )
+    if (now === 'on') show({ tag: 'wicked-on', title: 'Alerts are on', body: 'This is what they look like.' })
+  }
+  return { possible, on, note, flip }
+}
+
 /** "Do I qualify?": an address to follow, and where it stands as the round goes on. */
 export function MyWallet({ address, stand, market, slug, ticker, gets, holds, shown, onShow }: { address: string | null; stand: Stand; market: MarketView; slug: string; ticker: string; gets: string | null; holds: Holds; shown: boolean; onShow: () => void }) {
   const money = useMoney()
   const [text, setText] = useState('')
   const [bad, setBad] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
+  const alerts = useAlertSwitch()
   const paste = useSyncExternalStore(never, canRead, () => false) && text === ''
   // The box is drawn after the feed has loaded, too late for the browser to find it by itself.
   useEffect(() => {
@@ -129,6 +150,11 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
             Show on chart
           </button>
         )}
+        {LAUNCHED && alerts.possible && a && a.tone !== 'out' && (
+          <button type="button" aria-pressed={alerts.on} onClick={alerts.flip} className={LINK}>
+            {alerts.on ? 'Alerts on' : 'Alert me'}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -140,6 +166,11 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
           Change
         </button>
       </span>
+      {alerts.note && (
+        <p role="status" className="basis-full pb-1 text-xs text-ink-3">
+          {alerts.note}
+        </p>
+      )}
       {won > 0 && lastWin != null && (
         <p className="flex basis-full flex-wrap items-center gap-x-4 border-t border-line text-sm">
           <span className="font-semibold text-mint tabular">The pot has paid you {money.fmt(won)}.</span>

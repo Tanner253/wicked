@@ -38,7 +38,7 @@ Then:
 - Paste the contents of the file (a JSON byte array) into `PAYOUT_WALLET_PRIVATE_KEY` in Vercel.
 - **Keep one offline backup** (a password manager, or a USB stick you put away), then delete the file. Vercel may never show the key again. Whoever loses it loses the pot, plus every future fee once the split is locked.
 - It is a hot wallet. Beyond that one backup, its key should live only in Vercel.
-- Fund it with about 0.05 SOL for network fees and rent.
+- Fund it with about 0.05 SOL for network fees and rent. Once live, top it up only from `PLATFORM_WALLET` or the launch wallet: SOL from anywhere else is counted as a gift to the pot.
 
 ## 2. Launch the coin
 

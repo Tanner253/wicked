@@ -263,7 +263,7 @@ const BLOCKER: Record<CheckId, (holdLeft: number) => string> = {
 
 export function fmtSol(sol: number): string {
   if (sol === 0) return '0 SOL'
-  if (sol < 0.001) return `${sol.toExponential(1)} SOL`
+  if (sol < 0.001) return 'under 0.001 SOL'
   if (sol < 1) return `${sol.toFixed(3)} SOL`
   return `${sol.toFixed(2)} SOL`
 }

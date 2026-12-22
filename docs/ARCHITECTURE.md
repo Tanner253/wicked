@@ -132,7 +132,8 @@ The test "never pays a round twice or loses track of the pot" in [`settle.test.t
 - At each round's end, and between rounds once 0.05 SOL is waiting, but never in the last 90 seconds of a round.
 - A claim is signed, stored and measured like a payout, and counted once. If its result can't be read yet, it is kept and read later, never counted as zero.
 - Anybody can make pump.fun release a coin's waiting fees. [`fees.ts`](../src/live/fees.ts) walks the payout wallet's transactions and adds what others released, usually within a few minutes.
-- SOL that reaches the wallet any other way is treated as the operator's own and never joins the pot.
+- SOL somebody simply sends to the wallet is a gift. The same walk adds all of it to the pot, with no burn share, because that is a share of trading fees. Less than 0.001 SOL is ignored.
+- SOL from the operator's own wallets (`PLATFORM_WALLET`, the coin's launch wallet and the never-paid list) is not a gift and never joins the pot. That is how the wallet is topped up for its costs.
 
 ## Buyback and burn
 

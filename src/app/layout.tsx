@@ -6,6 +6,7 @@ import { LiveBar } from '@/components/site/LiveBar'
 import { PracticeStrip } from '@/components/site/PracticeStrip'
 import { RoundShow } from '@/components/site/RoundShow'
 import { TabClock } from '@/components/site/TabClock'
+import { WalletAlerts } from '@/components/site/WalletAlerts'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <SiteFooter />
         {LAUNCHED && <RoundShow />}
         {LAUNCHED && <TabClock />}
+        {LAUNCHED && <WalletAlerts />}
       </body>
     </html>
   )

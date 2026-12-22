@@ -3,11 +3,12 @@ import { splitFees } from '@/engine/payout'
 import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
 import type { Rules } from '@/engine/rules'
 import { rowTime, settledRow, type SignatureInfo, type SignatureSource } from './backfill'
-import { accountKeys, type RawTransaction } from './parse'
+import { accountKeys, signersOf, type RawTransaction } from './parse'
 import type { LiveStore } from './store'
 
 /**
- * Creator fees someone else released.
+ * SOL that reaches the payout wallet without a claim of ours: creator fees
+ * someone else released, and gifts to the pot.
  *
  * Anyone can make pump.fun pay a coin's waiting creator fees to whoever they
  * belong to. The SOL lands in the payout wallet all the same, but no claim of
@@ -15,13 +16,16 @@ import type { LiveStore } from './store'
  * wallet's transactions and adds what each such release brought, less the burn
  * share, which is set aside for the buyback.
  *
+ * SOL anybody simply sends there is a gift: all of it goes to the pot, because
+ * the burn share is a share of trading fees. SOL from the operator's own
+ * wallets is not a gift. That is how the wallet is topped up for its costs.
+ *
  * A walk starts at the newest transaction and goes back to where the last one
  * started, a part at a time over as many ticks as it takes, so a pile of spam
  * only makes it take longer. A release counts once: its amount is added and the
  * walk moved past it in one step, which only works while the walk is still
  * where this run found it. Transactions the payout wallet signed are skipped, because a claim is counted
- * where it is made, and so is SOL that arrives any other way: that is the
- * operator's own.
+ * where it is made.
  */
 
 /** pump.fun and PumpSwap instructions that pay creator fees out: their first eight bytes, in hex. */
@@ -32,6 +36,10 @@ const RELEASES: ReadonlySet<string> = new Set([
   'ffcb134ff444089f', // distribute_creator_fees_v2
   'a039592ab58b2b42', // collect_coin_creator_fee
 ])
+
+const SYSTEM_PROGRAM = '11111111111111111111111111111111'
+/** Smallest gift counted, in lamports. Less than this is the dust advertisers send. */
+export const MIN_GIFT = 1_000_000
 
 const PAGE = 1000
 /** Rows looked at between two writes, and how many are fetched at once. */
@@ -56,6 +64,30 @@ export function releasedTo(tx: RawTransaction, payer: string): number {
   return Math.max(0, (tx.meta.postBalances?.[at] ?? 0) - (tx.meta.preBalances?.[at] ?? 0))
 }
 
+/** SOL (in lamports) somebody simply sent to `payer`. Nothing that comes from `own`, the operator's wallets, and nothing that came with released fees. */
+export function giftTo(tx: RawTransaction, payer: string, own: readonly string[]): number {
+  if (!tx.meta || tx.meta.err != null || releasedTo(tx, payer) > 0) return 0
+  const keys = accountKeys(tx)
+  const at = keys.indexOf(payer)
+  const signers = signersOf(tx)
+  if (at < signers.length || signers.some(s => own.includes(s))) return 0
+  let sent = 0n
+  for (const ix of [...(tx.transaction.message.instructions ?? []), ...(tx.meta.innerInstructions ?? []).flatMap(g => g.instructions)]) {
+    const program = ix.programId ?? (ix.programIdIndex != null ? keys[ix.programIdIndex] : undefined)
+    if (program !== SYSTEM_PROGRAM || !ix.data || !ix.accounts) continue
+    const data = bs58.decode(ix.data)
+    if (data.length < 12) continue
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+    // Transfer is from, to. TransferWithSeed is from, its base, to.
+    const to = { 2: 1, 11: 2 }[view.getUint32(0, true)]
+    if (to == null || ix.accounts[to] !== at || own.includes(keys[ix.accounts[0]])) continue
+    sent += view.getBigUint64(4, true)
+  }
+  // Never more than the wallet really gained.
+  const gift = Math.min(Number(sent), (tx.meta.postBalances?.[at] ?? 0) - (tx.meta.preBalances?.[at] ?? 0))
+  return gift >= MIN_GIFT ? gift : 0
+}
+
 /** What a fee landing in the payout wallet adds to the books: its burn share set aside, and the rest to the pot. */
 export function creditOf(sol: number, rules: Pick<Rules, 'feeBurnPct'>): { potSol: number; burnOwedSol: number; feesSol: number } {
   const { pot, burn } = splitFees(sol, rules)
@@ -69,7 +101,7 @@ export async function creditReleasedFees(
   start: number,
   now: number,
   rules: Pick<Rules, 'feeBurnPct'>,
-  { maxFetch = 2_000, maxMs = 15_000 }: { maxFetch?: number; maxMs?: number } = {},
+  { maxFetch = 2_000, maxMs = 15_000, own = [] }: { maxFetch?: number; maxMs?: number; /** The operator's wallets. */ own?: readonly string[] } = {},
 ): Promise<string[]> {
   const meta = await store.meta(start)
   const cursor = meta.feeCursor
@@ -108,14 +140,15 @@ export async function creditReleasedFees(
 
     for (let i = 0; i === 0 || i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK)
-      const { lamports, read, lost } = await readReleases(rpc, chunk, payer, now)
+      const { lamports, gifts, read, lost } = await readReleases(rpc, chunk, payer, own, now)
       budget -= chunk.filter(s => s.err == null).length
       const done = last && i + CHUNK >= rows.length && read === chunk.length
       const at = read > 0 ? chunk[read - 1].signature : before
       if (!done && at === before) return notes
+      const credit = creditOf(lamports / 1e9, rules)
       const moved = await store.applyMeta(
         { feeWalk: { cursor, before } },
-        creditOf(lamports / 1e9, rules),
+        { ...credit, potSol: credit.potSol + gifts / 1e9, giftsSol: gifts / 1e9 },
         done
           ? { feeCursor: top.signature, feeCursorSlot: top.slot, feeTop: null, feeTopSlot: 0, feeBefore: null, feeWalkAt: 0 }
           : { feeTop: top.signature, feeTopSlot: top.slot, feeBefore: at, feeWalkAt: meta.feeWalkAt || now },
@@ -123,6 +156,7 @@ export async function creditReleasedFees(
       // Another instance is walking too, and has counted these.
       if (!moved) return notes
       if (lamports > 0) notes.push(`added ${lamports / 1e9} SOL of creator fees someone else released`)
+      if (gifts > 0) notes.push(`added ${gifts / 1e9} SOL given to the pot`)
       if (lost > 0) notes.push(`payout wallet: the RPC can't show ${lost} transaction(s) more than ten minutes old, so any creator fees in them aren't in the pot`)
       if (done || read < chunk.length) return notes
       before = at
@@ -133,19 +167,22 @@ export async function creditReleasedFees(
   return [...notes, "fees released by others: still going through the payout wallet's transactions"]
 }
 
-/** What these rows released, up to the first one the RPC can't show yet, and how many rows that covers. */
-async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[], payer: string, now: number): Promise<{ lamports: number; read: number; lost: number }> {
+/** What these rows released and gave, up to the first one the RPC can't show yet, and how many rows that covers. */
+async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[], payer: string, own: readonly string[], now: number): Promise<{ lamports: number; gifts: number; read: number; lost: number }> {
   let lamports = 0
+  let gifts = 0
   let lost = 0
   for (let i = 0; i < rows.length; i += CONCURRENCY) {
     const batch = rows.slice(i, i + CONCURRENCY)
     const got = await Promise.all(batch.map(s => (s.err == null ? rpc.transaction(s.signature) : null)))
     for (const [j, s] of batch.entries()) {
       const tx = got[j]
-      if (s.err == null && tx == null && rowTime(s) > now - MISSING_AFTER_MS) return { lamports, read: i + j, lost }
+      if (s.err == null && tx == null && rowTime(s) > now - MISSING_AFTER_MS) return { lamports, gifts, read: i + j, lost }
       if (s.err == null && tx == null) lost++
-      if (tx) lamports += releasedTo(tx, payer)
+      if (!tx) continue
+      lamports += releasedTo(tx, payer)
+      gifts += giftTo(tx, payer, own)
     }
   }
-  return { lamports, read: rows.length, lost }
+  return { lamports, gifts, read: rows.length, lost }
 }

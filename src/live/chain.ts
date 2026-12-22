@@ -64,6 +64,9 @@ interface Probed {
 const CLAIM_FAULT_SOL = 0.02
 /** After this long nothing more is tried: the rest is left for the next round, so this one still has time. */
 const CLAIM_MS = 10_000
+/** How many blocks a transaction can still land in, and how far our node may trail the one that made it. */
+const BLOCKHASH_BLOCKS = 150
+const NODE_LAG_BLOCKS = 50
 const RPC_TIMEOUT_MS = 12_000
 const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
 /** The only programs a buyback may call at the top level: compute budget, system, both token programs, token accounts, Jupiter v6. */
@@ -402,12 +405,15 @@ export class SolanaChain implements Chain {
         }),
         signal: signal(),
       }),
-    )) as { swapTransaction?: string; lastValidBlockHeight?: number }
-    if (!swap.swapTransaction || !swap.lastValidBlockHeight) throw new Error('Jupiter returned no swap transaction')
+    )) as { swapTransaction?: string }
+    if (!swap.swapTransaction) throw new Error('Jupiter returned no swap transaction')
     const tx = VersionedTransaction.deserialize(Buffer.from(swap.swapTransaction, 'base64'))
     await this.checkSwap(tx, lamports, minTokens)
+    // Jupiter says when its transaction expires too, but if that were wrong a buyback that still lands could be
+    // made again. No transaction outlives the newest block by more than this, so our own node sets the time.
+    const lastValidBlockHeight = (await this.conn.getBlockHeight('confirmed')) + BLOCKHASH_BLOCKS + NODE_LAG_BLOCKS
     tx.sign([this.key])
-    return { sig: bs58.encode(tx.signatures[0]), raw: Buffer.from(tx.serialize()).toString('base64'), lastValidBlockHeight: swap.lastValidBlockHeight }
+    return { sig: bs58.encode(tx.signatures[0]), raw: Buffer.from(tx.serialize()).toString('base64'), lastValidBlockHeight }
   }
 
   /**

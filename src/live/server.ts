@@ -312,7 +312,7 @@ export async function tick(live: Live) {
           return poll(live, at, TICK_MS, true)
         })
       : undefined,
-    live.rpc && live.wallet ? step('released fees', () => creditReleasedFees(store, live.rpc!, live.wallet!.payer, meta.start, at, live.config.rules)) : undefined,
+    live.rpc && live.wallet ? step('released fees', async () => creditReleasedFees(store, live.rpc!, live.wallet!.payer, meta.start, at, live.config.rules, { own: [...(await excluded(live)), ...(meta.launchers ?? [])] })) : undefined,
   ])
   if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
   notes.push(...(released ?? []))

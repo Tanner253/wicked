@@ -8,12 +8,13 @@ import { PayoutList } from '@/components/market/PayoutList'
 import { Sparkline } from '@/components/market/Sparkline'
 import { useWallet, WalletCard } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
+import { AddToPot } from './AddToPot'
 import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
 import { marketCap, onlyLast, settledRounds, type MarketView, type RoundResult } from '@/data/view'
-import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, PAYOUT_WALLET, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
@@ -272,6 +273,7 @@ const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-1 text-l
 
 /** The rules this pot pays by, folded away: they matter once, not every visit. */
 function PotRules({ market, votes }: { market: MarketView; votes: boolean }) {
+  const money = useMoney()
   return (
     <>
     {votes && (
@@ -297,6 +299,7 @@ function PotRules({ market, votes }: { market: MarketView; votes: boolean }) {
           </Link>
         </li>
       </ul>
+      {IS_LIVE && !PRACTICE_RUN && PAYOUT_WALLET && <AddToPot wallet={PAYOUT_WALLET} given={market.giftsSol ? money.fmt(market.giftsSol) : null} />}
     </details>
     </>
   )

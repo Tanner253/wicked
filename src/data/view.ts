@@ -57,6 +57,8 @@ export interface MarketView {
   readonly burnedTokens: number
   /** Creator fees so far, in SOL; what buybacks have spent of them; and what is set aside for the next buyback. */
   readonly feesSol: number
+  /** SOL people gave to the pot. */
+  readonly giftsSol?: number
   readonly burnSpentSol: number
   readonly burnOwedSol: number
   /** SOL that has to be set aside before the next buyback. Missing if this market never makes one. */

@@ -49,6 +49,8 @@ export interface LiveMeta {
   burnSpentSol: number
   /** Creator fees that have reached the payout wallet, before the burn share came off. */
   feesSol: number
+  /** SOL people gave to the pot, all told. Not part of the fees. */
+  giftsSol?: number
   /** Tokens bought back but not yet burned. */
   unburnedTokens: number
   /** A fee claim that was signed and maybe sent, not yet measured. */
@@ -263,7 +265,7 @@ export interface RoundDoc {
   receipt?: string | null
 }
 
-export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'burnSpentSol' | 'feesSol' | 'unburnedTokens'
+export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'burnSpentSol' | 'feesSol' | 'giftsSol' | 'unburnedTokens'
 
 export interface LiveStore {
   /** Reads the meta document, creating it with `start` (and the round length) if this is the first call. */
@@ -379,6 +381,7 @@ export const emptyMeta = (start: number, roundMinutes?: number): LiveMeta => ({
   burnOwedSol: 0,
   burnSpentSol: 0,
   feesSol: 0,
+  giftsSol: 0,
   unburnedTokens: 0,
   claim: null,
   claimedSigs: [],
