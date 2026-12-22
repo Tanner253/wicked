@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { FeaturedTokens, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
 import { HeroLive } from '@/components/home/HeroLive'
+import { HeroFuse, HeroNumbers } from '@/components/home/HeroRound'
 import { NotPaidYet } from '@/components/home/NotPaidYet'
 import { Scenario } from '@/components/home/Scenario'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
@@ -40,10 +41,18 @@ export default async function Home() {
     <div className="-mb-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <section className="grid grid-cols-1 items-start gap-x-12 gap-y-10 pt-6 pb-14 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:sticky lg:top-36 lg:items-start lg:gap-x-6 lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']">
+          <div
+            className={`grid items-center gap-x-5 bg-abyss lg:sticky lg:top-36 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-x-6 ${LAUNCHED ? "grid-cols-[auto_minmax(0,1fr)] [grid-template-areas:'k_k'_'h_h'_'a_n'_'c_c'_'p_p'] lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a'_'n_a']" : "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']"}`}
+          >
             <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase [grid-area:k]">
               Solana · pump.fun · pays every {rules.roundMinutes} min
             </p>
+            {LAUNCHED ? (
+              <>
+                <HeroFuse className="mt-5 h-36 w-auto [grid-area:a] lg:mt-2 lg:h-[330px]" />
+                <HeroNumbers className="mt-5 [grid-area:n] lg:mt-6" />
+              </>
+            ) : (
             <Image
               src={ART.hero}
               width={1240}
@@ -53,6 +62,7 @@ export default async function Home() {
               alt="A giant red stick of dynamite with its fuse lit, and a tiny figure holding a bag, standing firm in its shadow."
               className="h-auto w-16 justify-self-end mix-blend-lighten [grid-area:a] lg:mt-5 lg:w-[150px] xl:w-[200px]"
             />
+            )}
             <h1 className="display mt-4 text-5xl leading-[0.95] font-semibold [grid-area:h] sm:text-6xl lg:mt-3 lg:text-[3.4rem] xl:text-7xl">
               The holders who are down the most get paid.
             </h1>

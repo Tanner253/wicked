@@ -1,0 +1,16 @@
+/* The flame is redrawn in hard steps, like the one in the header. Its foot stays on the rope. */
+.hf-flame { transform-origin: 0 0; animation: hf-flicker 0.48s steps(1) infinite; }
+.hf-flame.late { animation-duration: 0.3s; animation-name: hf-late; }
+@keyframes hf-flicker {
+  0% { transform: scale(1); }
+  33% { transform: scale(0.94, 0.9) skewX(4deg); }
+  66% { transform: scale(1.03, 1.08) skewX(-3deg); }
+}
+@keyframes hf-late {
+  0% { transform: scale(1.25); }
+  33% { transform: scale(1.15, 1.1) skewX(5deg); }
+  66% { transform: scale(1.3, 1.38) skewX(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hf-flame, .hf-flame.late { animation: none; }
+}

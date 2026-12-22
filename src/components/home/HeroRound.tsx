@@ -1,0 +1,80 @@
+'use client'
+
+import Link from 'next/link'
+import { useMoney } from '@/components/site/Money'
+import { BAGHOLDER } from '@/components/site/Bagholder'
+import { useListing } from '@/data/hooks'
+import { FEATURED_SLUG } from '@/data/tokens'
+import { settledRounds, type MarketView } from '@/data/view'
+import { clock } from '@/lib/format'
+import { ropeAt } from '@/lib/hero-fuse'
+import { paysOrEnds, qualifying } from '@/lib/why'
+import './hero-round.css'
+
+/** The round that ended is still being looked at: nobody knows yet who it pays. */
+const checking = (m: MarketView) => m.round > 1 && settledRounds(m) < m.round - 1
+
+/** The poster with its fuse as the round's clock: it burns down to the stick at 0:00. */
+export function HeroFuse({ className = '' }: { className?: string }) {
+  const m = useListing(FEATURED_SLUG)?.market
+  const left = !m ? 1 : checking(m) ? 0 : m.displayMsLeft / (m.rules.roundMinutes * 60_000)
+  const { path, tip } = ropeAt(left)
+  const late = m != null && !checking(m) && m.displayMsLeft <= 60_000
+  return (
+    <svg viewBox="330 -450 540 2030" className={`hero-fuse ${className}`} aria-hidden>
+      <path d="M640 1424L860 1488V1560H716L468 1463Z" className="fill-accent" />
+      <image href="/brand/intro-stick.webp" x={396} y={380} width={232} height={1088} />
+      <path d={BAGHOLDER} transform="translate(684 1341) scale(0.868)" className="fill-ink" />
+      {left > 0 && (
+        <g fill="none" strokeLinecap="round">
+          <path d={path} className="stroke-abyss" strokeWidth={50} />
+          <path d={path} className="stroke-ink" strokeWidth={36} />
+          <path d={path} className="stroke-red" strokeWidth={36} strokeLinecap="butt" strokeDasharray="20 26" />
+        </g>
+      )}
+      <g transform={`translate(${tip[0]} ${tip[1]})`}>
+        <image href="/brand/intro-flame.webp" x={-130} y={-255} width={288} height={369} className={`hf-flame ${late ? 'late' : ''}`} />
+      </g>
+    </svg>
+  )
+}
+
+/** The round under way, in the homepage's first screen: time, pot and who is in line. */
+export function HeroNumbers({ className = '' }: { className?: string }) {
+  const m = useListing(FEATURED_SLUG)?.market
+  const money = useMoney()
+  const n = m ? qualifying(m) : 0
+  const busy = m != null && checking(m)
+  const paid = m?.results.find(r => r.winners.length > 0)
+  const minutes = m ? Math.ceil(m.displayMsLeft / 60_000) : 0
+  return (
+    <div className={className}>
+      <Link
+        href={`/t/${FEATURED_SLUG}`}
+        className="group block"
+        aria-label={!m ? 'See the live round' : busy ? `Round ${m.round - 1} is over, checking who gets paid. See the live round.` : `Round ${m.round} ends in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, ${money.fmt(m.pot)} in the pot. See the live round.`}
+      >
+        <p className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">{!m ? 'The round under way' : busy ? `Round ${m.round - 1} is over` : `Round ${m.round} ${paysOrEnds(m)} in`}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
+          <p className={`display text-5xl leading-none font-semibold tabular lg:text-[3.4rem] ${m && !busy && m.displayMsLeft <= 60_000 ? 'text-red-text' : 'text-amber'}`}>
+            {!m ? '–:––' : busy ? <span className="text-2xl lg:text-3xl">Checking who gets paid</span> : clock(m.displayMsLeft)}
+          </p>
+          <p className="text-[15px] leading-snug text-ink-2">
+            <span className="block">
+              <span className="font-semibold text-ink tabular">{m ? money.fmt(m.pot) : '–'}</span> in the pot
+            </span>
+            {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : 'Nobody in line right now'}</span>}
+          </p>
+        </div>
+      </Link>
+      {paid && (
+        <Link href={`/t/${FEATURED_SLUG}/payouts/${paid.round}`} className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+          <span>
+            Last paid: <span className="font-semibold text-mint">{money.fmt(paid.winners.reduce((s, w) => s + w.sol, 0))}</span> to {paid.winners.length === 1 ? '1 holder' : `${paid.winners.length} holders`}{' '}
+            <span className="whitespace-nowrap text-accent-text">see it →</span>
+          </span>
+        </Link>
+      )}
+    </div>
+  )
+}
