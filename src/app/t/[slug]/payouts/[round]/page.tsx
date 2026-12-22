@@ -1,3 +1,4 @@
+import { ShareX } from '@/components/site/ShareX'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -18,7 +19,6 @@ import { liveRound } from '@/live/server'
 import { ART, BRAND } from '@/lib/brand'
 import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
-import { xIntent } from '@/lib/share'
 import { SITE_URL } from '@/lib/site'
 
 const POT = PRACTICE_RUN ? 'pretend pot' : 'pot'
@@ -105,14 +105,9 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         </Link>
         {/* Nothing to post about somebody else's coin. */}
         {!PRACTICE_RUN && (
-          <a
-            href={xIntent(text, url)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-lg border border-line-strong px-3 py-2.5 text-center hover:border-ink-3"
-          >
+          <ShareX text={text} url={url} picture={`/t/${slug}/payouts/${r.round}/opengraph-image`} className="rounded-lg border border-line-strong px-3 py-2.5 text-center hover:border-ink-3">
             Share on X
-          </a>
+          </ShareX>
         )}
       </div>
     </aside>

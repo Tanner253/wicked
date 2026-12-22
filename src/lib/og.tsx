@@ -119,6 +119,36 @@ function chartSvg(g: ChartGeometry, w: number, h: number): string {
   return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${parts.join('')}</svg>`)}`
 }
 
+/**
+ * The pot as ten sticks of dynamite, each a tenth of what it takes to pay,
+ * filled from the left like the meter on the coin's page. Full, the fuses burn.
+ */
+export function potSvg(share: number): string {
+  const [w, h, x0, top, gap] = [44, 200, 24, 104, 6]
+  const parts: string[] = []
+  for (let i = 0; i < 10; i++) {
+    const x = x0 + i * (w + gap)
+    const full = Math.min(1, Math.max(0, share * 10 - i))
+    const y = top + h * (1 - full)
+    // Neighbouring fuses lean apart, so the bundle doesn't look stamped.
+    const [lean, tip] = [i % 2 ? 9 : -9, i % 3 === 0 ? 46 : i % 3 === 1 ? 58 : 52]
+    parts.push(`<path d="M${x + w / 2} ${top}q${-lean} -24 ${lean} ${tip - top}" fill="none" stroke="${OG.ink}" stroke-width="4" stroke-dasharray="7 4"/>`)
+    parts.push(`<rect x="${x}" y="${top}" width="${w}" height="${h}" rx="4" fill="#2a2a2f" stroke="${OG.line}" stroke-width="1.5"/>`)
+    if (full > 0) {
+      parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h * full}" rx="${full > 0.05 ? 4 : 0}" fill="${OG.red}"/>`)
+      parts.push(`<rect x="${x + w * 0.68}" y="${y}" width="${w * 0.32}" height="${h * full}" rx="${full > 0.05 ? 4 : 0}" fill="${BRAND.violet}"/>`)
+    }
+    parts.push(`<rect x="${x}" y="${top}" width="${w}" height="11" rx="3" fill="${OG.ink}"/>`)
+    if (share >= 1) {
+      const [fx, fy] = [x + w / 2 + lean, tip + 4]
+      parts.push(`<path d="M${fx} ${fy}c-15 -2 -17 -17 -8 -27c1 6 4 7 6 7c-3 -11 3 -19 10 -25c-1 10 9 15 9 28c0 11 -7 17 -17 17z" fill="${OG.red}"/>`)
+      parts.push(`<path d="M${fx + 1} ${fy - 2}c-8 -2 -8 -10 -2 -16c5 -5 4 -8 4 -8c5 6 7 11 6 16c-1 5 -4 8 -8 8z" fill="${OG.ink}"/>`)
+    }
+  }
+  parts.push(`<rect x="12" y="176" width="518" height="30" fill="${OG.bg}" stroke="${OG.ink}" stroke-width="3"/>`)
+  return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 542 326">${parts.join('')}</svg>`)}`
+}
+
 const pill = { display: 'flex', position: 'absolute' as const, fontFamily: OG.mono, fontSize: 15, fontWeight: 600, padding: '4px 9px', borderRadius: 5 }
 
 /**

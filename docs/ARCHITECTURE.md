@@ -164,7 +164,7 @@ The test "never pays a round twice or loses track of the pot" in [`settle.test.t
 - **RPC per round:** under a hundred calls. The fee claim, checking the leaders three times, the payout and its confirmation.
 - **RPC per minute:** four calls from the tick (Solana's clock, `getSignaturesForAddress` for the coin and for the payout wallet, and the coin's supply), a few to refresh the fees shown, plus one bulk call per thousand new transactions, or one call each where the RPC can't. Every five minutes, a few more to check the payout wallet. Each wallet that votes adds one every 15 minutes.
 - **RPC while anyone has the site open:** about four calls every 20 seconds, to show fees not yet claimed as part of the pot.
-- **Database:** the CDN caches `/api/live/state` for two seconds, so the database is asked at most about once every two seconds per region, however many people watch. Each of those reads fetches only the holders that changed. The full list is read again every 10 minutes. The chart's price points are grouped inside MongoDB. A finished round's share page and card are cached for good.
+- **Database:** the CDN caches `/api/live/state` for two seconds, so the database is asked at most about once every two seconds per region, however many people watch. Each of those reads fetches only the holders that changed. The full list is read again every 10 minutes. The chart's price points are grouped inside MongoDB. A finished round's share page and card are cached for good, and the picture of the pot (`/t/<token>/pot-card`) for a minute.
 - **Hosting:** the demo runs in the browser and costs nothing beyond page loads. In live mode an open tab asks for the state:
 
 | When | How often |

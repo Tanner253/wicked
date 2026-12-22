@@ -1,5 +1,6 @@
 'use client'
 
+import { ShareX } from '@/components/site/ShareX'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Stand } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
@@ -8,7 +9,6 @@ import { canAlert, setAlerts, show, useAlerts } from '@/lib/alerts'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
 import { addressIn, setMyWallet } from '@/lib/my-wallet'
-import { xIntent } from '@/lib/share'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 const CHIP: Record<Answer['tone'], string> = {
@@ -174,14 +174,14 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
       {won > 0 && lastWin != null && (
         <p className="flex basis-full flex-wrap items-center gap-x-4 border-t border-line text-sm">
           <span className="font-semibold text-mint tabular">The pot has paid you {money.fmt(won)}.</span>
-          <a
-            href={xIntent(`Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot.`, `${location.origin}/t/${slug}/payouts/${lastWin}`)}
-            target="_blank"
-            rel="noopener noreferrer"
+          <ShareX
+            text={`Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot.`}
+            url={`${location.origin}/t/${slug}/payouts/${lastWin}`}
+            picture={`/t/${slug}/payouts/${lastWin}/opengraph-image`}
             className={LINK}
           >
             Share it on X ↗
-          </a>
+          </ShareX>
         </p>
       )}
     </section>

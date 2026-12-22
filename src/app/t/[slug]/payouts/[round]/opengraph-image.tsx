@@ -68,7 +68,7 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
               <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${ordinal(top.place)} place`}</div>
               <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: PRACTICE_RUN ? OG.amber : OG.mint }}>
                 <span style={{ fontSize: 96, letterSpacing: -5 }}>{`${PRACTICE_RUN ? '' : '+'}${sol(top.sol)}`}</span>
-                <span style={{ marginLeft: 14, fontSize: 34, color: OG.ink2 }}>SOL</span>
+                <span style={{ marginLeft: 14, marginBottom: 18, fontSize: 34, color: OG.ink2 }}>SOL</span>
               </div>
               <div style={{ display: 'flex', marginTop: 14, fontSize: 29, fontWeight: 600, lineHeight: 1.2 }}>
                 {`${shortAddress(top.wallet)} was ${depth(top.drawdownPct)} below its counted average buy at 0:00, and never sold or sent.`}

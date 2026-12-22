@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import { ShareX } from '@/components/site/ShareX'
 import type { MarketView } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { sol } from '@/lib/format'
-import { xIntent } from '@/lib/share'
 import { stillNeeds } from '@/lib/pot-fill'
 import { dexScreener, pumpFunCoin } from '@/live/public'
 
@@ -40,9 +40,9 @@ export function TokenActions({ token, mint, market, url }: { token: DemoToken; m
         <button type="button" onClick={copy} className={`${PLAIN} sm:min-w-34`}>
           {copied === 'yes' ? 'Copied' : <>Copy<span className="max-sm:sr-only">&nbsp;address</span></>}
         </button>
-        <a href={xIntent(shareText(token, market), url)} target="_blank" rel="noopener noreferrer" className={PLAIN}>
+        <ShareX text={shareText(token, market)} url={url} picture={`/t/${token.slug}/pot-card`} className={PLAIN}>
           Share<span className="max-sm:sr-only">&nbsp;on X</span>
-        </a>
+        </ShareX>
       </div>
       <p role="status" className="sr-only">
         {copied === 'yes' ? 'Address copied' : ''}

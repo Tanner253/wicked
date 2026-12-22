@@ -5,6 +5,7 @@ import { Intro } from '@/components/site/Intro'
 import { LiveBar } from '@/components/site/LiveBar'
 import { PracticeStrip } from '@/components/site/PracticeStrip'
 import { RoundShow } from '@/components/site/RoundShow'
+import { ShareSheet } from '@/components/site/ShareX'
 import { TabClock } from '@/components/site/TabClock'
 import { WalletAlerts } from '@/components/site/WalletAlerts'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         </main>
         <SiteFooter />
         {LAUNCHED && <RoundShow />}
+        <ShareSheet />
         {LAUNCHED && <TabClock />}
         {LAUNCHED && <WalletAlerts />}
       </body>

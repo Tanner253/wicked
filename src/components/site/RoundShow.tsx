@@ -1,5 +1,6 @@
 'use client'
 
+import { ShareX } from '@/components/site/ShareX'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
@@ -8,7 +9,6 @@ import { clock, depth, ordinal, shortAddress } from '@/lib/format'
 import { myWallet, useMyWallet } from '@/lib/my-wallet'
 import { newMemory, roundView, viewKey, type RoundView } from '@/lib/round-show'
 import { CARRIED } from '@/lib/round-text'
-import { xIntent } from '@/lib/share'
 import { LIVE_TOKEN, solscanTx } from '@/live/public'
 import { BAGHOLDER } from './Bagholder'
 import './round-show.css'
@@ -264,9 +264,9 @@ function Actions({ view, total }: { view: Extract<RoundView, { kind: 'paid' }>; 
           See it on Solscan ↗
         </a>
       )}
-      <a href={xIntent(text, `${location.origin}${PAGE}/payouts/${r.round}`)} target="_blank" rel="noopener noreferrer" className="rs-button">
+      <ShareX text={text} url={`${location.origin}${PAGE}/payouts/${r.round}`} picture={`${PAGE}/payouts/${r.round}/opengraph-image`} className="rs-button">
         Share on X
-      </a>
+      </ShareX>
     </div>
   )
 }
