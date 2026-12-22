@@ -9,6 +9,7 @@ const COLUMNS = [
       { href: '/tokens', label: 'Tokens' },
       { href: '/winners', label: 'Winners' },
       { href: '/launch', label: 'List a token' },
+      { href: '/memes', label: 'Memes' },
     ],
   },
   {

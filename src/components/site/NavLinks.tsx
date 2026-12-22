@@ -7,6 +7,7 @@ const NAV = [
   { href: '/tokens', label: 'Tokens', short: 'Tokens' },
   { href: '/winners', label: 'Winners', short: 'Winners' },
   { href: '/how-it-works', label: 'How it works', short: 'Rules' },
+  { href: '/memes', label: 'Memes', short: 'Memes' },
 ]
 
 function isActive(path: string, href: string) {
@@ -22,7 +23,7 @@ export function NavLinks({ path = null }: { path?: string | null }) {
         key={item.href}
         href={item.href}
         aria-current={on ? 'page' : undefined}
-        className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-sm whitespace-nowrap ${on ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
+        className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-1.5 text-sm sm:px-2.5 whitespace-nowrap ${on ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
       >
         <span className="sm:hidden">{item.short}</span>
         <span className="hidden sm:inline">{item.label}</span>
