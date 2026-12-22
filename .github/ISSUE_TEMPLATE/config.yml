@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Something that could move money or change who is paid
+    url: https://x.com/WickedPF
+    about: Send @WickedPF a direct message on X. Please don't open a public issue.
+  - name: How it works
+    url: https://gotwicked.fun/how-it-works
+    about: The rules, who holds the pot, and answers to common questions.

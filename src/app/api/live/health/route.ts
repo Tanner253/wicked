@@ -8,8 +8,10 @@ import { getLive, problems } from '@/live/server'
  * nothing secret.
  */
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection()
+  // Every viewer must share one cached copy: a query string would make its own, and each one costs database reads.
+  if (new URL(req.url).search) return Response.json({ error: 'no query parameters' }, { status: 400, headers: { 'Cache-Control': 'public, s-maxage=3600' } })
   const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=15' }
   const live = await getLive().catch(() => null)
   if (!live) return Response.json({ ok: false, problems: [{ id: 'database', urgent: true, text: 'Live mode is off, or its database is unreachable.' }] }, { status: 503, headers })

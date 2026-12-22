@@ -91,7 +91,8 @@ describe('settleIfDue', () => {
     await vi.advanceTimersByTimeAsync(4_000)
     expect((await store.round(1))?.status).not.toBe('paid')
     rpc.lagMs = 1_000
-    expect((await paying).ms).toBeLessThan(12_000)
+    // In the same turn, which lasts 20 seconds.
+    expect((await paying).ms).toBeLessThan(20_000)
     expect((await store.round(1))?.status).toBe('paid')
   })
 

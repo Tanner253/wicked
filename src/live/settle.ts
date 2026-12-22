@@ -68,8 +68,7 @@ export interface Chain {
   walletSol(): Promise<number>
   /** Creator fees not yet claimed (an estimate, for display). */
   pendingFeesSol(): Promise<number>
-  /** A signed fee claim, or null if there is too little to claim. Throws if fees are waiting that can't be claimed. */
-  /** Null when there is too little to claim. `fault` says why the fees themselves can't be claimed, when only stray SOL can. */
+  /** A signed fee claim, or null when there is too little to claim. `fault` says why the fees themselves can't be claimed, when only stray SOL can. */
   buildClaim(): Promise<(SignedTx & { fault?: string }) | null>
   buildPayout(transfers: readonly { to: string; lamports: number }[], memo: string): Promise<SignedTx>
   /** A swap of that much SOL for the coin. Throws if a trial run shows it bringing fewer than `minTokens`. */

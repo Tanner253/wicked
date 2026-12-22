@@ -1,0 +1,50 @@
+name: Audit finding
+description: A weakness in the code or the rules that can't be used to take money
+title: "Audit: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. If this could move money, change who is paid, or expose a secret, send [@WickedPF](https://x.com/WickedPF) a direct message on X instead.
+        Known limits are listed in [SECURITY.md](https://github.com/Tanner253/wicked/blob/main/SECURITY.md#known-and-not-solved). There is no bounty.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you post
+      options:
+        - label: Posting this in public doesn't help anybody take money or change who is paid
+          required: true
+        - label: It isn't already in the known limits
+          required: true
+  - type: input
+    id: where
+    attributes:
+      label: File and line
+      placeholder: src/live/settle.ts, line 230
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: What the code does, and what it should do.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to show it
+      description: Steps, or a failing test. Please don't try it on the live site.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What it leads to
+      description: Who gains or loses, and what it would cost to do.
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: A fix, if you have one

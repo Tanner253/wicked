@@ -14,15 +14,17 @@ import { TEST_SOL } from '@/live/testpay'
  * Shows public keys and on/off flags only, never a secret.
  */
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection()
+  // Every viewer must share one cached copy: a query string would make its own, and each one costs RPC calls.
+  if (new URL(req.url).search) return Response.json({ error: 'no query parameters' }, { status: 400, headers: { 'Cache-Control': 'public, s-maxage=3600' } })
   const config = liveConfig()
   // Cached for 15 seconds: it makes RPC calls, so it must not be free to hammer.
   const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=15' }
   if (!config) {
     const hint = MINT_SET
       ? 'NEXT_PUBLIC_TOKEN_MINT is set but is not a valid mint address: paste the address only, not a pump.fun link.'
-      : 'Live mode needs NEXT_PUBLIC_TOKEN_MINT plus the server variables in v2/README.md, "Going live". Set them all, then redeploy once.'
+      : 'Live mode needs NEXT_PUBLIC_TOKEN_MINT plus the server variables in docs/DEPLOY.md. Set them all, then redeploy once.'
     return Response.json({ mode: 'demo', hint }, { headers })
   }
 

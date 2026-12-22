@@ -1,0 +1,34 @@
+name: Bug
+description: Something on the site or in the code doesn't do what it says
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If this could move money, change who is paid, or expose a secret, don't post it here. Send [@WickedPF](https://x.com/WickedPF) a direct message on X.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The page's address, or the file and line.
+      placeholder: https://gotwicked.fun/t/wick/payouts
+    validations:
+      required: true
+  - type: input
+    id: chain
+    attributes:
+      label: Round, wallet or transaction
+      description: If it is about one. Public addresses only, never a private key or a seed phrase.
+  - type: input
+    id: setup
+    attributes:
+      label: Browser and device
+      description: For problems on the site.
+      placeholder: Firefox on Android

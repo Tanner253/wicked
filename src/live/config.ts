@@ -92,7 +92,7 @@ function listing(): { rules: Rules; listingErrors: string[] } {
 /**
  * TOPBLAST_EXCLUDE: addresses separated by commas, spaces or new lines. On
  * the fee-split route the coin's on-chain creator is the split's account, not
- * the launch wallet, so this is the only way to keep the launch wallet out.
+ * the launch wallet. The import finds that one by itself; this names any other.
  */
 function excluded(): { excludeWallets: string[]; excludeErrors: string[] } {
   const parts = (env('TOPBLAST_EXCLUDE') ?? '').split(/[\s,]+/).filter(Boolean)
