@@ -1,11 +1,13 @@
 /**
- * The meme gallery, best first. Files live in public/memes: `<slug>.<ext>` is
- * the full picture people copy, save and share, `<slug>-small.webp` the 640 px
- * preview the page shows. They are made by marketing/source, outside the app.
+ * The meme gallery, best first. Files live in public/memes: `got-wicked-<slug>`
+ * is the full picture people copy, save and share, `<slug>-small.webp` the
+ * 640 px preview the page shows. The full files carry the name people save
+ * them under, because Vercel sends each file's own name and that beats the
+ * link's `download` name. They are made by marketing/source, outside the app.
  */
 export interface Meme {
   slug: string
-  /** The name people see, and what the saved file is called. */
+  /** The name people see. */
   title: string
   /** What the picture shows and says, for anyone who can't see it. */
   alt: string
@@ -51,6 +53,6 @@ export const MEME_PARTS: Meme[] = [
   { slug: 'logo', title: 'Wicked logo', ext: 'png', width: 1000, height: 1000, alt: 'The Wicked logo: a red stick of dynamite with a lit fuse.' },
 ]
 
-export const memeFull = (m: Meme) => `/memes/${m.slug}.${m.ext}`
-export const memeSmall = (m: Meme) => `/memes/${m.slug}-small.webp`
 export const memeFileName = (m: Meme) => `${MEME_PARTS.some(p => p.slug === m.slug) ? 'wicked' : 'got-wicked'}-${m.slug}.${m.ext}`
+export const memeFull = (m: Meme) => `/memes/${memeFileName(m)}`
+export const memeSmall = (m: Meme) => `/memes/${m.slug}-small.webp`
