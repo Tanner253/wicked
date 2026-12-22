@@ -45,7 +45,10 @@ const nextConfig: NextConfig = {
         permanent: true,
       })),
       { source: '/t/blast/:path*', destination: '/t/wick/:path*', permanent: false },
-      ...(PRACTICE ? [{ source: '/t/wick/:path*', destination: '/t/practice', permanent: false }] : []),
+      // Links shared during the practice run open our own coin once it is live. Its rounds are not carried over, so neither is the rest of the path.
+      PRACTICE
+        ? { source: '/t/wick/:path*', destination: '/t/practice', permanent: false }
+        : { source: '/t/practice/:path*', destination: `/t/${process.env.NEXT_PUBLIC_TOKEN_SLUG?.trim() || 'wick'}`, permanent: false },
     ]
   },
   async headers() {

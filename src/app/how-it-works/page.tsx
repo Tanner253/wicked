@@ -333,7 +333,7 @@ export default async function HowItWorksPage() {
             <dt className="font-semibold">What Wicked controls</dt>
             <dd className="mt-1 text-ink-3">
               The payout wallet’s key, and a switch that turns payouts off. A round with payouts off is practice: it shows who it would pay, sends nothing and carries the pot over. Nothing on-chain stops
-              that key moving the pot. That is why a vault is planned, and why, once live, every payout and the wallet’s balance will be public.
+              that key moving the pot. That is why a vault is planned, and why every payout and the wallet’s balance {LAUNCHED ? 'are' : 'will be'} public{LAUNCHED ? '' : ' once live'}.
             </dd>
           </div>
           <div className="border-l-2 border-line-strong pl-3">
