@@ -24,7 +24,7 @@ describe('meme gallery', () => {
   })
 
   it('names saved files after what they are, also for copies sent to the browser', () => {
-    expect(memeFileName(structuredClone(MEMES[0]))).toBe('got-wicked-mona-lisa.jpg')
+    expect(memeFileName(structuredClone(MEMES.find(m => m.slug === 'mona-lisa')!))).toBe('got-wicked-mona-lisa.jpg')
     for (const m of ALL) expect(memeFull(m)).toBe(`/memes/${memeFileName(m)}`)
     expect(MEME_PARTS.map(m => memeFileName(structuredClone(m)))).toEqual(['wicked-candle-moustache.png', 'wicked-logo.png'])
   })
