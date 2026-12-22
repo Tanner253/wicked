@@ -231,6 +231,7 @@ export function toResult(d: RoundDoc): LiveResult {
     ...(d.practice ? { practice: d.practice } : {}),
     receipt: d.receipt ?? null,
     ...(d.ran ? { ran: d.ran } : {}),
+    ...(d.small ? { small: d.small } : {}),
   }
 }
 
@@ -349,7 +350,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     trades: latest.map(t => ({ id: t.id.slice(-14), at: t.at, wallet: t.wallet, side: t.kind as 'buy' | 'sell', sol: sig(t.sol) })),
     buys,
     payouts: input.payoutsOn ? 'on' : 'paused',
-    minPot: input.minPot ?? 0,
+    minPot: Math.max(input.minPot ?? 0, rules.minPotSol),
     historyDone: meta.historyDone,
     ...(meta.testPay?.state === 'paid'
       ? { testPay: { round: meta.testPay.round, sol: sig(meta.testPay.winners.reduce((t, w) => t + w.lamports, 0) / 1e9), sig: meta.testPay.tx.sig, wallets: meta.testPay.winners.length } }

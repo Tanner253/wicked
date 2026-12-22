@@ -454,9 +454,9 @@ describe('pot split', () => {
     expect(splitFees(-1, wick)).toEqual({ pot: 0, burn: 0 })
   })
 
-  it('keeps its defaults: of every payout 8% burns $WICK and 4% is the platform’s, and 15% of $WICK’s own fees burn it', () => {
-    expect(DEFAULT_RULES).toMatchObject({ roundMinutes: 15, minHoldMinutes: 15, minLossSol: 0.05, closeWindowMinutes: 5, burnPct: 8, platformPct: 4, feeBurnPct: 0 })
-    expect(wickRules()).toEqual({ ...DEFAULT_RULES, feeBurnPct: 15 })
+  it('keeps its defaults: of every payout 8% burns $WICK and 4% is the platform’s, 15% of $WICK’s own fees burn it, and its pot pays from 0.25 SOL', () => {
+    expect(DEFAULT_RULES).toMatchObject({ roundMinutes: 15, minHoldMinutes: 15, minLossSol: 0.05, closeWindowMinutes: 5, burnPct: 8, platformPct: 4, feeBurnPct: 0, minPotSol: 0 })
+    expect(wickRules()).toEqual({ ...DEFAULT_RULES, feeBurnPct: 15, minPotSol: 0.25 })
     expect(DEFAULT_RULES).not.toHaveProperty('minLossPctOfPot')
   })
 })

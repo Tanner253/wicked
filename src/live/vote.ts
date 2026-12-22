@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import bs58 from 'bs58'
-import { ballotOf, COUNT_EVERY_MS, leading, MAX_WEIGHT_SHARE, QUORUM, reached, rulesWith, samePayout, SIGNED_FOR_MS, tally, voteMessage, type Ballot, type Quorum, type Tally } from '@/engine/ballot'
+import { ballotOf, COUNT_EVERY_MS, leading, MAX_WEIGHT_SHARE, potName, QUORUM, reached, rulesWith, samePayout, SIGNED_FOR_MS, tally, voteMessage, type Ballot, type Quorum, type Tally } from '@/engine/ballot'
 import type { Rules } from '@/engine/rules'
 import { firstRoundStart, roundAt, roundEnd, roundMs } from './clock'
 import type { StoredHolder } from './fold'
@@ -73,7 +73,7 @@ export function clockNow(listing: Rules, meta: Voted, now: number): Clock {
 }
 
 const metaOf = (store: LiveStore, listing: Rules, now: number) => store.meta(firstRoundStart(now, listing.roundMinutes), listing.roundMinutes)
-const words = (b: Ballot) => `${b.winners} winner(s), ${b.split}, ${b.roundMinutes} min`
+const words = (b: Ballot) => `${b.winners} winner(s), ${b.split}, ${b.roundMinutes} min, pot ${potName(b.minPot)}`
 
 /** Puts an announced result in place, once its round has begun and every round before it is settled. */
 export async function applyVote(store: LiveStore, listing: Rules, now = Date.now()): Promise<string[]> {

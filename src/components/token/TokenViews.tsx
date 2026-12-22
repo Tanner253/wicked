@@ -17,6 +17,7 @@ import { marketCap, onlyLast, settledRounds, type MarketView, type RoundResult }
 import { IS_LIVE, PAYOUT_WALLET, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
+import { stillNeeds } from '@/lib/pot-fill'
 import { closeWindow, twap } from '@/engine/price'
 import { winners, type Ranked } from '@/engine/ranking'
 import type { Verdict } from '@/engine/rules'
@@ -73,6 +74,9 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
   const pay = splitPot(market.pot, inLine.length, market.rules, inLine.map(r => r.verdict.lossSol)).winners
   // The same test settlement makes: a pot too small to send carries over whole.
   const small = market.minPot != null && inLine.length > 0 && tooSmall(market.pot, pay, market.minPot)
+  // Until the pot is full, what the places would get from the smallest one that pays.
+  const needs = small ? stillNeeds(market) : null
+  const wouldPay = needs == null ? null : splitPot(needs, inLine.length, market.rules, inLine.map(r => r.verdict.lossSol)).winners
   const holds: Holds = small ? 'small' : (market.holdsBack ?? null)
   const getsAt = (place: number | null) => (place == null || small ? null : (pay[place - 1] ?? null))
 
@@ -187,18 +191,25 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                       <span className="flex gap-3 font-mono tabular">
                         <span className="text-red-text">{pct(r.verdict.drawdownPct)}</span>
                         {!small && <span className={GOT}>{money.fmt(pay[i] ?? 0)}</span>}
+                        {wouldPay && <span className="text-ink-2">{money.fmt(wouldPay[i] ?? 0)}</span>}
                       </span>
                     </button>
                   </li>
                 ))}
               </ol>
             )}
-            {inLine.length > 0 && (
+            {inLine.length > 0 && !small && (
               <p className="mt-2 text-sm text-ink-3">
                 That is what 0:00 pays. It counts the average price of the last {market.rules.closeWindowMinutes} minutes, and selling puts a wallet out.
               </p>
             )}
-            {small && <p className="mt-2 text-sm text-ink-3">The pot is still too small to pay, so it would carry over.</p>}
+            {small && (
+              <p className="mt-2 text-sm text-ink-3">
+                {needs == null
+                  ? 'The pot is still too small to pay, so it would carry over.'
+                  : `The amounts are for a pot of ${money.fmt(needs)}, the smallest that pays. It holds ${money.fmt(market.pot)} now, so this round would roll over. Selling puts a wallet out.`}
+              </p>
+            )}
             <PotRules market={market} votes={votes} />
           </section>
 
@@ -331,7 +342,7 @@ function TradeFeed({ market, me, onPick, picked }: { market: MarketView; me: str
 
 const OUTCOMES: [string, string][] = [
   ['paid', 'The round’s winners were paid in one transaction.'],
-  ['rolled over', 'Nobody qualified, or the pot was too small to pay. The pot carried over.'],
+  ['rolled over', 'Nobody qualified, or the pot didn’t hold enough to pay yet. It carried over and grew.'],
   ['practice', 'Payouts were off. It shows who it would have paid; nothing was sent and the pot carried over.'],
   ['missed', 'No payout ran for the round. The pot carried over.'],
   ['failed', 'The payout transaction did not land, so nothing left the pot. It carried over.'],

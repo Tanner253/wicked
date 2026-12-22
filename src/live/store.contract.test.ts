@@ -243,7 +243,7 @@ function contract(name: string, open: () => Promise<LiveStore>) {
     it('keeps one vote for each voter, the latest, and adds visitors up by ballot', async () => {
       const s = await open()
       await s.meta(START)
-      const ballot = { winners: 5, split: 'even', roundMinutes: 30 } as const
+      const ballot = { winners: 5, split: 'even', roundMinutes: 30, minPot: 0.25 } as const
       expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 10, signature: 'sig' })).toBe('ok')
       expect(await s.castVote({ kind: 'holder', key: 'W1', ballot: { ...ballot, winners: 1 }, at: 20 })).toBe('ok')
       expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 20 })).toBe('older')
@@ -267,7 +267,7 @@ function contract(name: string, open: () => Promise<LiveStore>) {
     it('has three places for visitors from one address, however many votes come at once', async () => {
       const s = await open()
       await s.meta(START)
-      const ballot = { winners: 5, split: 'even', roundMinutes: 30 } as const
+      const ballot = { winners: 5, split: 'even', roundMinutes: 30, minPot: 0.25 } as const
       const count = async () => (await s.crowdVotes()).reduce((n, v) => n + v.count, 0)
       const cast = (key: string, at: number, from = 'ip', winners: 5 | 10 = 5) => s.castVote({ kind: 'crowd', key, ballot: { ...ballot, winners }, at, from })
       const all = await Promise.all(Array.from({ length: 60 }, (_, i) => cast(`b${i}`, 10_000)))
@@ -294,7 +294,7 @@ function contract(name: string, open: () => Promise<LiveStore>) {
     it('counts votes for an hour once, and switches only the result it read', async () => {
       const s = await open()
       await s.meta(START)
-      const voteNext = { ballot: { winners: 5, split: 'even', roundMinutes: 30 } as const, fromRound: 2, decidedAt: 77 }
+      const voteNext = { ballot: { winners: 5, split: 'even', roundMinutes: 30, minPot: 0.25 } as const, fromRound: 2, decidedAt: 77 }
       expect(await s.applyMeta({ voteCountedBefore: 100 }, {}, { voteCountedAt: 100, voteNext })).toBe(true)
       expect(await s.applyMeta({ voteCountedBefore: 100 }, {}, { voteCountedAt: 100, voteNext: null })).toBe(false)
       expect(await s.applyMeta({ voteNextAt: 76 }, {}, { voteNext: null })).toBe(false)

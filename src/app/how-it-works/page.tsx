@@ -28,6 +28,7 @@ const LISTING_CHOICES: [string, string][] = [
   ['Winners per round', `${list(o.winners)}. Fewer winners get bigger shares, but each is paid at most what it is down; the rest stays in the pot.`],
   ['The split', 'Top-heavy, balanced or even between places.'],
   ['Round length', `${list(o.roundMinutes, ' minutes')}.`],
+  ['Smallest pot that pays', `Any size, ${list(o.minPot.filter(n => n > 0), ' SOL')}. Until the pot holds that much, every round rolls over and it grows.`],
   ['Hold before paid', `${list(o.holdMinutes, ' minutes')}: the default or longer.`],
   ['Smallest bag paid', `${list(o.minBalance.map(n => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)), ' tokens')}: the default or bigger.`],
 ]
@@ -65,7 +66,7 @@ const RULES = [
   { rule: 'Didn’t win last round', why: 'Winners sit one round out, so the pot keeps moving down the line.', permanent: false },
 ]
 
-const faq = (winners: number) => [
+const faq = (winners: number, minPot: number) => [
   {
     q: 'Do I need to sign up, connect a wallet or claim?',
     a: `No. ${LAUNCHED ? 'The' : 'In live mode the'} rules are read from your wallet’s trades on-chain, and if you qualify and are ${IS_LIVE ? (winners === 1 ? 'the deepest' : `among the ${WORDS[winners] ?? winners} deepest`) : 'among the deepest (the top three, unless the listing picked another number)'} when a round ends, the payout is sent straight to your wallet in SOL.${LAUNCHED ? '' : ` (On this ${PRACTICE_RUN ? 'practice run nothing is sent' : 'demo nothing is on-chain'}.)`}`,
@@ -83,12 +84,12 @@ const faq = (winners: number) => [
     a: 'Your average comes down and so does your rank. Buying the dip is allowed; it just makes you less underwater.',
   },
   {
-    q: 'What happens if nobody qualifies?',
-    a: 'The pot rolls into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down. A pot too small to pay also waits for the next round: one under 0.01 SOL, or one that would leave the last place less than Solana lets us send, about 0.001 SOL. With ten winners that can take a pot of about 0.035 SOL.',
+    q: 'When does the pot roll over?',
+    a: `When nobody qualifies${minPot > 0 ? `, and when it holds less than ${minPot} SOL, even with wallets in line. In a quiet hour a round brings in little, and paying that out each time would send everyone crumbs. Rolling it over lets it grow into a pot worth winning. $WICK’s holders can vote for a bigger or smaller minimum` : ', or when the pot is too small to send: under 0.01 SOL, or so small that the last place would get less than Solana lets us send, about 0.001 SOL'}. It goes into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down.`,
   },
   {
     q: 'Who decides how $WICK’s pot pays?',
-    a: `Its holders, in a vote that never closes. They choose how many wallets win, how the pot is split and how long a round is. One token is one vote: tokens the wallet bought and has held ${r.minHoldMinutes} minutes, up to ${MAX_WEIGHT_SHARE * 100}% of the supply per wallet. The wallet’s balance is checked at random moments and the lowest one counts, so borrowing tokens for a vote doesn’t work; a wallet’s first vote counts after half an hour. Votes are counted every hour, and once at least ${QUORUM.wallets} wallets with ${QUORUM.supplyShare * 100}% of the supply between them have voted, the leading answers run from the next round. The rules that stop manipulation and the burn can’t be voted on. Visitors can vote too; their votes are shown beside the holders’ and change nothing.`,
+    a: `Its holders, in a vote that never closes. They choose how many wallets win, how the pot is split, how long a round is and how much the pot must hold before it pays. One token is one vote: tokens the wallet bought and has held ${r.minHoldMinutes} minutes, up to ${MAX_WEIGHT_SHARE * 100}% of the supply per wallet. The wallet’s balance is checked at random moments and the lowest one counts, so borrowing tokens for a vote doesn’t work; a wallet’s first vote counts after half an hour. Votes are counted every hour, and once at least ${QUORUM.wallets} wallets with ${QUORUM.supplyShare * 100}% of the supply between them have voted, the leading answers run from the next round. The rules that stop manipulation and the burn can’t be voted on. Visitors can vote too; their votes are shown beside the holders’ and change nothing.`,
   },
   {
     q: 'Why do I have to connect a wallet to vote?',
@@ -137,7 +138,7 @@ const faq = (winners: number) => [
 ]
 
 export default async function HowItWorksPage() {
-  const { shares, roundMinutes } = await rulesInForce()
+  const { shares, roundMinutes, minPotSol } = await rulesInForce()
   const winnersWord = WORDS[shares.length] ?? String(shares.length)
   const places = shares.map((s, i) => ({ place: i + 1, pct: Math.round(s * 100) }))
   const checks: { label: string; value: React.ReactNode }[] = [
@@ -185,7 +186,7 @@ export default async function HowItWorksPage() {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase">How it works</p>
       <h1 className="display mt-3 max-w-3xl text-5xl font-semibold text-balance sm:text-6xl">
-        One pot. {RULES.length === 8 ? 'Eight' : RULES.length} rules. A&nbsp;payout whenever someone qualifies.
+        One pot. {RULES.length === 8 ? 'Eight' : RULES.length} rules. {minPotSol > 0 ? <>It&nbsp;pays when it&rsquo;s full.</> : <>A&nbsp;payout whenever someone qualifies.</>}
       </h1>
       <p className="mt-4 max-w-xl text-ink-2">
         Every trade on the token pays a pump.fun creator fee, and the creator shares it with the pot.{' '}
@@ -194,6 +195,7 @@ export default async function HowItWorksPage() {
           : shares.length === 1
             ? `When a round ends, every ${roundMinutes} minutes, the qualifying holder furthest below its counted average buy is paid from it in SOL.`
             : `When a round ends, every ${roundMinutes} minutes, up to ${winnersWord} qualifying holders, the ones furthest below their counted average buy, are paid from it in SOL.`}
+        {IS_LIVE && minPotSol > 0 && ` It has to hold ${minPotSol} SOL first: until then every round rolls over and it grows.`}
       </p>
       <p className="mt-6 max-w-xl border-l-2 border-amber pl-4 text-sm text-ink-2">
         You only get paid after losing, and a payout rarely covers the loss. It&rsquo;s a consolation prize with rules, not a way to make money.
@@ -270,7 +272,7 @@ export default async function HowItWorksPage() {
           <p className="mt-4 max-w-sm text-ink-2">
             A round that fills every place pays out {r.payoutPct}% of the pot. The other {100 - r.payoutPct}% seeds the next round, and so does the share of
             any empty place. Over its life a wallet is never paid more than it is down: the rest of its share stays in the pot, and the burn and platform
-            shares shrink with it. If nobody qualifies, the whole pot carries over.
+            shares shrink with it. If nobody qualifies{minPotSol > 0 ? `, or it holds less than ${minPotSol} SOL` : ''}, the whole pot carries over.
           </p>
         </div>
         <div>
@@ -417,7 +419,7 @@ export default async function HowItWorksPage() {
           Questions
         </h2>
         <div className="mt-8 divide-y divide-line border-y border-line">
-          {faq(shares.length).map(f => (
+          {faq(shares.length, minPotSol).map(f => (
             <details key={f.q} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold marker:hidden [&::-webkit-details-marker]:hidden">
                 {f.q}

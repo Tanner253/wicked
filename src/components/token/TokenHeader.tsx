@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { CoinArt, mintOf } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { PotAmount } from './PotAmount'
+import { PotFill } from './PotFill'
 import { RoundFuse } from './RoundFuse'
 import { TokenActions } from './TokenActions'
 import { TokenBanner } from './TokenBanner'
@@ -13,6 +14,7 @@ import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { PRACTICE_RUN, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
+import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds } from '@/lib/why'
 
 const TABS = [
@@ -59,12 +61,14 @@ export function TokenHeader({ token, site }: { token: DemoToken; site: string })
 
   const winners = m?.rules.shares.length ?? 3
   const every = m ? (m.rules.roundMinutes === 60 ? 'hour' : `${m.rules.roundMinutes} minutes`) : '15 minutes'
+  const needs = m ? stillNeeds(m) : null
+  const least = m?.rules.minPotSol ?? 0
   const stats: { label: string; value: React.ReactNode; note: string }[] = m
     ? [
         {
           label: 'Pot now',
           value: <PotAmount sol={m.pot} round={m.round} />,
-          note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : mint ? 'from trading fees' : 'demo, from trading fees',
+          note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : needs != null ? `of ${money.fmt(needs)} to pay` : mint ? 'from trading fees' : 'demo, from trading fees',
         },
         { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${settledRounds(m)} ${settledRounds(m) === 1 ? 'round' : 'rounds'}` },
         { label: 'Market cap', value: money.fmt(marketCap(m)), note: money.other(marketCap(m)) ?? '' },
@@ -108,7 +112,8 @@ export function TokenHeader({ token, site }: { token: DemoToken; site: string })
                 </>
               ) : (
                 <>
-                  Buy, hold and don&rsquo;t sell. Every {every} the pot pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below {winners === 1 ? 'its' : 'their'} average buy.
+                  Buy, hold and don&rsquo;t sell. {least > 0 ? `Once the pot holds ${least} SOL, the next 0:00` : `Every ${every} the pot`} pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below{' '}
+                  {winners === 1 ? 'its' : 'their'} average buy.
                 </>
               )}
             </p>
@@ -135,6 +140,7 @@ export function TokenHeader({ token, site }: { token: DemoToken; site: string })
               </div>
             ))}
           </dl>
+          {m && <PotFill market={m} className="mt-5 border-t border-line pt-4" />}
 
           <div className="mt-4 flex items-center justify-between gap-2">
             <nav aria-label={`${token.name} sections`} className="flex">

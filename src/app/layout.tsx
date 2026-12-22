@@ -18,7 +18,7 @@ const jetbrains = JetBrains_Mono({ variable: '--font-jetbrains', subsets: ['lati
 
 
 const title = 'Wicked: the holders who are down the most get paid'
-const description = `Trading fees fill a pot. Every round it pays SOL to the holders furthest below their average buy, if they never sold or sent.${
+const description = `Trading fees fill a pot, and it pays SOL to the holders furthest below their average buy, if they never sold or sent.${
   PRACTICE_RUN ? ` Practice run on another project’s coin ($${LIVE_TOKEN?.ticker}). Not $WICK. Do not buy.` : IS_LIVE ? '' : ' Demo: simulated tokens on the real rules.'
 }`
 

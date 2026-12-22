@@ -18,6 +18,8 @@ export interface ListingSettings {
   holdMinutes: 15 | 30 | 60
   /** Smallest bag that can be paid. Only ever raised from the default. */
   minBalance: 1_000 | 100_000 | 1_000_000
+  /** SOL the pot must hold before it pays. 0: any pot pays. */
+  minPot: 0 | 0.1 | 0.25 | 0.5 | 1
 }
 
 export type SplitStyle = 'top' | 'balanced' | 'even'
@@ -31,9 +33,10 @@ export const SETTING_OPTIONS = {
   roundMinutes: [15, 30, 60],
   holdMinutes: [15, 30, 60],
   minBalance: [1_000, 100_000, 1_000_000],
+  minPot: [0, 0.1, 0.25, 0.5, 1],
 } as const satisfies { [K in keyof ListingSettings]: readonly ListingSettings[K][] }
 
-export const DEFAULT_SETTINGS: ListingSettings = { winners: 3, split: 'top', roundMinutes: 15, holdMinutes: 15, minBalance: 1_000 }
+export const DEFAULT_SETTINGS: ListingSettings = { winners: 3, split: 'top', roundMinutes: 15, holdMinutes: 15, minBalance: 1_000, minPot: 0 }
 
 /** Each place's share of the winners' pot, by number of winners and style. Each row sums to 1. */
 const SPLITS: Record<ListingSettings['winners'], Record<SplitStyle, number[]>> = {
@@ -61,22 +64,27 @@ export function rulesFor(settings: Partial<ListingSettings> = {}): Rules {
     minHoldMinutes: Math.max(DEFAULT_RULES.minHoldMinutes, s.holdMinutes),
     minBalance: Math.max(DEFAULT_RULES.minBalance, s.minBalance),
     shares: sharesFor(s.winners, s.split),
+    minPotSol: s.minPot,
   }
 }
 
 /** % of $WICK's own creator fees that buy it back and burn it, taken before its pot fills. */
 export const WICK_FEE_BURN_PCT = 15
 
+/** What $WICK's pot pays by until its holders vote for something else. Small pots roll over until there is one worth winning. */
+export const WICK_SETTINGS: ListingSettings = { ...DEFAULT_SETTINGS, minPot: 0.25 }
+
 /** The rules $WICK runs under: a listing's, plus the burn on its own fees. */
-export const wickRules = (settings: Partial<ListingSettings> = {}): Rules => ({ ...rulesFor(settings), feeBurnPct: WICK_FEE_BURN_PCT })
+export const wickRules = (settings: Partial<ListingSettings> = {}): Rules => ({ ...rulesFor({ ...WICK_SETTINGS, ...settings }), feeBurnPct: WICK_FEE_BURN_PCT })
 
 /**
  * Reads settings from untrusted JSON (an env var, a form post). Unknown keys
- * and values off the menu are errors, never silently replaced.
+ * and values off the menu are errors, never silently replaced. What isn't
+ * given is taken from `defaults`.
  */
-export function parseSettings(input: unknown): { settings: ListingSettings; errors: string[] } {
+export function parseSettings(input: unknown, defaults: ListingSettings = DEFAULT_SETTINGS): { settings: ListingSettings; errors: string[] } {
   const errors: string[] = []
-  const settings = { ...DEFAULT_SETTINGS }
+  const settings = { ...defaults }
   if (input == null || input === '') return { settings, errors }
   if (typeof input !== 'object' || Array.isArray(input)) return { settings, errors: ['Listing settings must be a JSON object.'] }
   for (const [key, value] of Object.entries(input)) {
@@ -103,10 +111,11 @@ export function splitLabel(shares: readonly number[]): string {
 
 const compactTokens = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
 
-/** One line for lists: how many are paid and how often. */
+/** One line for lists: how many are paid, and how often or from what pot. */
 export function rulesSummary(rules: Rules): string {
   const n = rules.shares.length
-  return `${n === 1 ? '1 winner' : `${n} winners`} every ${rules.roundMinutes} min`
+  const who = n === 1 ? '1 winner' : `${n} winners`
+  return rules.minPotSol > 0 ? `${who}, pays from ${rules.minPotSol} SOL` : `${who} every ${rules.roundMinutes} min`
 }
 
 /** Short labels for a listing's rules, for chips on token pages and the listing preview. */
@@ -115,6 +124,7 @@ export function describeRules(rules: Rules): string[] {
   return [
     n === 1 ? '1 winner a round' : `${n} winners, split ${splitLabel(rules.shares)}`,
     `${rules.roundMinutes}-min rounds`,
+    ...(rules.minPotSol ? [`pays once the pot holds ${rules.minPotSol} SOL`] : []),
     `hold ${rules.minHoldMinutes} min`,
     ...(rules.feeBurnPct ? [`${rules.feeBurnPct}% of fees burn $WICK`] : []),
     `${rules.burnPct}% of payouts burn $WICK`,

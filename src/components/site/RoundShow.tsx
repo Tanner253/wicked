@@ -110,7 +110,11 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
         <span className="min-w-0">
           <strong className="rs-lead">{money.fmt(view.pot)} in the pot</strong>
           <span className="rs-sub">
-            {place > 0 ? (
+            {view.needs != null ? (
+              <>
+                {place > 0 ? <b>You’re {ordinal(place)} in line.</b> : `${n} in line.`} It pays from {money.fmt(view.needs)}, so this one rolls over and grows.
+              </>
+            ) : place > 0 ? (
               <b>You’re {ordinal(place)} in line. Selling puts you out.</b>
             ) : n === 0 ? (
               'Nobody in line. It carries over unless that changes.'
@@ -173,11 +177,11 @@ function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }
         {/* eslint-disable-next-line @next/next/no-img-element -- already the size it is shown at */}
         <img src="/brand/dud-404.webp" alt="" width={520} height={650} className="rs-dud" />
         <span className="min-w-0">
-          <strong className="rs-lead">{rolled ? `Round ${r.round}: nobody qualified.` : `Round ${r.round} paid nobody.`}</strong>
+          <strong className="rs-lead">{r.small ? `Round ${r.round}: the pot rolls over.` : rolled ? `Round ${r.round}: nobody qualified.` : `Round ${r.round} paid nobody.`}</strong>
           <span className="rs-sub">
             {rolled ? (
               <>
-                All {money.fmt(r.potBefore)} stays in the pot
+                {r.small ? `${money.fmt(r.potBefore)} of the ${money.fmt(r.small.min)} it takes to pay` : `All ${money.fmt(r.potBefore)} stays in the pot`}
                 {grew != null && <span className="text-amber">, {money.fmt(grew)} more than last round</span>}.{' '}
                 <Link href={`${PAGE}#qualify`} className="font-semibold whitespace-nowrap text-accent-text hover:underline">
                   Do you qualify? →

@@ -32,7 +32,7 @@ const steps = (rules: Rules) => [
   {
     n: '3',
     title: 'The wick burns down',
-    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} every ${rules.roundMinutes} minutes${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. If nobody qualifies, it carries over. $WICK’s holders vote on how many and how often.`,
+    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} when a ${rules.roundMinutes}-minute round ends${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. ${rules.minPotSol > 0 ? `A pot under ${rules.minPotSol} SOL, or with nobody in line, rolls over and grows` : 'If nobody qualifies, it carries over'}. $WICK’s holders vote on how it pays.`,
   },
 ]
 
@@ -46,7 +46,7 @@ export default async function Home() {
             className={`grid items-center gap-x-5 bg-abyss lg:sticky lg:top-36 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-x-6 ${LAUNCHED ? "grid-cols-[auto_minmax(0,1fr)] [grid-template-areas:'k_k'_'h_h'_'a_n'_'c_c'_'p_p'] lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a'_'n_a']" : "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']"}`}
           >
             <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase [grid-area:k]">
-              Solana · pump.fun · pays every {rules.roundMinutes} min
+              Solana · pump.fun · {rules.minPotSol > 0 ? `${rules.roundMinutes}-minute rounds` : `pays every ${rules.roundMinutes} min`}
             </p>
             {LAUNCHED ? (
               <>
@@ -68,7 +68,7 @@ export default async function Home() {
               The holders who are down the most get paid.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-ink-2 [grid-area:p]">
-              Trading fees fill a pot. Every {rules.roundMinutes} minutes it pays SOL to {rules.shares.length === 1 ? 'the holder' : `up to ${rules.shares.length} holders`} furthest below their
+              Trading fees fill a pot. {rules.minPotSol > 0 ? 'When it’s full, it' : `Every ${rules.roundMinutes} minutes it`} pays SOL to {rules.shares.length === 1 ? 'the holder' : `up to ${rules.shares.length} holders`} furthest below their
               average buy, as long as they never sold or sent tokens away. No sign-up, no claim: it lands in your wallet.
             </p>
             <div className="mt-7 grid grid-cols-2 gap-2 self-start [grid-area:c] sm:flex sm:flex-wrap sm:gap-3">

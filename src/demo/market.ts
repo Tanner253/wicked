@@ -79,6 +79,8 @@ export interface RoundResult {
   receipt?: string | null
   /** The rules it ran under, as far as votes can change them, when it says. */
   ran?: Ballot
+  /** Wallets were in line, but the pot didn't hold enough to pay: how many, and what it takes. */
+  small?: { inLine: number; min: number }
 }
 
 /** What the last settled round was worked out from, for its receipt. */
@@ -562,7 +564,9 @@ export class DemoMarket {
   private settle(): void {
     this.mature()
     const ranked = this.ranked()
-    const top = winners(ranked, this.rules)
+    const inLine = winners(ranked, this.rules)
+    const small = inLine.length > 0 && this.pot < this.rules.minPotSol ? { inLine: ranked.filter(r => r.verdict.eligible).length, min: this.rules.minPotSol } : null
+    const top = small ? [] : inLine
     const potBefore = this.pot
     // Nobody is paid more than the loss the rules counted, less what it was paid before; the rest stays in the pot.
     const split = splitPot(this.pot, top.length, this.rules, top.map(r => r.verdict.lossSol))
@@ -581,12 +585,12 @@ export class DemoMarket {
     this.pot = split.carry
     this.burnOwedSol += split.burn
 
-    this.results = [{ round: this.round, at: this.now, potBefore, price: this.lastLine.price, split, winners: paid }, ...this.results].slice(0, 20)
+    this.results = [{ round: this.round, at: this.now, potBefore, price: this.lastLine.price, split, winners: paid, ...(small ? { small } : {}) }, ...this.results].slice(0, 20)
     this.log(
       paid.length ? 'payout' : 'rollover',
       paid.length
         ? `Round ${this.round} paid ${paid.length} holder${paid.length > 1 ? 's' : ''} ${fmt(this.paidThisRound(paid))} SOL`
-        : `Round ${this.round}: nobody qualified, so the pot rolls over`,
+        : `Round ${this.round}: ${small ? 'the pot is still filling' : 'nobody qualified'}, so it rolls over`,
     )
     this.round += 1
     this.roundEndsAt += this.rules.roundMinutes * MIN

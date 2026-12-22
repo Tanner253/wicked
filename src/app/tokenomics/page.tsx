@@ -29,7 +29,7 @@ const BURN: { q: string; a: string }[] = [
 ]
 
 const hold = (roundMinutes: number) => [
-  ['Get paid for staying', `Down and never sold? You’re in line for the pot, every ${roundMinutes} minutes. The deepest are paid first.`],
+  ['Get paid for staying', `Down and never sold? You’re in line for the pot when a ${roundMinutes}-minute round ends. The deepest are paid first.`],
   ['Fewer tokens over time', 'No more $WICK can ever be made, and every burn is permanent.'],
   ['Other tokens burn $WICK too', `When a listed token pays its holders, ${burnPct}% of that payout buys and burns $WICK.`],
 ]

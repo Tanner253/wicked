@@ -9,7 +9,7 @@ function* everySetting(): Generator<ListingSettings> {
     for (const split of o.split)
       for (const roundMinutes of o.roundMinutes)
         for (const holdMinutes of o.holdMinutes)
-          for (const minBalance of o.minBalance) yield { winners, split, roundMinutes, holdMinutes, minBalance }
+          for (const minBalance of o.minBalance) for (const minPot of o.minPot) yield { winners, split, roundMinutes, holdMinutes, minBalance, minPot }
 }
 
 describe('listing settings', () => {

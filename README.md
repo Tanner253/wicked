@@ -22,7 +22,7 @@ No outside audit has been done yet. You're invited to do your own: start with [S
 4. Every holder is checked against the eight rules below. Those who pass are ranked by how far, in percent, they are below their counted average buy. Ties go to the bigger loss in SOL.
 5. The leaders' token accounts are checked on chain, to find tokens that left without a trade.
 6. The round's receipt is stored, and one transaction pays every winner in SOL with the receipt's hash in its memo.
-7. If nobody qualifies, or the pot is too small to pay out (under 0.01 SOL), nothing is sent and the pot carries over.
+7. If nobody qualifies, or the pot holds less than 0.25 SOL, nothing is sent and the pot rolls over and grows. $WICK holders can vote for another minimum.
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | 7 | Down at least 0.05 SOL | On counted buys, after what it was already paid. Over its life a wallet is never paid more than its counted loss. |
 | 8 | Didn't win the last round | Winners sit one round out. |
 
-- $WICK holders can vote on the number of winners (1, 2, 3, 5 or 10), the split and the round length (15, 30 or 60 minutes). The defaults are 3 winners, 60/25/15 and 15 minutes. The [token's page](https://gotwicked.fun/t/wick) shows what is in force.
+- $WICK holders can vote on the number of winners (1, 2, 3, 5 or 10), the split, the round length (15, 30 or 60 minutes) and the smallest pot that pays (any size, 0.1, 0.25, 0.5 or 1 SOL). $WICK starts with 3 winners, 60/25/15, 15 minutes and 0.25 SOL. The [token's page](https://gotwicked.fun/t/wick) shows what is in force.
 - The eight rules, the burn and the platform share can't be voted on.
 - Never paid: the wallet that launched the coin, the payout wallet, the platform wallet and any wallet named as the team's.
 

@@ -57,7 +57,7 @@ export async function demoReceipt(slug: string, round: number): Promise<{ text: 
   const line = replayed?.market.lastLine
   if (!replayed || line?.round !== round) return null
   const text = JSON.stringify(
-    buildReceipt({ token: `demo:${slug}`, round, endsAt: line.at, rules: replayed.rules, pot: line.pot, minPot: 0, price: line.price, points: line.points, ranked: line.ranked, winners: line.paid, split: line.split }),
+    buildReceipt({ token: `demo:${slug}`, round, endsAt: line.at, rules: replayed.rules, pot: line.pot, minPot: replayed.rules.minPotSol, price: line.price, points: line.points, ranked: line.ranked, winners: line.paid, split: line.split }),
   )
   return { text, sha: await fingerprint(text) }
 }

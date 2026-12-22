@@ -259,6 +259,8 @@ export interface RoundDoc {
   practice?: { winners: PaidWinner[]; split: PotSplit } | null
   /** The rules it ran under, as far as votes can change them. Missing on older rounds, and under rules that aren't on the ballot. */
   ran?: Ballot
+  /** Set when wallets were in line but the pot was still too small to pay: how many, and what it had to hold. */
+  small?: { inLine: number; min: number }
   /** What the leaders' token accounts held just after 0:00, by wallet. Read once, however often the round is tried (audit.ts). */
   held?: Record<string, Held>
   /** Fingerprint (sha256) of the round's published receipt. A paid round's transaction carries it in its memo. */
@@ -634,7 +636,7 @@ export class MemoryStore implements LiveStore {
     const sums = new Map<string, { ballot: Ballot; count: number }>()
     for (const { kind, ballot } of this.votes.values()) {
       if (kind !== 'crowd') continue
-      const id = `${ballot.winners}:${ballot.split}:${ballot.roundMinutes}`
+      const id = `${ballot.winners}:${ballot.split}:${ballot.roundMinutes}:${ballot.minPot}`
       sums.set(id, { ballot: clone(ballot), count: (sums.get(id)?.count ?? 0) + 1 })
     }
     return [...sums.values()]

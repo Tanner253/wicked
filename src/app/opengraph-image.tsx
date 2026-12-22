@@ -22,7 +22,7 @@ export default async function OpengraphImage() {
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', fontSize: 70, fontWeight: 800, lineHeight: 0.98, letterSpacing: -2 }}>The holders who are down the most get paid.</div>
             <div style={{ display: 'flex', marginTop: 24, fontSize: 26, fontWeight: 600, lineHeight: 1.3, color: OG.ink2, maxWidth: 580 }}>
-              Trading fees fill a pot. Every round it pays SOL to the holders furthest below their average buy, if they never sold or sent.
+              Trading fees fill a pot, and it pays SOL to the holders furthest below their average buy, if they never sold or sent.
             </div>
           </div>
           <div style={{ display: 'flex', fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>

@@ -81,6 +81,8 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
     ? `${r.winners.length} ${r.winners.length === 1 ? 'holder' : 'holders'} ${PRACTICE_RUN ? 'would have been paid' : 'got paid'}.`
     : practice
       ? 'Practice round.'
+      : r.small
+        ? 'The pot rolled over.'
       : { paid: 'Nobody qualified.', rollover: 'Nobody qualified.', paused: 'Payouts were paused.', missed: 'No payout ran.', failed: 'The payout did not go through.' }[status]
 
   const card = (
@@ -139,6 +141,8 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
             ? r.winners.length === 1
               ? `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallet furthest below its counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'was'} paid from it, at most what it was down.`
               : `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallets furthest below their counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'were'} paid from it, each at most what it was down.`
+            : r.small && !practice
+              ? `${r.small.inLine === 1 ? '1 wallet was' : `${r.small.inLine} wallets were`} in line, but the pot held ${sol(r.potBefore)} of the ${r.small.min} SOL it takes to pay. All of it carried into round ${r.round + 1}, so the next payout is bigger.`
             : `${practice ? `${PRACTICED} ` : status === 'rollover' || status === 'paid' ? '' : `${CARRIED[status]} `}The pot held ${sol(r.potBefore)} SOL and all of it carried into round ${r.round + 1}.`}
         </p>
       </header>
@@ -228,7 +232,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         {(!IS_LIVE || r.receipt) && <RoundCheck href={`/t/${slug}/payouts/${r.round}/receipt`} sig={r.sig ?? null} demo={!IS_LIVE} />}
 
         <p className="mt-10 max-w-xl text-sm text-ink-3">
-          Wicked pays the holders who are down the most: every {today.roundMinutes} minutes, ${token.ticker}&rsquo;s trading fees pay up to{' '}
+          Wicked pays the holders who are down the most: {today.minPotSol > 0 ? `once the pot holds ${today.minPotSol} SOL` : `every ${today.roundMinutes} minutes`}, ${token.ticker}&rsquo;s trading fees pay up to{' '}
           {today.shares.length === 1 ? 'one qualifying wallet, the one' : `${today.shares.length} qualifying wallets, the ones`} furthest below{' '}
           {today.shares.length === 1 ? 'its' : 'their'} counted average buy.{' '}
           <Link href="/how-it-works" className="text-accent-text hover:underline">

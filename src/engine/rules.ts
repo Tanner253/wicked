@@ -21,6 +21,8 @@ export interface Rules {
   closeWindowMinutes: number
   /** Share of the payout for 1st, 2nd, 3rd… Sums to 1. */
   shares: number[]
+  /** SOL the pot must hold before it pays. Until then it rolls over, whoever is in line, so it grows into one worth winning. 0: any pot pays. */
+  minPotSol: number
   /** % of the pot paid out each round; the rest seeds the next one. */
   payoutPct: number
   /** % of each payout, on every listing, that buys $WICK and burns it. */
@@ -38,6 +40,7 @@ export const DEFAULT_RULES: Rules = {
   minLossSol: 0.05,
   closeWindowMinutes: 5,
   shares: [0.6, 0.25, 0.15],
+  minPotSol: 0,
   payoutPct: 99,
   burnPct: 8,
   platformPct: 4,

@@ -5,6 +5,7 @@ import type { MarketView } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { sol } from '@/lib/format'
 import { xIntent } from '@/lib/share'
+import { stillNeeds } from '@/lib/pot-fill'
 import { dexScreener, pumpFunCoin } from '@/live/public'
 
 const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border px-2 text-sm font-semibold whitespace-nowrap sm:px-4'
@@ -14,6 +15,8 @@ const PLAIN = `${BUTTON} border-line-strong text-ink hover:border-ink-3`
 function shareText(token: DemoToken, m: MarketView | null): string {
   if (!m) return `The holders of $${token.ticker} who are down the most get paid from its trading fees.`
   const minutes = Math.ceil(m.msLeft / 60_000)
+  const needs = stillNeeds(m)
+  if (needs != null) return `$${token.ticker}’s pot holds ${sol(m.pot)} of the ${needs} SOL it takes to pay. It rolls over and grows until then, and then pays the holders who are down the most.`
   return `Round ${m.round} of $${token.ticker} ends in ${m.msLeft <= 60_000 ? 'under a minute' : `${minutes} minutes`} with ${sol(m.pot)} SOL in the pot. It pays the holders who are down the most.`
 }
 

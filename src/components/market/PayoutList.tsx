@@ -7,7 +7,7 @@ import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { capOf } from '@/lib/cap'
 import { ago, ordinal, pct, sol } from '@/lib/format'
 import { GOT } from '@/lib/got'
-import { CARRIED, PRACTICED } from '@/lib/round-text'
+import { carried, PRACTICED } from '@/lib/round-text'
 import { nameOf, type NameMode } from './names'
 
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
@@ -52,7 +52,7 @@ export function PayoutList({
           </div>
           {r.winners.length === 0 || (r.status && r.status !== 'paid') ? (
             <>
-              <p className="mt-1.5 text-sm text-ink-3">{r.practice ? PRACTICED : CARRIED[r.status ?? 'rollover']}</p>
+              <p className="mt-1.5 text-sm text-ink-3">{r.practice ? PRACTICED : carried(r, n => `${sol(n)} SOL`)}</p>
               {r.practice && <WouldPay market={market} winners={r.practice.winners} names={names} />}
             </>
           ) : (

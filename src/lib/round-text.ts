@@ -9,5 +9,9 @@ export const CARRIED: Record<NonNullable<RoundResult['status']>, string> = {
   failed: 'The payout did not go through, so nothing left the pot. It carried into the next round.',
 }
 
+/** The same for one round: whether nobody was in line, or the pot wasn't full yet. */
+export const carried = (r: Pick<RoundResult, 'status' | 'small' | 'potBefore'>, fmt: (sol: number) => string): string =>
+  r.small ? `${r.small.inLine} in line, but the pot held ${fmt(r.potBefore)} of the ${fmt(r.small.min)} it takes to pay. It rolled into the next round.` : CARRIED[r.status ?? 'rollover']
+
 /** A round worked out in full while payouts are off. */
 export const PRACTICED = 'Practice round: payouts are off, so nothing was sent and the pot carried over.'

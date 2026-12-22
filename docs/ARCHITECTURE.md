@@ -107,7 +107,7 @@ The test "never pays a round twice or loses track of the pot" in [`settle.test.t
 | `settling` | Locked, nothing sent yet |
 | `sending` | The payout is signed and stored, and may have been sent |
 | `paid` | Confirmed on chain |
-| `rollover` | Nobody qualified, or the pot was too small. It carries over. |
+| `rollover` | Nobody qualified, or the pot held less than the rules ask (`minPotSol`, 0.25 SOL for $WICK until its holders vote otherwise). It carries over. |
 | `paused` | Payouts are off: a practice round. Nothing is sent. |
 | `missed` | Nothing ran in time. The pot carries over. |
 | `failed` | The payout couldn't be made. The pot carries over. |

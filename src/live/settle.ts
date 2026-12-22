@@ -320,7 +320,9 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     const due: PaidWinner[] = winners
       .map((x, i) => ({ wallet: x.holder.wallet, place: i + 1, sol: split.winners[i], tokens: 0, drawdownPct: x.verdict.drawdownPct ?? 0 }))
       .filter(w => !unchecked.has(w.wallet))
-    const nobody = due.length === 0 || tooSmall(pot, due.map(w => w.sol), d.config.minPayoutSol)
+    // What the rules ask a pot to hold, and never less than is worth sending.
+    const minPot = Math.max(d.config.minPayoutSol, d.rules.minPotSol)
+    const nobody = due.length === 0 || tooSmall(pot, due.map(w => w.sol), minPot)
     const paid = nobody ? [] : due
 
     // Published before anything is sent, so the payout can carry its fingerprint.
@@ -331,7 +333,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
         endsAt,
         rules: d.rules,
         pot,
-        minPot: d.config.minPayoutSol,
+        minPot,
         price,
         points,
         ranked,
@@ -356,8 +358,8 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
       return finish('failed', { error, potBefore: pot, price, split: splitPot(pot, 0), receipt }, `${error} Pot carried over`)
     }
     if (nobody) {
-      const why = winners.length === 0 ? 'nobody qualified' : 'pot too small to pay out'
-      return finish('rollover', { potBefore: pot, price, split: splitPot(pot, 0), receipt }, `${why}, pot carried over`)
+      const small = winners.length > 0 ? { inLine: ranked.filter(x => x.verdict.eligible).length, min: minPot } : null
+      return finish('rollover', { potBefore: pot, price, split: splitPot(pot, 0), receipt, ...(small ? { small } : {}) }, `${small ? 'pot too small to pay out' : 'nobody qualified'}, pot carried over`)
     }
 
     const transfers = paid.map(w => ({ to: w.wallet, lamports: lamports(w.sol) }))

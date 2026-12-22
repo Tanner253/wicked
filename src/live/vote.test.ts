@@ -15,7 +15,7 @@ import { applyVote, checkVoters, clockNow, countVotes, rulesNow, scramble, signe
 const MIN = 60_000
 const RULES = wickRules()
 const START = firstRoundStart(1_800_000_000_000, 60)
-const NOW: Ballot = { winners: 3, split: 'top', roundMinutes: 15 }
+const NOW: Ballot = { winners: 3, split: 'top', roundMinutes: 15, minPot: 0.25 }
 
 const holder = (wallet: string, over: Partial<StoredHolder> = {}): StoredHolder => ({
   wallet, balance: 1_000_000, bought: 1_000_000, spent: 30, firstBuyAt: START - 600 * MIN, sold: false, movedOut: false, gotTransfer: false,
@@ -41,9 +41,9 @@ function suite(name: string, open: () => Promise<LiveStore>) {
   describe(`a vote's way to the pot (${name})`, () => {
     it('is announced for the next round, and takes over once the round before it is settled', async () => {
       const store = await books(open)
-      const to: Ballot = { winners: 10, split: 'even', roundMinutes: 60 }
+      const to: Ballot = { winners: 10, split: 'even', roundMinutes: 60, minPot: 0.5 }
       const counted = START + 20_000
-      expect(await countVotes(store, RULES, async () => votes(to), counted)).toEqual(['vote: 10 winner(s), even, 60 min from round 2'])
+      expect(await countVotes(store, RULES, async () => votes(to), counted)).toEqual(['vote: 10 winner(s), even, 60 min, pot 0.5 SOL from round 2'])
       // Counted once an hour, however often it is asked.
       expect(await countVotes(store, RULES, () => Promise.reject(new Error('asked again')), counted + MIN)).toEqual([])
       expect(await applyVote(store, RULES, counted + MIN)).toEqual([])
@@ -62,7 +62,7 @@ function suite(name: string, open: () => Promise<LiveStore>) {
       const first = (await store.round(1))!
       expect(first).toMatchObject({ status: 'paid', endsAt: START + 15 * MIN, ran: NOW })
       expect(first.winners).toHaveLength(3)
-      expect(await applyVote(store, RULES, after + 1_000)).toEqual(['vote: round 2 on runs with 10 winner(s), even, 60 min'])
+      expect(await applyVote(store, RULES, after + 1_000)).toEqual(['vote: round 2 on runs with 10 winner(s), even, 60 min, pot 0.5 SOL'])
       expect(await applyVote(store, RULES, after + 2_000)).toEqual([])
       const meta = await store.meta(0)
       expect(meta).toMatchObject({ voted: to, voteNext: null, roundMinutes: 60, start: shown.start, began: START })
@@ -133,7 +133,7 @@ function suite(name: string, open: () => Promise<LiveStore>) {
     it('gives at least a minute’s notice, counting what the count itself took', async () => {
       const store = await books(open)
       const to: Ballot = { ...NOW, winners: 5 }
-      expect(await countVotes(store, RULES, async () => votes(to), START + 14.5 * MIN)).toEqual(['vote: 5 winner(s), top, 15 min from round 3'])
+      expect(await countVotes(store, RULES, async () => votes(to), START + 14.5 * MIN)).toEqual(['vote: 5 winner(s), top, 15 min, pot 0.25 SOL from round 3'])
     })
 
     it('leaves one winner alone when votes only differ on how to split it', async () => {
@@ -173,7 +173,7 @@ function suite(name: string, open: () => Promise<LiveStore>) {
         if (now >= downUntil) {
           await settle(store, now, chain)
           await applyVote(store, RULES, now)
-          await countVotes(store, RULES, async () => votes({ winners: pick(SETTING_OPTIONS.winners), split: pick(SETTING_OPTIONS.split), roundMinutes: pick(SETTING_OPTIONS.roundMinutes) }), now)
+          await countVotes(store, RULES, async () => votes({ winners: pick(SETTING_OPTIONS.winners), split: pick(SETTING_OPTIONS.split), roundMinutes: pick(SETTING_OPTIONS.roundMinutes), minPot: pick(SETTING_OPTIONS.minPot) }), now)
           if (rng.next() < 0.02) downUntil = now + rng.next() * 100 * MIN
         }
         now += MIN
@@ -206,14 +206,15 @@ for (const { name, open, close } of await testStores()) {
 it('shows pages the round as it will run, from 0:00 on', async () => {
   const [memory] = await testStores()
   const store = await books(memory.open)
-  await store.setMeta({ voteNext: { ballot: { winners: 5, split: 'balanced', roundMinutes: 30 }, fromRound: 2, decidedAt: 1 } })
+  await store.setMeta({ voteNext: { ballot: { winners: 5, split: 'balanced', roundMinutes: 30, minPot: 1 }, fromRound: 2, decidedAt: 1 } })
   const at = async (now: number) => (await buildSnapshot(store, { mint: 'M', rules: RULES, now, payoutsOn: true, exclude: [] })).snapshot
   const before = await at(START + 14 * MIN)
   expect([before.start, before.rules.roundMinutes, before.rules.shares.length]).toEqual([START, 15, 3])
   // Sent ahead, so a browser switches at 0:00 without asking.
-  expect(before.next).toMatchObject({ at: START + 15 * MIN, rules: wickRules({ winners: 5, split: 'balanced', roundMinutes: 30 }) })
+  expect(before.next).toMatchObject({ at: START + 15 * MIN, rules: wickRules({ winners: 5, split: 'balanced', roundMinutes: 30, minPot: 1 }) })
   const after = await at(START + 15 * MIN + 1_000)
-  expect(after.rules).toEqual(wickRules({ winners: 5, split: 'balanced', roundMinutes: 30 }))
+  expect(after.rules).toEqual(wickRules({ winners: 5, split: 'balanced', roundMinutes: 30, minPot: 1 }))
+  expect([before.minPot, after.minPot]).toEqual([0.25, 1])
   expect(after.next).toBeUndefined()
   expect(after.start).toBe(before.next!.start)
   expect(roundEnd(2, after.start, 30)).toBe(START + 45 * MIN)

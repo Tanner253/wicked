@@ -188,7 +188,9 @@ export function recheck(r: Receipt): ReceiptCheck[] {
           ? 'The first in line couldn’t be checked in time, so nobody was paid'
           : 'Nobody was in line, so nobody was paid'
         : same
-          ? 'The pot was too small to pay out, so it carried over'
+          ? r.pot < r.minPot
+            ? `${count(places.length, 'wallet')} in line, but the pot held less than the ${r.minPot} SOL it takes to pay, so it carried over`
+            : 'The pot was too small to pay out, so it carried over'
           : 'Wallets were in line, but nobody was paid'
       : same
         ? `${count(r.winners.length, 'winner')} from the front of the line${blocked.size ? `, after ${count(blocked.size, 'wallet')} lost ${blocked.size === 1 ? 'its' : 'their'} place` : ''}${keptBack ? `, ${count(keptBack, 'place')} kept back` : ''}`

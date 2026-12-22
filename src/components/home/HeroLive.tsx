@@ -1,5 +1,6 @@
 'use client'
 
+import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds } from '@/lib/why'
 import Link from 'next/link'
 import { useListing } from '@/data/hooks'
@@ -29,9 +30,12 @@ export function HeroLive() {
 
   const line = winners(m.ranked(), m.rules)
   const first = line[0]
-  const pay = splitPot(m.pot, line.length, m.rules, line.map(r => r.verdict.lossSol)).winners
+  // Until the pot is full, the amounts are for the smallest one that pays.
+  const needs = stillNeeds(m)
+  const pot = needs ?? m.pot
+  const pay = splitPot(pot, line.length, m.rules, line.map(r => r.verdict.lossSol)).winners
   // A place paid less than its full share was capped at what that wallet is down.
-  const full = splitPot(m.pot, line.length, m.rules).winners
+  const full = splitPot(pot, line.length, m.rules).winners
   const capped = pay.map((p, i) => p < (full[i] ?? 0) * 0.9995)
   const payoutAt = m.now + m.displayMsLeft
   const buys = first ? m.buysOf(first.holder.wallet).map(b => b.at) : []
@@ -75,7 +79,7 @@ export function HeroLive() {
           role="img"
           aria-label={
             first
-              ? `${shortAddress(first.holder.wallet)} bought near the top and is ${pct(first.verdict.drawdownPct)} against its counted average buy. If the price stays here it gets ${sol(pay[0] ?? 0)} SOL at 0:00.`
+              ? `${shortAddress(first.holder.wallet)} bought near the top and is ${pct(first.verdict.drawdownPct)} against its counted average buy. ${needs != null ? `It is first in line for the pot, which pays once it holds ${needs} SOL.` : `If the price stays here it gets ${sol(pay[0] ?? 0)} SOL at 0:00.`}`
               : 'Price over the last hour. Nobody qualifies yet.'
           }
         >
@@ -108,7 +112,7 @@ export function HeroLive() {
             </g>
           )}
           <circle cx={nx} cy={ny} r={3.5} className="fill-ink" />
-          {first && (
+          {first && needs == null && (
             <g transform={`translate(${g.payoutX - 82} ${Math.min(H - 18, ny + 14)})`}>
               <rect width={82} height={17} rx={3} className="fill-amber" />
               <text x={41} y={12} textAnchor="middle" className="fill-deep text-[11px] font-semibold">
@@ -126,9 +130,9 @@ export function HeroLive() {
 
       <div className="mt-3 border-t border-line px-4 py-3">
         <div className="flex items-baseline justify-between font-mono text-[11px] text-ink-3">
-          <span>Paid at 0:00 if the price stays here</span>
+          <span>{needs != null ? `In line, from a pot of ${sol(needs)} SOL` : 'Paid at 0:00 if the price stays here'}</span>
           <span>
-            pot <span className="text-ink tabular">{sol(m.pot)}</span> SOL
+            pot <span className="text-ink tabular">{sol(m.pot)}</span> {needs != null ? `of ${sol(needs)} ` : ''}SOL
           </span>
         </div>
         <ol className="mt-2 grid gap-1.5 font-mono text-xs">
@@ -141,7 +145,7 @@ export function HeroLive() {
                 {capped[i] && <span className="ml-2 text-[11px] text-amber">capped</span>}
               </span>
               <span className="text-red tabular">{pct(r.verdict.drawdownPct)}</span>
-              <span className={`w-[5.5rem] text-right tabular ${GOT}`}>{got(pay[i] ?? 0)}</span>
+              <span className={`w-[5.5rem] text-right tabular ${needs != null ? 'text-ink-2' : GOT}`}>{needs != null ? `${sol(pay[i] ?? 0)} SOL` : got(pay[i] ?? 0)}</span>
             </li>
           ))}
         </ol>

@@ -4,7 +4,7 @@ import bs58 from 'bs58'
 import Link from 'next/link'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { castVote, serverNow, useVote } from '@/data/use-vote'
-import { ballotOf, leading, MAX_WEIGHT_SHARE, QUESTIONS, reached, sameBallot, samePayout, SPLIT_NAMES, voteMessage, type Ballot, type Question } from '@/engine/ballot'
+import { ballotOf, leading, MAX_WEIGHT_SHARE, potName, QUESTIONS, reached, sameBallot, samePayout, SPLIT_NAMES, voteMessage, type Ballot, type Question } from '@/engine/ballot'
 import { DEFAULT_SETTINGS, SETTING_OPTIONS, sharesFor, splitLabel } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { clock, compact, shortAddress } from '@/lib/format'
@@ -12,10 +12,11 @@ import { openIn, subscribeWallets, walletApps, whyNotSigned, type WalletApp } fr
 import { IS_LIVE, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import type { VoteView } from '@/live/server'
 
-const ASK: Record<Question, string> = { winners: 'How many win each round?', split: 'How do they share it?', roundMinutes: 'How long is a round?' }
+const ASK: Record<Question, string> = { winners: 'How many win each round?', split: 'How do they share it?', roundMinutes: 'How long is a round?', minPot: 'How full before it pays?' }
 const NONE: readonly WalletApp[] = []
 
-const inWords = (b: Ballot) => `${b.winners} ${b.winners === 1 ? 'winner' : 'winners'}, ${b.winners > 1 ? `${SPLIT_NAMES[b.split]}, ` : ''}${b.roundMinutes} min rounds`
+/** `pot` is false for votes from before the pot's size was asked for: they never said. */
+const inWords = (b: Ballot, pot = true) => `${b.winners} ${b.winners === 1 ? 'winner' : 'winners'}, ${b.winners > 1 ? `${SPLIT_NAMES[b.split]}, ` : ''}${b.roundMinutes} min rounds${!pot ? '' : b.minPot > 0 ? `, pays from ${potName(b.minPot)}` : ', pays a pot of any size'}`
 
 /** What a vote changed, said short: "3 → 5 winners, 15 → 30 min rounds". */
 function difference(from: Ballot | null, to: Ballot): string {
@@ -24,6 +25,7 @@ function difference(from: Ballot | null, to: Ballot): string {
     from.winners !== to.winners ? `${from.winners} → ${to.winners} ${to.winners === 1 ? 'winner' : 'winners'}` : '',
     to.winners > 1 && from.split !== to.split ? `${SPLIT_NAMES[from.split]} → ${SPLIT_NAMES[to.split]} split` : '',
     from.roundMinutes !== to.roundMinutes ? `${from.roundMinutes} → ${to.roundMinutes} min rounds` : '',
+    from.minPot !== to.minPot ? `pays from ${potName(from.minPot)} → ${potName(to.minPot)}` : '',
   ]
     .filter(Boolean)
     .join(', ')
@@ -56,7 +58,7 @@ export function VotePanel({ rules }: { rules: Rules }) {
 
   const inPlace = view?.now ?? ballotOf(rules) ?? DEFAULT_SETTINGS
   const holders = view ? view.decides === 'holders' : IS_LIVE && !PRACTICE_RUN
-  const ballot = picked ?? (holders ? mine.holder?.ballot : null) ?? mine.visitor ?? { winners: inPlace.winners, split: inPlace.split, roundMinutes: inPlace.roundMinutes }
+  const ballot = picked ?? (holders ? mine.holder?.ballot : null) ?? mine.visitor ?? { winners: inPlace.winners, split: inPlace.split, roundMinutes: inPlace.roundMinutes, minPot: inPlace.minPot }
   const cast = mine.visitor != null && sameBallot(mine.visitor, ballot)
 
   const send = async (run: () => Promise<string>) => {
@@ -109,7 +111,7 @@ export function VotePanel({ rules }: { rules: Rules }) {
 
       <Status view={view} failed={failed} holders={holders} />
 
-      <div className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
+      <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
         {QUESTIONS.map(q => (
           <Choices key={q} q={q} ballot={ballot} inPlace={inPlace} view={view} onPick={b => { setPicked(b); setSaid(null) }} />
         ))}
@@ -210,7 +212,7 @@ function Status({ view, failed, holders }: { view: VoteView | null; failed: bool
       </p>
       {visitors && (
         <p className="text-ink-3">
-          {view.crowd!.voters.toLocaleString('en-US')} {view.crowd!.voters === 1 ? 'visitor' : 'visitors'} would pick {inWords(visitors)}. That doesn&rsquo;t change the pot.
+          {view.crowd!.voters.toLocaleString('en-US')} {view.crowd!.voters === 1 ? 'visitor' : 'visitors'} would pick {inWords(visitors, Object.keys(view.crowd!.answers.minPot).length > 0)}. That doesn&rsquo;t change the pot.
         </p>
       )}
     </div>
@@ -224,6 +226,7 @@ function Choices({ q, ballot, inPlace, view, onPick }: { q: Question; ballot: Ba
   const name = (o: string | number) => {
     if (q === 'winners') return `${o} ${o === 1 ? 'winner' : 'winners'}`
     if (q === 'roundMinutes') return `${o} minutes`
+    if (q === 'minPot') return potName(Number(o)).replace(/^a/, 'A')
     return SPLIT_NAMES[o as Ballot['split']].replace(/^./, c => c.toUpperCase())
   }
   const note = (o: string | number) => (q === 'split' && ballot.winners > 1 ? splitLabel(sharesFor(ballot.winners, o as Ballot['split'])) : '')

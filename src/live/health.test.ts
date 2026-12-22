@@ -39,7 +39,7 @@ describe('findProblems', () => {
   })
 
   it('notices when votes stop being counted, but not while a result waits for its round', async () => {
-    const voteNext = { ballot: { winners: 5, split: 'top', roundMinutes: 60 } as const, fromRound: 9, decidedAt: 1 }
+    const voteNext = { ballot: { winners: 5, split: 'top', roundMinutes: 60, minPot: 0 } as const, fromRound: 9, decidedAt: 1 }
     expect(await ids({ voteCountedAt: NOW - 100 * MIN })).toEqual([])
     expect(await ids({ voteCountedAt: NOW - 151 * MIN })).toEqual(['vote'])
     expect(await ids({ voteCountedAt: NOW - 151 * MIN, voteNext })).toEqual([])

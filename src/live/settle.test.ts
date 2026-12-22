@@ -45,12 +45,13 @@ const blank = (round: number): RoundDoc => ({
   round, status: 'settling', endsAt: START + round * 15 * MIN, at: 0, lockId: '', lockedAt: AFTER_ROUND(round), attempts: 1, potBefore: 0, price: 0, split: splitPot(0, 0), winners: [], tx: null, error: null,
 })
 
-const deps = (store: LiveStore, chain: Chain | null, now: number, config: Partial<SettleConfig> = {}) => ({
+const ANY_POT = wickRules({ minPot: 0 })
+const deps = (store: LiveStore, chain: Chain | null, now: number, config: Partial<SettleConfig> = {}, rules = wickRules()) => ({
   mint: 'MINT',
   store,
   chain,
   rpc: new FakeRpc(),
-  rules: wickRules(),
+  rules,
   config: { ...CONFIG, ...config },
   now: () => now,
 })
@@ -572,12 +573,45 @@ describe(`settleDue (${name})`, () => {
     expect((await store.meta(START)).potSol).toBe(1)
   })
 
+  it('rolls a pot over until it holds what the rules ask, then pays all of it at once', async () => {
+    const store = await seeded(0.2499)
+    const chain = new FakeChain()
+    await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    const first = (await store.round(1))!
+    expect(first).toMatchObject({ status: 'rollover', winners: [], small: { inLine: 3, min: 0.25 } })
+    expect(first.potBefore).toBe(0.2499)
+    expect(chain.built).toHaveLength(0)
+    expect((await store.meta(START)).potSol).toBe(0.2499)
+    const receipt = JSON.parse((await store.receipt(1, first.receipt!))!) as Receipt
+    expect(receipt.minPot).toBe(0.25)
+    expect(recheck(receipt).filter(c => !c.ok)).toEqual([])
+    // Somebody who was in line can see it wasn't paid because of the pot; and a pot that was full can't be passed off as short.
+    expect(recheck(receipt).find(c => c.id === 'winners')!.detail).toContain('0.25 SOL')
+    expect(recheck({ ...receipt, pot: 0.3 }).find(c => c.id === 'winners')!.ok).toBe(false)
+
+    await store.setMeta({ potSol: 0.25 })
+    await settleDue(deps(store, chain, AFTER_ROUND(2)))
+    const second = (await store.round(2))!
+    expect(second.status).toBe('paid')
+    expect(second.small).toBeUndefined()
+    expect(second.potBefore).toBe(0.25)
+    expect(second.winners.map(w => w.wallet)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('says nobody qualified, not that the pot was short, when nobody was in line', async () => {
+    const store = await seeded(0.1, [])
+    await settleDue(deps(store, new FakeChain(), AFTER_ROUND(1)))
+    const round = (await store.round(1))!
+    expect(round.status).toBe('rollover')
+    expect(round.small).toBeUndefined()
+  })
+
   it('carries the pot over when someone’s share is too small to send', async () => {
     // Third place gets 0.0009 or less of a 0.011 SOL pot: an empty wallet can't be left with that.
     const store = await seeded(0.011, [holder('A', 30), holder('B', 20), holder('C', 15)])
     const chain = new FakeChain()
     const smallest = splitPot(0.011, 3).winners[2]
-    await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    await settleDue(deps(store, chain, AFTER_ROUND(1), {}, ANY_POT))
     const round = (await store.round(1))!
     if (smallest < 0.00089088) {
       expect(round.status).toBe('rollover')
@@ -585,7 +619,7 @@ describe(`settleDue (${name})`, () => {
     } else expect(round.status).toBe('paid')
 
     const tiny = await seeded(0.005, [holder('A', 30), holder('B', 20), holder('C', 15)])
-    await settleDue(deps(tiny, chain, AFTER_ROUND(1), { minPayoutSol: 0 }))
+    await settleDue(deps(tiny, chain, AFTER_ROUND(1), { minPayoutSol: 0 }, ANY_POT))
     const doc = (await tiny.round(1))!
     expect(splitPot(0.005, 3).winners[2]).toBeLessThan(0.00089088)
     expect(doc).toMatchObject({ status: 'rollover', winners: [] })
@@ -629,7 +663,7 @@ describe(`settleDue (${name})`, () => {
     // 4% of a 0.02 SOL pot is less than an empty wallet can be sent: it stays in the pot, and the winners are still paid.
     const small = await seeded(0.02)
     const other = new FakeChain()
-    await settleDue(deps(small, other, AFTER_ROUND(1)))
+    await settleDue(deps(small, other, AFTER_ROUND(1), {}, ANY_POT))
     expect(other.built[0].transfers.map(t => t.to)).toEqual(['A', 'B', 'C'])
     const s = splitPot(0.02, 3)
     expect((await small.meta(START)).potSol).toBeCloseTo(s.carry + s.platform, 12)

@@ -1,5 +1,6 @@
 import { settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { winners } from '@/engine/ranking'
+import { stillNeeds } from '@/lib/pot-fill'
 import { roundMs } from '@/live/clock'
 
 /**
@@ -8,7 +9,7 @@ import { roundMs } from '@/live/clock'
  * from the live feed as it is, so it asks the server for nothing extra.
  */
 export type RoundView =
-  | { kind: 'last'; round: number; secs: number; pot: number; inLine: readonly string[]; more: number }
+  | { kind: 'last'; round: number; secs: number; pot: number; needs: number | null; inLine: readonly string[]; more: number }
   | { kind: 'check'; round: number; sig: string | null }
   | { kind: 'nobody'; result: RoundResult; before: number | null }
   /** `full` fills the screen; otherwise it is a strip along the bottom. */
@@ -36,7 +37,7 @@ const FRESH_MS = 3 * 60_000
 const LATE_MS = 60_000
 const CHECK_MS = 6 * 60_000
 
-type Market = Pick<MarketView, 'now' | 'round' | 'msLeft' | 'rules' | 'pot' | 'results' | 'holdsBack' | 'counts' | 'ranked'> & { stage?: { sig: string | null } | null }
+type Market = Pick<MarketView, 'now' | 'round' | 'msLeft' | 'rules' | 'pot' | 'minPot' | 'results' | 'holdsBack' | 'counts' | 'ranked'> & { stage?: { sig: string | null } | null }
 
 /** `busy` while the visitor is typing: then nothing covers the page. `mine` is the wallet they follow as their own. */
 export function roundView(m: Market, memory: RoundMemory, busy: boolean, mine: string | null): RoundView | null {
@@ -69,7 +70,7 @@ export function roundView(m: Market, memory: RoundMemory, busy: boolean, mine: s
 
   if (lastMinute && !closed.has(`band:${m.round}`)) {
     const inLine = winners(m.ranked(), m.rules).map(r => r.holder.wallet)
-    return { kind: 'last', round: m.round, secs: Math.ceil(m.msLeft / 1000), pot: m.pot, inLine, more: Math.max(0, (m.counts?.qualify ?? 0) - inLine.length) }
+    return { kind: 'last', round: m.round, secs: Math.ceil(m.msLeft / 1000), pot: m.pot, needs: stillNeeds(m), inLine, more: Math.max(0, (m.counts?.qualify ?? 0) - inLine.length) }
   }
   return null
 }
@@ -77,7 +78,7 @@ export function roundView(m: Market, memory: RoundMemory, busy: boolean, mine: s
 /** Two views with the same key look the same, so the page is only redrawn when it changes. */
 export function viewKey(v: RoundView | null): string {
   if (!v) return ''
-  if (v.kind === 'last') return `last:${v.round}:${v.secs}:${v.pot.toFixed(4)}:${v.inLine.join()}:${v.more}`
+  if (v.kind === 'last') return `last:${v.round}:${v.secs}:${v.pot.toFixed(4)}:${v.needs}:${v.inLine.join()}:${v.more}`
   if (v.kind === 'check') return `check:${v.round}:${v.sig}`
   return `${v.kind}:${v.result.round}:${v.kind === 'paid' && v.full}`
 }

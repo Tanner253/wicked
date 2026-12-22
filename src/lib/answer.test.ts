@@ -22,7 +22,7 @@ describe('do I qualify?', () => {
     expect(ask({}, null)).toMatchObject({ tone: 'line', text: expect.stringContaining('further back') })
   })
   it('names no amount a round ending now wouldn’t pay', () => {
-    expect(ask({}, 1, false, 1e-6, 'small')).toEqual({ word: 'Yes', tone: 'in', text: 'You’re #1 in line, but the pot is still too small to pay. It would carry over to the next round.' })
+    expect(ask({}, 1, false, 1e-6, 'small')).toEqual({ word: 'Yes', tone: 'in', text: 'You’re #1 in line, but the pot is still filling. This round would roll over.' })
     expect(ask({}, 1, false, 1e-6, 'off').text).toBe('You’re #1 in line: $4.20 would be yours if payouts were switched on.')
   })
   it('names the one thing in the way, and whether it can change', () => {

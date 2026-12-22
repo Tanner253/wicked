@@ -36,7 +36,13 @@ describe('the end of a round, over the page', () => {
     const memory = open()
     expect(roundView(at(END - MIN - 1, [ended(4)]), memory, false, null)).toBeNull()
     expect(roundView(at(END - MIN + 1, [ended(4)]), memory, false, null)).toMatchObject({ kind: 'last', round: 5, secs: 60, pot: 1.2 })
-    expect(roundView(at(END - 400, [ended(4)]), memory, false, null)).toMatchObject({ kind: 'last', secs: 1 })
+    expect(roundView(at(END - 400, [ended(4)]), memory, false, null)).toMatchObject({ kind: 'last', secs: 1, needs: null })
+  })
+
+  it('says in the last minute when the pot isn’t full enough to pay', () => {
+    const rules = { ...DEFAULT_RULES, minPotSol: 0.25 }
+    expect(roundView(at(END - 400, [ended(4)], { rules, pot: 0.1 }), open(), false, null)).toMatchObject({ kind: 'last', needs: 0.25 })
+    expect(roundView(at(END - 400, [ended(4)], { rules, pot: 0.25 }), open(), false, null)).toMatchObject({ kind: 'last', needs: null })
   })
 
   it('never plays a round that ended before the page was opened', () => {

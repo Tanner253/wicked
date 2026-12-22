@@ -22,7 +22,7 @@ export interface DemoToken {
 }
 
 export const DEMO_TOKENS: readonly DemoToken[] = [
-  { slug: 'wick', name: 'Wicked', ticker: 'WICK', tagline: 'The platform token. Its pot pays its own deepest holders.', seed: 123, ageMinutes: 130, hue: 268, platform: true },
+  { slug: 'wick', name: 'Wicked', ticker: 'WICK', tagline: 'The platform token. Its pot pays its own deepest holders.', seed: 123, ageMinutes: 130, hue: 268, platform: true, settings: { minPot: 0.1 } },
   { slug: 'sunk', name: 'Sunk Cost', ticker: 'SUNK', tagline: 'For people who are already in too deep to leave.', seed: 77, ageMinutes: 127, hue: 205, settings: { winners: 5, split: 'balanced' } },
   { slug: 'brine', name: 'Brine Shrimp', ticker: 'BRINE', tagline: 'Small, salty, impossible to kill.', seed: 5, ageMinutes: 96, hue: 330, settings: { winners: 1 } },
   { slug: 'abyss', name: 'Abyss Gazer', ticker: 'ABYSS', tagline: 'Stare at the chart long enough and it pays you back.', seed: 21, ageMinutes: 161, hue: 245, settings: { split: 'even', roundMinutes: 30, holdMinutes: 30 } },

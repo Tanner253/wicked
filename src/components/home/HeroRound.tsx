@@ -8,6 +8,7 @@ import { FEATURED_SLUG } from '@/data/tokens'
 import { settledRounds, type MarketView } from '@/data/view'
 import { clock } from '@/lib/format'
 import { ropeAt } from '@/lib/hero-fuse'
+import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds, qualifying } from '@/lib/why'
 import './hero-round.css'
 
@@ -45,6 +46,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
   const money = useMoney()
   const n = m ? qualifying(m) : 0
   const busy = m != null && checking(m)
+  const needs = m ? stillNeeds(m) : null
   const paid = m?.results.find(r => r.winners.length > 0)
   const minutes = m ? Math.ceil(m.displayMsLeft / 60_000) : 0
   return (
@@ -52,7 +54,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
       <Link
         href={`/t/${FEATURED_SLUG}`}
         className="group block"
-        aria-label={!m ? 'See the live round' : busy ? `Round ${m.round - 1} is over, checking who gets paid. See the live round.` : `Round ${m.round} ends in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, ${money.fmt(m.pot)} in the pot. See the live round.`}
+        aria-label={!m ? 'See the live round' : busy ? `Round ${m.round - 1} is over, checking who gets paid. See the live round.` : `Round ${m.round} ends in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, ${money.fmt(m.pot)} ${needs != null ? `of the ${money.fmt(needs)} the pot pays from` : 'in the pot'}. See the live round.`}
       >
         <p className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">{!m ? 'The round under way' : busy ? `Round ${m.round - 1} is over` : `Round ${m.round} ${paysOrEnds(m)} in`}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -61,7 +63,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
           </p>
           <p className="text-[15px] leading-snug text-ink-2">
             <span className="block">
-              <span className="font-semibold text-ink tabular">{m ? money.fmt(m.pot) : '–'}</span> in the pot
+              <span className="font-semibold text-ink tabular">{m ? money.fmt(m.pot) : '–'}</span> {needs != null ? `of the ${money.fmt(needs)} it pays from` : 'in the pot'}
             </span>
             {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : 'Nobody in line right now'}</span>}
           </p>

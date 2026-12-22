@@ -73,7 +73,7 @@ function demoView(rules: Rules, mine: Ballot | null): VoteView {
     return xs[lean.findIndex(x => (at -= x) < 0)] ?? xs[0]
   }
   const votes = Array.from({ length: 40 }, () => ({
-    ballot: { winners: pick(SETTING_OPTIONS.winners, [1, 1, 6, 9, 4]), split: pick(SETTING_OPTIONS.split, [5, 4, 2]), roundMinutes: pick(SETTING_OPTIONS.roundMinutes, [7, 4, 2]) } as Ballot,
+    ballot: { winners: pick(SETTING_OPTIONS.winners, [1, 1, 6, 9, 4]), split: pick(SETTING_OPTIONS.split, [5, 4, 2]), roundMinutes: pick(SETTING_OPTIONS.roundMinutes, [7, 4, 2]), minPot: pick(SETTING_OPTIONS.minPot, [1, 3, 8, 5, 2]) } as Ballot,
     weight: 1,
   }))
   const now = Date.now()

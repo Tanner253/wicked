@@ -86,7 +86,7 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
               <div style={{ display: 'flex', ...label }}>No payout at 0:00</div>
               <div style={{ display: 'flex', marginTop: 14, fontSize: 76, fontWeight: 800, lineHeight: 0.95, letterSpacing: -2 }}>{r.practice ? 'Practice round.' : 'Pot rolled over.'}</div>
               <div style={{ display: 'flex', marginTop: 20, fontSize: 30, fontWeight: 600, lineHeight: 1.22, color: OG.ink2 }}>
-                {`${status === 'rollover' ? 'Nobody qualified.' : r.practice ? 'Payouts are off, so nothing was sent.' : status === 'paused' ? 'Payouts were paused.' : 'Nothing was sent.'} ${sol(r.potBefore)} SOL carries into round ${r.round + 1}.`}
+                {`${r.small ? `It pays from ${r.small.min} SOL.` : status === 'rollover' ? 'Nobody qualified.' : r.practice ? 'Payouts are off, so nothing was sent.' : status === 'paused' ? 'Payouts were paused.' : 'Nothing was sent.'} ${sol(r.potBefore)} SOL carries into round ${r.round + 1}.`}
               </div>
             </div>
           )}

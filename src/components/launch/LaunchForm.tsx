@@ -212,6 +212,14 @@ export function LaunchForm() {
             label={m => `${m} min`}
             hint="Shorter rounds pay smaller pots more often."
           />
+          <Choice
+            legend="Smallest pot that pays"
+            options={SETTING_OPTIONS.minPot}
+            value={settings.minPot}
+            onChange={set('minPot')}
+            label={n => (n > 0 ? `${n} SOL` : 'Any size')}
+            hint="Until the pot holds this much, every round rolls over. It pays less often, and more each time."
+          />
           <div className="grid gap-6 border-t border-line pt-5">
             <p className="text-xs text-ink-3">Stricter limits, if you want them. The defaults are the floor.</p>
             <Choice

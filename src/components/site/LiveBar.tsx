@@ -119,7 +119,7 @@ export function LiveBar() {
     short = 'Live on Solana. Real trades, real payouts.'
     text = (
       <>
-        <strong className="font-semibold text-ink">Live on Solana.</strong> Real ${LIVE_TOKEN?.ticker} trades. When a round ends, the pot pays the deepest qualifying holders in SOL, or carries over if nobody qualifies.
+        <strong className="font-semibold text-ink">Live on Solana.</strong> Real ${LIVE_TOKEN?.ticker} trades. When a round ends, the pot pays the deepest qualifying holders in SOL, or rolls over if nobody qualifies or it isn’t full yet.
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades.</span>}
       </>
     )

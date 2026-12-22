@@ -111,7 +111,7 @@ export class LiveMarket implements MarketView {
     return this.snap.payouts === 'on' ? null : ('off' as const)
   }
   get minPot() {
-    return this.snap.minPot
+    return this.clock === this.snap.next ? this.snap.next.rules.minPotSol : this.snap.minPot
   }
   get minBurnSol() {
     return this.snap.minBurnSol

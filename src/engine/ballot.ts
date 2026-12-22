@@ -6,10 +6,11 @@ import type { Rules } from './rules'
  * fixed menu, the same one listings pick from, and every option on it is safe:
  * the rules that stop manipulation (hold time, minimum bag, counted buys, the
  * closing average, the loss cap) and the burn are never on the ballot.
+ * Rounds and votes from before the pot's size was asked for don't have it.
  */
-export type Ballot = Pick<ListingSettings, 'winners' | 'split' | 'roundMinutes'>
+export type Ballot = Pick<ListingSettings, 'winners' | 'split' | 'roundMinutes' | 'minPot'>
 export type Question = keyof Ballot
-export const QUESTIONS = ['winners', 'split', 'roundMinutes'] as const satisfies readonly Question[]
+export const QUESTIONS = ['winners', 'split', 'roundMinutes', 'minPot'] as const satisfies readonly Question[]
 
 /** Votes are counted this often, on the hour. */
 export const COUNT_EVERY_MS = 60 * 60_000
@@ -26,7 +27,7 @@ export function parseBallot(input: unknown): Ballot | null {
   const given = input as Record<string, unknown>
   if (Object.keys(given).length !== QUESTIONS.length) return null
   for (const q of QUESTIONS) if (!(SETTING_OPTIONS[q] as readonly unknown[]).includes(given[q])) return null
-  return { winners: given.winners, split: given.split, roundMinutes: given.roundMinutes } as Ballot
+  return { winners: given.winners, split: given.split, roundMinutes: given.roundMinutes, minPot: given.minPot } as Ballot
 }
 
 export const sameBallot = (a: Ballot, b: Ballot) => QUESTIONS.every(q => a[q] === b[q])
@@ -35,16 +36,17 @@ export const samePayout = (a: Ballot, b: Ballot) => sameBallot(a, a.winners === 
 
 /** Those rules with a vote's answers in place of the listing's. */
 export function rulesWith(rules: Rules, ballot: Ballot | null | undefined): Rules {
-  return ballot ? { ...rules, shares: sharesFor(ballot.winners, ballot.split), roundMinutes: ballot.roundMinutes } : rules
+  return ballot ? { ...rules, shares: sharesFor(ballot.winners, ballot.split), roundMinutes: ballot.roundMinutes, minPotSol: ballot.minPot ?? rules.minPotSol } : rules
 }
 
 /** The ballot that would give those rules. Null for rules that aren't on the menu. */
-export function ballotOf(rules: Pick<Rules, 'shares' | 'roundMinutes'>): Ballot | null {
+export function ballotOf(rules: Pick<Rules, 'shares' | 'roundMinutes' | 'minPotSol'>): Ballot | null {
   const winners = SETTING_OPTIONS.winners.find(n => n === rules.shares.length)
   const roundMinutes = SETTING_OPTIONS.roundMinutes.find(n => n === rules.roundMinutes)
-  if (winners === undefined || roundMinutes === undefined) return null
+  const minPot = SETTING_OPTIONS.minPot.find(n => n === rules.minPotSol)
+  if (winners === undefined || roundMinutes === undefined || minPot === undefined) return null
   const split = SETTING_OPTIONS.split.find(s => sharesFor(winners, s).every((x, i) => Math.abs(x - rules.shares[i]) < 1e-9))
-  return split === undefined ? null : { winners, split, roundMinutes }
+  return split === undefined ? null : { winners, split, roundMinutes, minPot }
 }
 
 /** How much each answer got. */
@@ -58,12 +60,14 @@ export interface Tally {
 
 /** `voters` counts a row as that many people, for votes that were already added up. */
 export function tally(votes: Iterable<{ ballot: Ballot; weight: number; voters?: number }>): Tally {
-  const t: Tally = { voters: 0, weight: 0, answers: { winners: {}, split: {}, roundMinutes: {} } }
+  const t: Tally = { voters: 0, weight: 0, answers: { winners: {}, split: {}, roundMinutes: {}, minPot: {} } }
   for (const { ballot, weight, voters = 1 } of votes) {
     if (!(weight > 0)) continue
     t.voters += voters
     t.weight += weight
     for (const q of QUESTIONS) {
+      // A vote from before the question was asked says nothing about it.
+      if (ballot[q] === undefined) continue
       const row = t.answers[q] as Record<string, number>
       row[ballot[q]] = (row[ballot[q]] ?? 0) + weight
     }
@@ -80,7 +84,7 @@ export function leading(t: Tally, current: Ballot): Ballot {
     if (got(current[q]) === most) return current[q]
     return (SETTING_OPTIONS[q] as unknown as readonly Ballot[Q][]).find(o => got(o) === most) ?? current[q]
   }
-  return { winners: pick('winners'), split: pick('split'), roundMinutes: pick('roundMinutes') }
+  return { winners: pick('winners'), split: pick('split'), roundMinutes: pick('roundMinutes'), minPot: pick('minPot') }
 }
 
 export interface Quorum {
@@ -91,6 +95,9 @@ export const reached = (t: Tally, q: Quorum) => t.voters >= q.voters && t.weight
 
 export const SPLIT_NAMES: Record<Ballot['split'], string> = { top: 'top-heavy', balanced: 'balanced', even: 'even' }
 
+/** "0.25 SOL", or "any size". */
+export const potName = (minPot: number) => (minPot > 0 ? `${minPot} SOL` : 'any size')
+
 /** What a wallet signs. The server writes the same text from the vote it was sent, so nothing but this exact vote can pass. */
 export function voteMessage(v: { ballot: Ballot; wallet: string; at: number; mint: string; ticker: string }): string {
   return [
@@ -99,6 +106,7 @@ export function voteMessage(v: { ballot: Ballot; wallet: string; at: number; min
     `Winners each round: ${v.ballot.winners}`,
     `Split between them: ${SPLIT_NAMES[v.ballot.split]}`,
     `Round length: ${v.ballot.roundMinutes} minutes`,
+    `Smallest pot that pays: ${potName(v.ballot.minPot)}`,
     '',
     'This proves the wallet is yours. It is not a transaction, it is free, and it cannot move your funds.',
     '',

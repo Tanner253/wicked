@@ -1,4 +1,4 @@
-import { parseSettings, rulesFor, wickRules } from '@/engine/listing'
+import { DEFAULT_SETTINGS, parseSettings, rulesFor, WICK_SETTINGS, wickRules } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { isAddress } from './address'
 import type { AlertConfig } from './alerts'
@@ -85,7 +85,7 @@ function listing(): { rules: Rules; listingErrors: string[] } {
   } catch {
     return { rules: rulesOf(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
   }
-  const { settings, errors } = parseSettings(json)
+  const { settings, errors } = parseSettings(json, PRACTICE_RUN ? DEFAULT_SETTINGS : WICK_SETTINGS)
   return { rules: rulesOf(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
 }
 

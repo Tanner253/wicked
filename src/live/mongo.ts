@@ -435,7 +435,7 @@ export class MongoStore implements LiveStore {
     const docs = await this.votesCol
       .aggregate<{ _id: Ballot; count: number }>([
         { $match: { mint: this.mint, kind: 'crowd' } },
-        { $group: { _id: { winners: '$ballot.winners', split: '$ballot.split', roundMinutes: '$ballot.roundMinutes' }, count: { $sum: 1 } } },
+        { $group: { _id: { winners: '$ballot.winners', split: '$ballot.split', roundMinutes: '$ballot.roundMinutes', minPot: '$ballot.minPot' }, count: { $sum: 1 } } },
       ])
       .toArray()
     return docs.map(d => ({ ballot: d._id, count: d.count }))

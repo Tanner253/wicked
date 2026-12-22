@@ -25,7 +25,7 @@ export function answerFor(o: { holder: Holder; verdict: Verdict; place: number |
     if (place != null && place <= winners) {
       const text =
         holds === 'small'
-          ? `You’re #${place} in line, but the pot is still too small to pay. It would carry over to the next round.`
+          ? `You’re #${place} in line, but the pot is still filling${rules.minPotSol > 0 ? `: it pays once it holds ${rules.minPotSol} SOL` : ''}. This round would roll over.`
           : holds === 'off'
             ? `You’re #${place} in line${gets ? `: ${gets} would be yours if payouts were switched on` : ''}.`
             : `You’re #${place} in line${gets ? `: ${gets} ${practice ? 'would be yours' : 'is yours'} at 0:00 if the price stays here` : ''}.`

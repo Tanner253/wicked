@@ -1,4 +1,5 @@
 import type { MarketView } from '@/data/view'
+import { stillNeeds } from '@/lib/pot-fill'
 import type { CheckId, Rules, Verdict } from '@/engine/rules'
 import { PRACTICE_RUN } from '@/live/public'
 
@@ -25,8 +26,8 @@ export const nobodyPaidYet = (m: Pick<MarketView, 'round' | 'paidOutSol' | 'resu
 /** Wallets 0:00 finds in line if the price stays. */
 export const qualifying = (m: Pick<MarketView, 'counts' | 'ranked'>): number => m.counts?.qualify ?? m.ranked().filter(r => r.verdict.eligible).length
 
-/** What 0:00 does if the price stays: with nobody in line the round only ends, and its pot carries over. */
-export const paysOrEnds = (m: Pick<MarketView, 'counts' | 'ranked'> | undefined): 'pays' | 'ends' => (PRACTICE_RUN || (m && qualifying(m) === 0) ? 'ends' : 'pays')
+/** What 0:00 does if the price stays: with nobody in line, or a pot that isn't full yet, the round only ends and its pot carries over. */
+export const paysOrEnds = (m: Pick<MarketView, 'counts' | 'ranked' | 'pot' | 'minPot' | 'rules' | 'results'> | undefined): 'pays' | 'ends' => (PRACTICE_RUN || (m && (stillNeeds(m) != null || qualifying(m) === 0)) ? 'ends' : 'pays')
 
 /** Those who can still get in line come first, those who are out for good last. */
 const LINES: [CheckId, (r: Rules) => string][] = [

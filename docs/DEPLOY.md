@@ -91,7 +91,7 @@ On the fee-split route the coin's on-chain creator is the split's account, not t
 | `ALERT_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | off | Tells you when something fails (step 7). A Discord or Slack incoming webhook, or a Telegram bot and the chat it writes to. |
 | `MIN_BURN_SOL` | 0.2 | SOL set aside before a buyback runs, so swap and network fees stay a sliver of what is burned. |
 | `BURN_ENABLED` | `true` | `false` pauses the buyback. The SOL stays set aside in the payout wallet and is never paid out as part of the pot. |
-| `MIN_PAYOUT_SOL` | 0.01 | A smaller pot isn't paid out and carries over. |
+| `MIN_PAYOUT_SOL` | 0.01 | A smaller pot isn't paid out and carries over. The token's own rules can ask for more (`minPot`, which $WICK's holders vote on); the higher of the two counts. |
 | `PAYOUT_RESERVE_SOL` | 0.02 | SOL in the payout wallet that is never paid out. |
 | `PRIORITY_FEE_MICROLAMPORTS` | 200000 | Priority fee for the payout wallet's transactions, per compute unit. |
 | `SOLANA_HISTORY_RPC_URL` | `SOLANA_RPC_URL` | Reads transactions from another RPC than the rest. |
