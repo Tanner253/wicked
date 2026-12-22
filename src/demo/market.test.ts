@@ -24,7 +24,7 @@ describe('demo market', () => {
 
   it('never pays out more than was in the pot', () => {
     for (const r of market.results) {
-      const paid = r.split.platform + r.split.burn + r.winners.reduce((s, w) => s + w.sol, 0)
+      const paid = r.split.burn + r.split.platform + r.winners.reduce((s, w) => s + w.sol, 0)
       expect(paid + r.split.carry).toBeCloseTo(r.potBefore, 9)
       expect(r.winners.length).toBeLessThanOrEqual(3)
     }

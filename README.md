@@ -75,26 +75,34 @@ On the fee-split route the coin's on-chain creator is the split's account, not t
 | `NEXT_PUBLIC_TOKEN_NAME`, `_TICKER`, `_SLUG`, `_TAGLINE` | What the site calls the token. Defaults "Wicked", "WICK", "wick" and the platform tagline: set them to match the coin as launched. |
 | `NEXT_PUBLIC_PAYOUT_WALLET` | Showing the payout wallet's address on How it works, so anyone can check payouts on Solscan. Public. `/api/live/status` flags it if it doesn't match the key below. |
 | `MONGODB_URI` (+ optional `MONGODB_DB`) | The trade ledger and rounds. v2 uses its own `v2_` collections, scoped by mint. Atlas's free tier caps operations per second: fine for setup and a quiet coin, so move to a paid tier before a busy launch. |
-| `SOLANA_RPC_URL` | Backfill, fee claims, on-chain checks, payouts. Use a paid RPC that keeps Solana's full history (Helius does; many free ones keep a few days) and allows 150 calls a second or more once the pot is worth disrupting, and paste the whole address, starting with `https://`: anything else turns payouts off. Without it no round can settle: only a poll shows that no trade is missing. |
-| `HELIUS_WEBHOOK_SECRET` | Accepting trades from the Helius webhook. Required before payouts (step 3). |
+| `SOLANA_RPC_URL` | Backfill, fee claims, on-chain checks, payouts. Use a paid RPC that keeps Solana's full history (many free ones keep a few days). Best: Helius on its Developer plan or higher, whose `getTransactionsForAddress` returns up to a thousand transactions per call (step 3). Paste the whole address, starting with `https://`: anything else turns payouts off. Without it no round can settle: only a poll shows that no trade is missing. |
+| `HELIUS_WEBHOOK_SECRET` | Accepting trades from a Helius webhook. Only needed if the RPC can't fetch in bulk (step 3). |
+| `SOLANA_HISTORY_RPC_URL`, `RPC_CONCURRENCY` | Optional. Reading transactions from another RPC than the rest, and how many are fetched at once where bulk fetching isn't available (default 12). |
+| `NEXT_PUBLIC_PRACTICE_RUN=true` | Following somebody else's coin without a wallet, to rehearse (see "Practice run" below). |
 | `PAYOUT_WALLET_PRIVATE_KEY` | Claiming fees and paying winners. Base58 or a JSON byte array. |
 | `CRON_SECRET` | Any long random value. Vercel's cron sends it to `/api/live/tick` every minute (step 4). |
 | `PAYOUTS_ENABLED=true` | Actually sending payouts. Until then every round is a practice round (step 5). Leave it off until `/api/live/status` shows `readyToEnable: true` (step 5). |
-| `PLATFORM_WALLET` | Optional. Where the platform share goes; unset, it stays in the payout wallet. Anything that isn't a Solana address turns payouts off. |
+| `PLATFORM_WALLET` | Optional. Where the platform's 4% of each payout goes: a public address, never a key. Unset, it stays in the payout wallet. Anything that isn't a Solana address turns payouts off. |
 | `ALERT_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | Telling you when something fails (step 6). A Discord or Slack incoming webhook, or a Telegram bot and the chat it writes to. |
 | `TOPBLAST_EXCLUDE` | Wallets never shown in line or paid: the launch wallet, plus any team wallets. Addresses separated by commas. Required on the fee-split route. |
-| `TOPBLAST_LISTING` | Optional. How the token rewards holders, as JSON, e.g. `{"winners":5,"split":"balanced","burnPct":0}`. Keys and allowed values: `winners` 1, 2, 3, 5 · `split` "top", "balanced", "even" · `roundMinutes` 15, 30, 60 · `holdMinutes` 15, 30, 60 · `burnPct` 0, 8, 20 · `minBalance` 1000, 100000, 1000000. Values are plain numbers except `split`. Unset means the defaults (3 winners, top-heavy 60/25/15, 15-minute rounds, 15-minute hold, 8% burn, 1,000-token minimum bag). Anything off that list turns payouts off, and `/api/live/status` shows why under `listingErrors`. |
+| `TOPBLAST_LISTING` | Optional. How the token rewards holders, as JSON, e.g. `{"winners":5,"split":"balanced"}`. Keys and allowed values: `winners` 1, 2, 3, 5 · `split` "top", "balanced", "even" · `roundMinutes` 15, 30, 60 · `holdMinutes` 15, 30, 60 · `minBalance` 1000, 100000, 1000000. Values are plain numbers except `split`. Unset means the defaults (3 winners, top-heavy 60/25/15, 15-minute rounds, 15-minute hold, 1,000-token minimum bag). Anything off that list turns payouts off, and `/api/live/status` shows why under `listingErrors`. |
 
 **Set `TOPBLAST_LISTING` in the same deploy as `NEXT_PUBLIC_TOKEN_MINT`**, and check `listingErrors` in `/api/live/status` before sharing the site. The first live request fixes the round length, even from an invalid listing (which falls back to 15 minutes). Changing `roundMinutes` after that stops payouts until it is put back. Before any round has paid, a wrong length can be reset by deleting this mint's `v2_meta` document and its `v2_rounds` documents, then redeploying.
 
-`BURN_ENABLED=false` only pauses the buyback: pages still show the burn share, which goes back into the pot. To take no burn, set `burnPct` to 0 in `TOPBLAST_LISTING` instead.
+A buyback waits until `MIN_BURN_SOL` (default 0.2) has been set aside, so swap and network fees stay a sliver of what is burned. `BURN_ENABLED=false` pauses it: the SOL stays set aside in the payout wallet and is never paid out as part of the pot.
 
 Fund the payout wallet with about 0.05 SOL for fees and rent. `PAYOUT_RESERVE_SOL` (default 0.02) is never paid out.
 
 ### 3. Point the trade feed at the site
 
-- In Helius, create a webhook of type **raw**, for the account = your mint, URL `https://<site>/api/live/webhook`, auth header = `HELIUS_WEBHOOK_SECRET`.
-- Set it up before switching payouts on. Without it the site still works while a coin is quiet: trades arrive within about ten seconds while someone has the site open (page views pull them from the RPC), and within a minute otherwise (the tick). But the polls fetch at most about 1,500 transactions a minute, and rounds wait for every one of them, so a busy coin, or somebody spamming it, would hold payouts up.
+Trades are read from the RPC: every minute (the tick), about every ten seconds while someone has the site open, and right after 0:00. Rounds wait until every transaction up to 0:00 has been looked at, so how fast they can be read matters. Anybody can name a coin in thousands of empty transactions a minute.
+
+| RPC | How it reads | Keeps up with |
+| --- | --- | --- |
+| Helius, Developer plan or higher | In bulk: up to 1,000 whole transactions per call, for the price of 10 to 100 credits | Tens of thousands of transactions a minute |
+| Anything else | One by one, `RPC_CONCURRENCY` at a time | A few thousand a minute, if its rate limit allows |
+
+`/api/live/status` says which one it is under `reading`. If it isn't bulk, also set up a webhook before switching payouts on: in Helius, type **raw**, account = your mint, URL `https://<site>/api/live/webhook`, auth header = `HELIUS_WEBHOOK_SECRET`. Helius charges a credit for every transaction a webhook delivers, spam included, so with bulk reading it costs more than it brings.
 
 ### 4. The minute tick
 
@@ -117,6 +125,15 @@ Open `https://<site>/api/live/status`. It lists which settings were found, the p
 - While payouts are off, every round is a **practice round**: the same code picks the winners from the real trades, checks their balances on chain, publishes the round's receipt and shows who it would have paid. Nothing is claimed, sent or taken from the pot. Watch a few on the token's Payouts page and see that the winners make sense.
 - Wait for `blockers` to be empty and `readyToEnable` to be true. Then set `PAYOUTS_ENABLED=true`, redeploy, and check that `ready` is true.
 
+### Practice run on another coin
+
+To watch the rules work on real trades before launching, point a deployment at any busy pump.fun coin with `NEXT_PUBLIC_PRACTICE_RUN=true` next to `NEXT_PUBLIC_TOKEN_MINT`, `_NAME` and `_TICKER`:
+
+- Rounds settle through the same code as real ones, with a stand-in for the payout wallet (`src/live/practice.ts`). The payout key is never read, and nothing can be sent.
+- The pot is what the coin's trades would have brought in: the creator fee each trade paid, split the way $WICK's would be.
+- Every page carries a banner: whose coin it is, that no payouts are sent, and not to buy it. Its pages ask search engines not to list them.
+- Its records are marked as pretend. If the same coin is later set up for real, payouts stay off until those records are cleared.
+
 ### 6. Hear about it when something breaks
 
 - Set an alert channel (the `ALERT_WEBHOOK_URL` or `TELEGRAM_*` variables above). The tick sends each problem once, then every six hours while it lasts: a round that failed or is late, fees that can't be claimed, a payout wallet running out of SOL, a ledger that stopped updating, a wrong setting.
@@ -125,17 +142,31 @@ Open `https://<site>/api/live/status`. It lists which settings were found, the p
 ## How a payout works
 
 1. Rounds sit on the wall clock: 15-minute rounds end at :00, :15, :30 and :45 UTC.
-2. At 0:00 the first trigger locks the round, claims creator fees, and measures the SOL that actually arrived.
+2. At 0:00 the first trigger locks the round, claims creator fees, and measures the SOL that actually arrived. The fee burn is set aside in the same step that counts it.
 3. The leaders are checked on chain: every transaction on every token account they hold tokens in, and what those accounts hold now. Plain transfers don't name the coin, so they never show up on its own transaction list, and this is what finds them. A wallet that sent tokens away, or holds less than its ledger says, drops out for good. So does one that moved more than 0.1% of what it bought between token accounts of its own: from a second account they could have gone anywhere unseen. What they hold is read once, right after 0:00. If somebody buries a leader's account in junk transactions, the round waits up to six minutes while they are read (each is read only once). If that isn't enough, the leader keeps its place and its share stays in the pot, so nobody moves up by spamming the wallet ahead.
 4. The round's **receipt** is stored: the pot, the closing prices, the wallets in line and passed over, and what each winner gets. The round's page can rerun the rules over it in the visitor's browser.
 5. One transaction pays every winner and the platform share, with the receipt's sha256 in its memo. It is signed and stored before it is sent, so a retry resends the same transaction and a round can never be paid twice. A new one is signed only once the old one is proven never to have landed. An RPC that fails before anything is signed costs nothing but time: the round keeps trying for ten minutes.
 6. The round shows as paid when the chain confirms it, with its Solscan link. If it is refused or expires it is rebuilt a few times; after that nothing left the pot and it carries over.
-7. The burn share is spent separately: a Jupiter buyback, then a burn of exactly what was bought.
+7. The burn is spent separately, once `MIN_BURN_SOL` has built up: a Jupiter buyback, then a burn of exactly what was bought.
+
+## Where the SOL goes
+
+| Step | Share | Goes to |
+| --- | --- | --- |
+| A creator fee arrives, on $WICK | 15% | Set aside to buy $WICK and burn it (`WICK_FEE_BURN_PCT`). Other listings: 0% |
+| | the rest | The pot |
+| A round pays | 88% | The holders in line |
+| | 8% | Set aside to buy $WICK and burn it |
+| | 4% | The platform (`PLATFORM_WALLET`) |
+
+- A round pays out at most 99% of the pot. The rest, empty places and anything over what a winner is down stay in it.
+- The shares live in `src/engine/rules.ts`, and every page reads them from there. A listing can't change them.
+- Live mode runs one coin today, so the buyback buys that coin. Paying other listings' 8% into $WICK comes with multi-coin live mode.
 
 ## What it costs to run
 
 - RPC per round: under a hundred calls (the fee claim, checking the leaders three times, the payout and its confirmation).
-- RPC per minute: three calls from the tick (Solana's clock, then `getSignaturesForAddress` for the coin and for the payout wallet), plus a transaction fetch for any trade the webhook missed. Every five minutes, a few more to check the payout wallet.
+- RPC per minute: three calls from the tick (Solana's clock, then `getSignaturesForAddress` for the coin and for the payout wallet), plus one bulk call per thousand new transactions (or one call each where the RPC can't). Every five minutes, a few more to check the payout wallet.
 - RPC while anyone has the site open: about four calls every 20 seconds, to show fees not yet claimed as part of the pot.
 - Database: pages poll `/api/live/state`, which the CDN caches for two seconds, so the database is asked at most about once every two seconds per region, however many people watch. Each of those reads fetches only the holders that changed since the last one (the full list is re-read every 10 minutes), and the chart's price points are bucketed inside MongoDB. A finished round's share page and card are cached for good.
 - Hosting: the demo runs in the browser and costs nothing beyond page loads. In live mode every open tab asks for the state every 15 seconds (once a minute when idle, never while hidden, every 1.5 seconds just after 0:00 until the payout shows). One answer is about 12 KB compressed. Rough monthly totals at Vercel Pro list prices (1 TB and 10M requests included, then about $0.15/GB and $2 per million requests):

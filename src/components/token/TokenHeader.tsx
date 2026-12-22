@@ -6,7 +6,7 @@ import { CoinArt } from '@/components/site/CoinArt'
 import { useListing } from '@/data/hooks'
 import { describeRules } from '@/engine/listing'
 import { TOKEN_SUPPLY, type DemoToken } from '@/demo/tokens'
-import { pumpFunCoin, solscanAccount } from '@/live/public'
+import { PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { clock, shortAddress, sol } from '@/lib/format'
 
 const TABS = [
@@ -16,6 +16,7 @@ const TABS = [
 ]
 
 const DemoTag = () => <span className="rounded bg-amber/15 px-1.5 py-0.5 font-mono text-[11px] text-amber">demo token</span>
+const PracticeTag = () => <span className="rounded bg-amber px-1.5 py-0.5 font-mono text-[11px] font-semibold text-abyss">not ours · do not buy</span>
 
 export function TokenHeader({ token }: { token: DemoToken }) {
   const listing = useListing(token.slug)
@@ -37,6 +38,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
             <span className="font-mono text-sm text-ink-3">${token.ticker}</span>
           </Link>
           {!mint && <DemoTag />}
+          {PRACTICE_RUN && <PracticeTag />}
           {m && (
             <Link href={base} className="ml-auto font-mono text-xs text-ink-2 hover:text-ink">
               Round {m.round} pays in <span className="text-amber tabular">{clock(m.displayMsLeft)}</span> →
@@ -50,7 +52,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
   const minor: [string, string][] = [
     ['Holders', holders != null ? String(holders) : '–'],
     ['Market cap', m ? `${sol(m.price * TOKEN_SUPPLY, 1)} SOL` : '–'],
-    ['Paid out', m ? `${sol(m.paidOutSol, 2)} SOL` : '–'],
+    [PRACTICE_RUN ? 'Would have paid' : 'Paid out', m ? `${sol(m.paidOutSol, 2)} SOL` : '–'],
   ]
 
   return (
@@ -63,14 +65,18 @@ export function TokenHeader({ token }: { token: DemoToken }) {
             <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-sm text-ink-3">
               ${token.ticker}
               {token.platform && <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[11px] text-accent-text">platform token</span>}
+              {PRACTICE_RUN && <PracticeTag />}
               {mint ? (
                 <>
                   <a href={solscanAccount(mint)} target="_blank" rel="noopener noreferrer" className="rounded bg-mint/10 px-1.5 py-0.5 text-[11px] text-mint hover:underline">
                     mint {shortAddress(mint)} ↗
                   </a>
-                  <a href={pumpFunCoin(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
-                    pump.fun ↗
-                  </a>
+                  {/* No link to where it's sold while it isn't our coin. */}
+                  {!PRACTICE_RUN && (
+                    <a href={pumpFunCoin(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
+                      pump.fun ↗
+                    </a>
+                  )}
                 </>
               ) : (
                 <DemoTag />

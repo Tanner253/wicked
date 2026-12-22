@@ -40,16 +40,52 @@ export interface ChartGeometry {
 const f = (n: number) => n.toFixed(1)
 
 /** Price at time t, interpolated between samples. */
-function priceAt(prices: PricePoint[], t: number): number {
+export function priceAt(prices: readonly PricePoint[], t: number): number {
+  const last = prices[prices.length - 1]
   if (t <= prices[0].at) return prices[0].price
-  for (let i = 1; i < prices.length; i++) {
-    if (prices[i].at >= t) {
-      const a = prices[i - 1]
-      const b = prices[i]
-      return a.price + ((b.price - a.price) * (t - a.at)) / Math.max(1, b.at - a.at)
-    }
+  if (t >= last.at) return last.price
+  // The first sample at or after t.
+  let lo = 1
+  let hi = prices.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (prices[mid].at >= t) hi = mid
+    else lo = mid + 1
   }
-  return prices[prices.length - 1].price
+  const a = prices[lo - 1]
+  const b = prices[lo]
+  return a.price + ((b.price - a.price) * (t - a.at)) / Math.max(1, b.at - a.at)
+}
+
+/** Round numbers across [lo, hi] for a chart's scale, about `count` of them. */
+export function niceTicks(lo: number, hi: number, count = 4): number[] {
+  if (!(hi > lo)) return []
+  const raw = (hi - lo) / count
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) ?? 10 * mag
+  const ticks: number[] = []
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v)
+  return ticks
+}
+
+/**
+ * Moves labels apart so none sit closer than `gap`, keeping their order and
+ * staying within [min, max]. Takes and returns positions in the same order.
+ */
+export function spread(ys: readonly number[], gap: number, min: number, max: number): number[] {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a] - ys[b])
+  const out = [...ys]
+  let floor = min
+  for (const i of order) {
+    out[i] = Math.max(ys[i], floor)
+    floor = out[i] + gap
+  }
+  let ceiling = max
+  for (const i of order.reverse()) {
+    out[i] = Math.min(out[i], ceiling)
+    ceiling = out[i] - gap
+  }
+  return out
 }
 
 export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 10, top: 0.16, bottom: 0.26 }): ChartGeometry {
@@ -78,7 +114,7 @@ export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 
 }
 
 /** The chart's left edge: the last hour, stretched back to show the wallet's first buy. */
-export function chartFrom(to: number, buys: number[], historyStart: number): number {
+export function chartFrom(to: number, buys: readonly number[], historyStart: number): number {
   const hour = to - 60 * 60_000
   const earliest = buys.length ? Math.min(...buys) - 5 * 60_000 : hour
   return Math.max(historyStart, Math.min(hour, earliest))

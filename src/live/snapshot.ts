@@ -1,6 +1,7 @@
+import type { TradeMark } from '@/data/view'
 import type { RoundResult } from '@/demo/market'
 import { lotCut } from '@/engine/ledger'
-import { splitPot } from '@/engine/payout'
+import { splitFees, splitPot } from '@/engine/payout'
 import type { Rules } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { rank, type Ranked } from '@/engine/ranking'
@@ -8,6 +9,7 @@ import { roundAt, roundEnd, roundMs } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
 import { matureLots, withMatured } from './mature'
 import { isWallet } from './parse'
+import { neverSent } from './practice'
 import { closingPrice } from './prices'
 import { FINAL_STATUSES, type LiveStore, type RoundDoc, type RoundStatus } from './store'
 
@@ -37,6 +39,8 @@ export interface WalletAnswer {
   excluded: boolean
   /** An address only a program can sign for, like a multisig or a trading bot's vault. Never a holder here. */
   program: boolean
+  /** Its latest buys, for the chart. */
+  buys: BuyMark[]
 }
 
 /** Every holder ranked, plus the snapshot pages get. Kept in server memory only. */
@@ -55,7 +59,7 @@ export interface LiveSnapshot {
   serverNow: number
   start: number
   rules: Rules
-  /** SOL the next payout would split: claimed fees carried in the wallet, plus fees not yet claimed. */
+  /** SOL the next payout would split: claimed fees carried in the wallet, plus fees not yet claimed, all less the burn share. */
   pot: number
   /** Last trade price, for showing. */
   price: number
@@ -66,7 +70,7 @@ export interface LiveSnapshot {
    */
   closePrice: number
   startPrice: number
-  /** Trade prices over the last hour (longer if the first wallet in line bought earlier), oldest first. */
+  /** Trade prices, oldest first: every few seconds over the last hour, every few minutes for the five hours before it. */
   prices: { at: number; price: number }[]
   /** Newest first. */
   results: LiveResult[]
@@ -75,12 +79,18 @@ export interface LiveSnapshot {
   volumeSol: number
   paidOutSol: number
   burnedTokens: number
+  /** Creator fees so far, what buybacks have spent of them, and what is set aside for the next one. */
+  feesSol: number
+  burnSpentSol: number
+  burnOwedSol: number
   holderCount: number
   /** The deepest holders, by the board's order at serverNow. */
   holders: Holder[]
   /** Counted over every holder, not only the ones sent. */
   counts: { qualify: number; holding: number; profit: number }
-  /** Latest buys of the first few holders on the board. */
+  /** The latest buys and sells, newest first. */
+  trades: TradeMark[]
+  /** Latest buys of the first few holders on the board, and of recent winners. */
   buys: Record<string, BuyMark[]>
   payouts: 'on' | 'paused'
   historyDone: boolean
@@ -89,10 +99,15 @@ export interface LiveSnapshot {
 const BOARD = 100
 const WITH_BUYS = 12
 const RESULTS = 12
-const PRICE_BUCKET_MS = 5_000
-const MAX_POINTS = 240
-const WINDOW_MS = 60 * 60_000
-const MAX_WINDOW_MS = 6 * 60 * 60_000
+const TRADES = 60
+/** The last hour, close up. */
+const RECENT_MS = 60 * 60_000
+const RECENT_BUCKET_MS = 15_000
+/** Before that, back far enough to look into past rounds. */
+const HISTORY_MS = 6 * 60 * 60_000
+const HISTORY_BUCKET_MS = 150_000
+/** The history hardly changes, so it is read from the store this often, not on every request. */
+const HISTORY_REUSE_MS = 5 * 60_000
 /** Extra time a buy stays in a holder's `recent`, in case the browser's clock runs a little behind the server's. */
 const FRESH_MARGIN_MS = 60_000
 
@@ -101,7 +116,7 @@ export interface SnapshotInput {
   rules: Rules
   now: number
   payoutsOn: boolean
-  /** Wallets never shown or paid: the payout and platform wallets. */
+  /** Wallets never shown or paid: the payout and platform wallets, the coin's creator and any the operator excluded. */
   exclude: readonly string[]
   /** Every holder, when the caller keeps them cached; read from the store otherwise. */
   holders?: readonly StoredHolder[]
@@ -136,8 +151,38 @@ function toHolder(h: StoredHolder, freshFrom: number): Holder {
     ...(capCutSol > 0 ? { capCutSol } : {}),
     // Exact, so the browser's remaining loss matches the server's.
     ...(h.paidSol ? { paidSol: h.paidSol } : {}),
+    ...(h.soldSol ? { soldSol: sig(h.soldSol) } : {}),
   }
 }
+
+interface PriceHistory {
+  builtAt: number
+  until: number
+  points: { at: number; price: number }[]
+}
+const histories = new WeakMap<LiveStore, PriceHistory>()
+
+/** One point per bucket (its last trade), ready to send. */
+async function pointsBetween(store: LiveStore, from: number, to: number, bucket: number): Promise<{ at: number; price: number }[]> {
+  return (await store.pricePoints(from, to, bucket)).map(p => ({ at: p.at, price: sig(p.price) }))
+}
+
+/** Prices for the chart: a coarse history that is kept for a few minutes, then everything since in detail. */
+async function chartPrices(store: LiveStore, now: number): Promise<{ at: number; price: number }[]> {
+  let past = histories.get(store)
+  if (!past || now - past.builtAt > HISTORY_REUSE_MS || now < past.builtAt) {
+    const from = now - HISTORY_MS
+    const until = now - RECENT_MS
+    const [before, points] = await Promise.all([store.lastTradeAt(from), pointsBetween(store, from, until, HISTORY_BUCKET_MS)])
+    // The price going in, so the line starts at the left edge.
+    if (before && before.tokens > 0 && points[0]?.at !== from) points.unshift({ at: from, price: sig(before.sol / before.tokens) })
+    past = { builtAt: now, until, points }
+    histories.set(store, past)
+  }
+  return [...past.points, ...(await pointsBetween(store, past.until + 1, now, RECENT_BUCKET_MS))]
+}
+
+const marksOf = (h: StoredHolder | undefined): BuyMark[] => (h?.buys ?? []).map(b => ({ at: b.at, sol: sig(b.sol) }))
 
 /** A settled round as the site shows it. */
 export function toResult(d: RoundDoc): LiveResult {
@@ -146,11 +191,12 @@ export function toResult(d: RoundDoc): LiveResult {
     round: d.round,
     at: paid ? d.at : d.endsAt,
     potBefore: d.potBefore,
+    ...(d.price > 0 ? { price: sig(d.price) } : {}),
     // Only a confirmed payout has winners; a failed one paid nobody, so its whole pot carried.
     split: paid ? d.split : splitPot(d.potBefore, 0),
     winners: paid ? d.winners : [],
     status: d.status as FinalStatus,
-    sig: paid ? (d.tx?.sig ?? null) : null,
+    sig: paid && !neverSent(d.tx?.sig) ? (d.tx?.sig ?? null) : null,
     ...(d.practice ? { practice: d.practice } : {}),
     receipt: d.receipt ?? null,
   }
@@ -166,6 +212,7 @@ export function standOf(s: Standing, wallet: string): WalletAnswer {
     place: s.rows.get(wallet)?.place ?? null,
     excluded: s.excluded.has(wallet),
     program: !isWallet(wallet),
+    buys: marksOf(holder),
   }
 }
 
@@ -174,10 +221,12 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const meta = await store.meta(Math.floor(now / roundMs(rules.roundMinutes)) * roundMs(rules.roundMinutes), rules.roundMinutes)
   const round = roundAt(now, meta.start, rules.roundMinutes)
 
-  const [given, docs, close] = await Promise.all([
+  const [given, docs, close, latest, prices] = await Promise.all([
     input.holders ?? store.holders(),
     store.rounds(RESULTS + 2),
     closingPrice(store, rules, now, meta.lastPrice),
+    store.recentTrades(TRADES),
+    chartPrices(store, now),
   ])
   // Rounded as sent, so the browser ranks at exactly the price the server did.
   const closePrice = sig(close)
@@ -185,7 +234,9 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const stored = withMatured(given, await matureLots(store, rules, now, given, meta.ingestedUntil))
 
   const price = meta.lastPrice ?? 0
-  const pot = Math.max(0, meta.potSol + meta.pendingFeesSol)
+  // Fees not claimed yet are split the way they will be when they are.
+  const pending = splitFees(meta.pendingFeesSol, rules)
+  const pot = Math.max(0, meta.potSol + pending.pot)
   const exclude = new Set(input.exclude)
   const holderCount = stored.filter(h => h.balance > 0 && !exclude.has(h.wallet)).length
   const everyone = rank(
@@ -202,30 +253,16 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const board = everyone.slice(0, BOARD)
   const byWallet = new Map(stored.map(h => [h.wallet, h]))
   const buys: Record<string, BuyMark[]> = {}
-  for (const row of board.slice(0, WITH_BUYS)) buys[row.holder.wallet] = (byWallet.get(row.holder.wallet)?.buys ?? []).map(b => ({ at: b.at, sol: sig(b.sol) }))
-
-  // The chart covers the last hour, or back to the first-in-line wallet's earliest buy (up to six hours).
-  const firstBuy = buys[board[0]?.holder.wallet ?? '']?.[0]?.at ?? now
-  const windowStart = Math.max(now - MAX_WINDOW_MS, Math.min(now - WINDOW_MS, firstBuy - 5 * 60_000))
-  const bucket = Math.max(PRICE_BUCKET_MS, Math.ceil((now - windowStart) / MAX_POINTS))
-  const [inWindow, before] = await Promise.all([store.pricePoints(windowStart, now, bucket), store.lastTradeAt(windowStart)])
-
-  // One point per bucket (its last trade), starting from the price at the window's left edge.
-  const points: { at: number; price: number }[] = []
-  if (before && before.tokens > 0) points.push({ at: windowStart, price: sig(before.sol / before.tokens) })
-  for (const t of inWindow) {
-    const p = { at: t.at, price: sig(t.price) }
-    const last = points[points.length - 1]
-    if (last && Math.floor(last.at / bucket) === Math.floor(p.at / bucket)) points[points.length - 1] = p
-    else points.push(p)
-  }
+  for (const row of board.slice(0, WITH_BUYS)) buys[row.holder.wallet] = marksOf(byWallet.get(row.holder.wallet))
 
   const results = docs.filter(d => FINAL_STATUSES.has(d.status)).slice(0, RESULTS).map(toResult)
+  // A past winner can be looked into on the chart, so its buys come along too.
+  for (const r of results) for (const w of r.practice?.winners ?? r.winners) buys[w.wallet] ??= marksOf(byWallet.get(w.wallet))
   const open = docs.find(d => !FINAL_STATUSES.has(d.status) && d.endsAt <= now)
   const due = roundEnd(round - 1, meta.start, rules.roundMinutes)
   const stage =
     open && (open.status === 'settling' || open.status === 'sending')
-      ? { round: open.round, status: open.status, sig: open.tx?.sig ?? null }
+      ? { round: open.round, status: open.status, sig: neverSent(open.tx?.sig) ? null : (open.tx?.sig ?? null) }
       : round > 1 && meta.lastSettledRound < round - 1 && now - due < 10 * 60_000
         ? { round: round - 1, status: 'settling' as const, sig: null }
         : null
@@ -241,15 +278,20 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     price,
     closePrice,
     startPrice: meta.firstPrice ?? price,
-    prices: points,
+    prices,
     results,
     stage,
     volumeSol: meta.volumeSol,
     paidOutSol: meta.paidOutSol,
     burnedTokens: meta.burnedTokens,
+    feesSol: sig((meta.feesSol ?? 0) + pending.pot + pending.burn),
+    burnSpentSol: sig(meta.burnSpentSol ?? 0),
+    burnOwedSol: sig(meta.burnOwedSol + pending.burn),
     holderCount,
     holders: board.map(r => toHolder(byWallet.get(r.holder.wallet) ?? (r.holder as StoredHolder), freshFrom)),
     counts,
+    // Trade ids are `signature:n`: the end of one is enough to tell sixty trades apart.
+    trades: latest.map(t => ({ id: t.id.slice(-14), at: t.at, wallet: t.wallet, side: t.kind as 'buy' | 'sell', sol: sig(t.sol) })),
     buys,
     payouts: input.payoutsOn ? 'on' : 'paused',
     historyDone: meta.historyDone,

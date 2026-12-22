@@ -32,7 +32,7 @@ async function open(over: { payouts?: boolean; historyDone?: boolean } = {}) {
   const [rpc, chain] = [new FakeRpc(), new FakeChain()]
   const config = { mint: 'MINT', rules: RULES, payoutsEnabled: over.payouts ?? true, listingErrors: [], excludeWallets: [], platformWallet: null, reserveSol: 0.02, webhookSecret: 'x', alerts: { webhookUrl: null, telegramToken: null, telegramChat: null } }
   const live = {
-    config, store, chain, chainError: null, rpc,
+    config, store, chain, wallet: chain, chainError: null, rpc,
     deps: { mint: 'MINT', store, chain, rpc, rules: RULES, config: { payoutsEnabled: config.payoutsEnabled, minPayoutSol: 0.01, platformWallet: null, burnEnabled: false, minBurnSol: 0.05, reserveSol: 0.02 } },
   } as unknown as Live
   return { live, store, rpc, chain }

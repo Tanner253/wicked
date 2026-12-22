@@ -15,7 +15,7 @@ export function capOf(potBefore: number, paid: readonly { place: number; sol: nu
   const fullFor = (w: { place: number }) => full.winners[w.place - 1] ?? 0
   const capped = paid.map(w => w.sol < fullFor(w) * 0.9995)
   const cut = paid.reduce((s, w) => s + Math.max(0, fullFor(w) - w.sol), 0)
-  // The platform and burn shares shrink in step with the winners', so the winners' cut gives the whole.
+  // The burn and platform shares shrink in step with the winners', so the winners' cut gives the whole.
   const all = full.winners.reduce((s, x) => s + x, 0)
   const heldBack = capped.some(Boolean) && all > 0 ? (full.payout * cut) / all : 0
   return { capped, heldBack, full }

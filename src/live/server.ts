@@ -1,5 +1,6 @@
 import 'server-only'
 import { cacheLife } from 'next/cache'
+import { Keypair } from '@solana/web3.js'
 import { alertOn } from './alerts'
 import { auditAccounts } from './audit'
 import { backfill } from './backfill'
@@ -8,12 +9,14 @@ import { firstRoundStart, lastEndedRound, roundEnd } from './clock'
 import { liveConfig, type LiveConfig } from './config'
 import { errorText, hideSecrets } from './errors'
 import { creditReleasedFees } from './fees'
+import { claimBooks, creditTrades, PracticeChain } from './practice'
 import type { StoredHolder } from './fold'
 import { findProblems, type Problem } from './health'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
 import { LIVE_TOKEN } from './public'
-import { finishClaim, roundLengthChanged, runBurn, settleDue, type SettleDeps, type SettleReport } from './settle'
+import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
+import type { RawTransaction } from './parse'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
 import { FINAL_STATUSES } from './store'
 
@@ -26,8 +29,10 @@ export interface Live {
   config: LiveConfig
   store: MongoStore
   /** Null without an RPC URL or a usable payout key; `chainError` says why. */
-  chain: SolanaChain | null
+  chain: Chain | null
   chainError: string | null
+  /** The payout wallet itself. Null in a practice run, which has none. */
+  wallet: SolanaChain | null
   rpc: RawRpc | null
   deps: SettleDeps
 }
@@ -49,37 +54,44 @@ async function open(config: LiveConfig): Promise<Live> {
   hideSecrets([
     config.payoutKey, config.mongoUri, config.webhookSecret, config.cronSecret, config.jupiterKey, config.alerts.telegramToken,
     // An address can carry a key: hide it whole, and each part that could be the key.
-    ...[config.rpcUrl, config.jupiterUrl, config.alerts.webhookUrl].filter(u => u != null).flatMap(u => {
+    ...[config.rpcUrl, config.historyRpcUrl, config.jupiterUrl, config.alerts.webhookUrl].filter(u => u != null).flatMap(u => {
       const { searchParams, pathname, username, password } = new URL(u)
       return [u, ...searchParams.values(), ...pathname.split('/'), username, password]
     }),
   ])
   const store = await MongoStore.open(config.mongoUri!, config.mongoDb, config.mint)
-  let chain: SolanaChain | null = null
-  let chainError: string | null = null
-  if (!config.rpcUrl) chainError = 'SOLANA_RPC_URL is not set'
+  const solana = (secretKey: string) =>
+    new SolanaChain({
+      rpcUrl: config.rpcUrl!,
+      secretKey,
+      mint: config.mint,
+      priorityMicroLamports: config.priorityMicroLamports,
+      jupiterUrl: config.jupiterUrl,
+      jupiterKey: config.jupiterKey,
+    })
+  let wallet: SolanaChain | null = null
+  let chain: Chain | null = null
+  let chainError = await claimBooks(store, config.practiceRun, config.rules)
+  if (chainError) config = { ...config, payoutsEnabled: false, listingErrors: [...config.listingErrors, chainError] }
+  else if (!config.rpcUrl) chainError = 'SOLANA_RPC_URL is not set'
+  // Reading the chain takes a client, and a client takes a key: a made-up one that owns nothing.
+  else if (config.practiceRun) chain = new PracticeChain(solana(JSON.stringify([...Keypair.generate().secretKey])))
   else if (!config.payoutKey) chainError = 'PAYOUT_WALLET_PRIVATE_KEY is not set'
   else {
     try {
-      chain = new SolanaChain({
-        rpcUrl: config.rpcUrl,
-        secretKey: config.payoutKey,
-        mint: config.mint,
-        priorityMicroLamports: config.priorityMicroLamports,
-        jupiterUrl: config.jupiterUrl,
-        jupiterKey: config.jupiterKey,
-      })
+      chain = wallet = solana(config.payoutKey)
     } catch (err) {
       // Never echo the key: only the reason.
       chainError = err instanceof Error && /64-byte/.test(err.message) ? err.message : 'PAYOUT_WALLET_PRIVATE_KEY could not be read'
     }
   }
-  const rpc = config.rpcUrl ? new RawRpc(config.rpcUrl) : null
+  const rpc = config.historyRpcUrl ? new RawRpc(config.historyRpcUrl, config.rpcConcurrency) : null
   return {
     config,
     store,
     chain,
     chainError,
+    wallet,
     rpc,
     deps: {
       mint: config.mint,
@@ -95,6 +107,7 @@ async function open(config: LiveConfig): Promise<Live> {
         burnEnabled: config.burnEnabled,
         minBurnSol: config.minBurnSol,
         reserveSol: config.reserveSol,
+        practiceRun: config.practiceRun,
       },
     },
   }
@@ -107,9 +120,18 @@ const DUE_SYNC_MS = 3_000
 /** How long one call keeps retrying a payout that hit a passing fault. Leaves the rest of the minute for the last try to finish. */
 const RETRY_FOR_MS = 20_000
 
-/** Most transactions one poll fetches while a round waits, and once a minute. With the webhook on, nearly all are stored already. */
-const DUE_FETCH = 600
-const TICK_FETCH = 1_500
+/**
+ * How long a poll may go on fetching: while a round waits, once a minute, and
+ * behind a page view. Time is the limit rather than a number of transactions,
+ * because anybody can name the coin in thousands of empty ones a minute, and a
+ * poll that stops short of the newest leaves the round waiting.
+ */
+const DUE_MS = 15_000
+const TICK_MS = 25_000
+const VIEW_MS = 8_000
+const MAX_FETCH = 30_000
+/** A practice run stops storing trades at this many: it shares its database, and nobody asked it to keep a busy coin's for good. */
+const PRACTICE_EVENTS = 250_000
 /** How long before 0:00 the leaders' token accounts are first checked, so a payout has little left to look up. */
 const AUDIT_BEFORE_MS = 150_000
 const AUDIT_LEADERS = 10
@@ -121,22 +143,22 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /** Re-reads unclaimed creator fees for the pot display, at most every 20 seconds across all instances. */
 async function refreshFees(live: Live, now: number) {
-  if (!live.chain) return
+  if (!live.wallet) return
   if (!(await live.store.applyMeta({ feesCheckedBefore: now - FEES_FRESH_MS }, {}, { pendingFeesAt: now }))) return
-  const fees = await live.chain.pendingFeesSol().catch(() => null)
+  const fees = await live.wallet.pendingFeesSol().catch(() => null)
   if (fees != null) await live.store.setMeta({ pendingFeesSol: fees })
 }
 
 /** Reads the payout wallet's balance and fee route for the health check, at most every 5 minutes. */
 async function refreshWallet(live: Live, now: number) {
-  if (!live.chain) return
+  if (!live.wallet) return
   if (!(await live.store.applyMeta({ walletCheckedBefore: now - 5 * 60_000 }, {}, { walletCheckedAt: now }))) return
   const owed = async () => {
     const m = await live.store.meta(now)
     return m.claim || m.burn ? null : m.potSol + m.burnOwedSol
   }
   const before = await owed()
-  const [sol, route] = await Promise.allSettled([live.chain.walletSol(), live.chain.feeRoute()])
+  const [sol, route] = await Promise.allSettled([live.wallet.walletSol(), live.wallet.feeRoute()])
   const after = await owed()
   await live.store.setMeta({
     ...(sol.status === 'fulfilled' ? { walletSol: sol.value } : {}),
@@ -146,8 +168,13 @@ async function refreshWallet(live: Live, now: number) {
   })
 }
 
-const poll = (live: Live, now: number, maxFetch: number, prove: boolean) =>
-  backfill(live.store, live.rpc!, live.config.mint, { maxFetch, now, prove, roundMinutes: live.config.rules.roundMinutes })
+async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
+  const { store, config } = live
+  if (config.practiceRun && (await store.eventCount()) > PRACTICE_EVENTS) throw new Error(`the practice run stopped at ${PRACTICE_EVENTS} stored trades`)
+  // A real coin's fees are claimed. A practice run works them out from the trades themselves.
+  const onNew = config.practiceRun ? (txs: RawTransaction[]) => creditTrades(store, txs, config.mint, config.rules, now) : undefined
+  return backfill(store, live.rpc!, config.mint, { maxFetch: MAX_FETCH, maxMs, now, prove, onNew, roundMinutes: config.rules.roundMinutes })
+}
 
 /**
  * Pays any round that has ended. Cheap when nothing is due: one read.
@@ -171,14 +198,14 @@ export async function settleIfDue(live: Live, now = Date.now(), polled = false):
   if (!polled && now >= complete && (await behind())) {
     // One poll at a time: whoever loses this leaves the round to the winner.
     if (!(await live.store.applyMeta({ syncedBefore: now - DUE_SYNC_MS }, {}, { lastSyncAt: now }))) return null
-    await poll(live, now, DUE_FETCH, true)
+    await poll(live, now, DUE_MS, true)
     polling = true
   }
 
   let report = await settleDue(live.deps)
   while ((report.retry || (report.waiting && polling)) && Date.now() - now < RETRY_FOR_MS) {
     await sleep(1_500)
-    if (report.waiting && live.rpc) await poll(live, Date.now(), DUE_FETCH, true)
+    if (report.waiting && live.rpc) await poll(live, Date.now(), DUE_MS, true)
     report = await settleDue(live.deps)
   }
   // A payout changes the pot; show the new one straight away. Waiting for trades changes nothing.
@@ -220,8 +247,8 @@ export async function afterView(live: Live) {
   await Promise.allSettled([
     settleIfDue(live, now),
     refreshFees(live, now),
-    // Without a webhook, page views keep trades flowing between ticks.
-    !live.config.webhookSecret && live.rpc && (await live.store.applyMeta({ syncedBefore: now - PAGE_SYNC_MS }, {}, { lastSyncAt: now })) ? poll(live, now, 20, false) : null,
+    // Without a webhook, page views keep trades flowing between ticks. With the bulk call they cost next to nothing, so they do anyway.
+    (!live.config.webhookSecret || live.rpc?.bulk.works) && live.rpc && (await live.store.applyMeta({ syncedBefore: now - PAGE_SYNC_MS }, {}, { lastSyncAt: now })) ? poll(live, now, VIEW_MS, false) : null,
   ])
 }
 
@@ -256,10 +283,10 @@ export async function tick(live: Live) {
     live.rpc
       ? step('poll', async () => {
           await store.setMeta({ lastSyncAt: at })
-          return poll(live, at, TICK_FETCH, true)
+          return poll(live, at, TICK_MS, true)
         })
       : undefined,
-    live.rpc && live.chain ? step('released fees', () => creditReleasedFees(store, live.rpc!, live.chain!.payer, meta.start, at)) : undefined,
+    live.rpc && live.wallet ? step('released fees', () => creditReleasedFees(store, live.rpc!, live.wallet!.payer, meta.start, at, live.config.rules)) : undefined,
   ])
   if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
   notes.push(...(released ?? []))
@@ -290,9 +317,10 @@ export async function problems(live: Live, now = Date.now()): Promise<Problem[]>
     payoutsEnabled: config.payoutsEnabled,
     chainError: live.chainError,
     listingErrors: config.listingErrors,
-    webhook: config.webhookSecret != null,
+    webhook: config.webhookSecret != null || config.practiceRun || live.rpc?.bulk.works === true,
     launcherKnown: config.excludeWallets.length > 0,
     reserveSol: config.reserveSol,
+    minBurnSol: config.minBurnSol,
   })
 }
 

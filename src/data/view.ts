@@ -1,8 +1,21 @@
 import type { FeedItem, PersonaKey, RoundResult } from '@/demo/market'
 import type { Ranked } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
+import type { Side } from '@/engine/types'
 
 export type { FeedItem, RoundResult, PaidWinner } from '@/demo/market'
+
+/** One buy or sell, as the chart and the trade feed show it. */
+export interface TradeMark {
+  id: string
+  at: number
+  /** Null for a demo sale by a holder too early to be on the board, or a demo buyback. */
+  wallet: string | null
+  side: Side
+  sol: number
+  /** The demo's buyback, paid for by the burn share. Live ones come from the payout wallet. */
+  buyback?: true
+}
 
 /**
  * Everything a page needs to draw one token's market. The demo's simulated
@@ -32,9 +45,15 @@ export interface MarketView {
   readonly results: readonly RoundResult[]
   /** Newest first. */
   readonly feed: readonly FeedItem[]
+  /** The latest buys and sells, newest first. */
+  readonly trades: readonly TradeMark[]
   readonly volumeSol: number
   readonly paidOutSol: number
   readonly burnedTokens: number
+  /** Creator fees so far, in SOL; what buybacks have spent of them; and what is set aside for the next buyback. */
+  readonly feesSol: number
+  readonly burnSpentSol: number
+  readonly burnOwedSol: number
   ranked(): Ranked[]
   /** A wallet's latest market buys, oldest first (at most the last 8). Live mode reads them from the trade ledger. */
   buysOf(wallet: string): readonly { at: number; sol: number }[]

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LiveMarket, LiveUniverse } from '@/data/live-universe'
 import { splitPot } from '@/engine/payout'
 import { rank } from '@/engine/ranking'
-import { DEFAULT_RULES } from '@/engine/rules'
+import { wickRules } from '@/engine/listing'
 import { firstRoundStart } from './clock'
 import type { StoredHolder } from './fold'
 import { buildSnapshot as buildStanding, standOf, toResult, type SnapshotInput } from './snapshot'
@@ -42,12 +42,15 @@ async function store() {
   return s
 }
 
-const input = (now: number) => ({ mint: 'M', rules: DEFAULT_RULES, now, payoutsOn: true, exclude: ['PAYER'] })
+const RULES = wickRules()
+const input = (now: number) => ({ mint: 'M', rules: RULES, now, payoutsOn: true, exclude: ['PAYER'] })
 
 describe('buildSnapshot', () => {
   it('shows the pot with unclaimed fees, the board without the payout wallet, and the price history', async () => {
     const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
-    expect(snap.pot).toBeCloseTo(1.25)
+    // 0.25 SOL of fees is still unclaimed: 15% of it is for the burn, the rest is on its way to the pot.
+    expect(snap.pot).toBeCloseTo(1 + 0.25 * 0.85)
+    expect(snap).toMatchObject({ feesSol: 0.25, burnOwedSol: 0.0375, burnSpentSol: 0 })
     expect(snap.holders.map(h => h.wallet)).toEqual(['A', 'B'])
     expect(snap.buys.A).toHaveLength(1)
     expect(snap.prices.map(p => p.price)).toEqual([0.00004, 0.00001])
@@ -135,8 +138,8 @@ describe('fresh buys in the snapshot', () => {
     expect(a.paidSol).toBe(0.123456789)
     expect(snap.holders.find(h => h.wallet === 'B')).not.toHaveProperty('paidSol')
     const ctx = { price: snap.closePrice, pot: snap.pot, now, round: 3 }
-    const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, DEFAULT_RULES).find(r => r.holder.wallet === 'A')!.verdict
-    const browser = rank(snap.holders, ctx, DEFAULT_RULES).find(r => r.holder.wallet === 'A')!.verdict
+    const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, RULES).find(r => r.holder.wallet === 'A')!.verdict
+    const browser = rank(snap.holders, ctx, RULES).find(r => r.holder.wallet === 'A')!.verdict
     expect(browser.lossSol).toBeCloseTo(server.lossSol, 12)
     expect(browser.countedLossSol - browser.lossSol).toBeCloseTo(Math.min(0.123456789, browser.countedLossSol), 12)
   })
@@ -159,10 +162,10 @@ describe('fresh buys in the snapshot', () => {
     for (const now of [START + 5 * MIN, START + 19 * MIN + 30_000]) {
       const snap = await buildSnapshot(s, input(now))
       const ctx = { price: snap.closePrice, pot: snap.pot, now, round: new LiveMarket(snap, now - Date.now()).round }
-      const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, DEFAULT_RULES)
+      const server = rank((await s.holders()).filter(h => h.wallet !== 'PAYER'), ctx, RULES)
       const f = (rows: typeof server) => rows.find(r => r.holder.wallet === 'F')!.verdict
       // What the browser has: the snapshot's holders, ranked at the snapshot's close price.
-      const browser = f(rank(snap.holders, ctx, DEFAULT_RULES))
+      const browser = f(rank(snap.holders, ctx, RULES))
       expect(browser.entry).toBeCloseTo(f(server).entry!, 12)
       expect(browser.lossSol).toBeCloseTo(f(server).lossSol, 6)
       expect(browser.eligible).toBe(f(server).eligible)
@@ -202,7 +205,7 @@ describe('LiveUniverse polling', () => {
     const s = await store()
     if (opts.settled) await s.setMeta({ lastSettledRound: 1 })
     const snap = await buildSnapshot(s, input(at))
-    if (opts.settled) snap.results = [{ round: 1, at, potBefore: 0, split: snap.results[0]?.split ?? { payout: 0, platform: 0, burn: 0, winners: [], carry: 0 }, winners: [], status: 'rollover', sig: null }]
+    if (opts.settled) snap.results = [{ round: 1, at, potBefore: 0, split: snap.results[0]?.split ?? { payout: 0, burn: 0, platform: 0, winners: [], carry: 0 }, winners: [], status: 'rollover', sig: null }]
     u.market = new LiveMarket(snap, 0)
     return u.nextDelay()
   }

@@ -3,7 +3,7 @@ import { connection } from 'next/server'
 import { findListed } from '@/data/tokens'
 import { tokenRules } from '@/data/token-rules'
 import { demoRound } from '@/demo/rounds'
-import { IS_LIVE } from '@/live/public'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { liveRound } from '@/live/server'
 import { capOf } from '@/lib/cap'
 import { depth, shortAddress, sol } from '@/lib/format'
@@ -55,8 +55,8 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
         mark={mark}
         tag={
           <>
-            {!IS_LIVE && <span style={{ color: OG.amber }}>Demo</span>}
-            {!IS_LIVE && <span style={{ margin: '0 12px' }}>·</span>}
+            {(!IS_LIVE || PRACTICE_RUN) && <span style={{ color: OG.amber }}>{PRACTICE_RUN ? 'Practice · not $WICK · do not buy' : 'Demo'}</span>}
+            {(!IS_LIVE || PRACTICE_RUN) && <span style={{ margin: '0 12px' }}>·</span>}
             <span>{`$${token.ticker} · round ${r.round}`}</span>
           </>
         }
@@ -65,9 +65,9 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 470, paddingRight: 32 }}>
           {top ? (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', ...label }}>{`Paid when round ${r.round} ended · ${PLACE[top.place - 1]} place`}</div>
-              <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: OG.mint }}>
-                <span style={{ fontSize: 96, letterSpacing: -5 }}>{`+${sol(top.sol)}`}</span>
+              <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${PLACE[top.place - 1]} place`}</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: PRACTICE_RUN ? OG.amber : OG.mint }}>
+                <span style={{ fontSize: 96, letterSpacing: -5 }}>{`${PRACTICE_RUN ? '' : '+'}${sol(top.sol)}`}</span>
                 <span style={{ marginLeft: 14, fontSize: 34, color: OG.ink2 }}>SOL</span>
               </div>
               <div style={{ display: 'flex', marginTop: 14, fontSize: 29, fontWeight: 600, lineHeight: 1.2 }}>
@@ -75,7 +75,7 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
               </div>
               {/* The left column fits about 40 mono characters: the cap note gets its own line. */}
               <div style={{ display: 'flex', flexDirection: 'column', marginTop: 22, fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>
-                <span>{`pot ${sol(r.potBefore)} SOL · ${r.winners.length} paid · ${r.split.burn > 0 ? `burn ${sol(r.split.burn)} SOL` : 'no burn'}`}</span>
+                <span>{`pot ${sol(r.potBefore)} SOL · ${r.winners.length} ${PRACTICE_RUN ? 'picked' : 'paid'} · burn ${sol(r.split.burn)} SOL`}</span>
                 {capOf(r.potBefore, r.winners, tokenRules(token)).capped[0] && (
                   <span style={{ marginTop: 6, color: OG.amber }}>1st capped at what it was down</span>
                 )}

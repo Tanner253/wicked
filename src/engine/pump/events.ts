@@ -38,6 +38,8 @@ export interface CurveTradeEvent {
   tokenAmount: bigint
   /** Unix seconds. */
   timestamp: number
+  /** Lamports of this trade that went to the coin's creator. 0 in events from before pump.fun reported it. */
+  creatorFee: bigint
 }
 
 export interface AmmTradeEvent {
@@ -53,12 +55,17 @@ export interface AmmTradeEvent {
   /** Quote token the user actually paid or received, after fees. */
   userQuoteAmount: bigint
   timestamp: number
+  /** Quote base units that went to the coin's creator. 0 when the event doesn't say. */
+  creatorFee: bigint
 }
 
 export type PumpEvent = CurveTradeEvent | AmmTradeEvent
 
 const CURVE_MIN = 8 + 32 + 8 + 8 + 1 + 32 + 8
 const AMM_MIN = 8 + 8 + 13 * 8 + 32 + 32
+/** Where the creator's cut sits, if the event is long enough to have it. */
+const CURVE_CREATOR_FEE = 8 + 209
+const AMM_CREATOR_FEE = 8 + 112 + 7 * 32 + 8
 
 /** Decode an inner-instruction payload (with the emit_cpi tag) or a bare event (without it). */
 export function decodePumpEvent(data: Uint8Array): PumpEvent | null {
@@ -67,6 +74,7 @@ export function decodePumpEvent(data: Uint8Array): PumpEvent | null {
   const u64 = (o: number) => view.getBigUint64(o, true)
   const i64 = (o: number) => Number(view.getBigInt64(o, true))
   const key = (o: number) => bs58.encode(body.subarray(o, o + 32))
+  const feeAt = (o: number) => (body.length >= o + 8 ? u64(o) : 0n)
 
   if (startsWith(body, DISC.curveTrade, 0)) {
     if (body.length < CURVE_MIN) return null
@@ -79,6 +87,7 @@ export function decodePumpEvent(data: Uint8Array): PumpEvent | null {
       isBuy: body[p + 48] === 1,
       user: key(p + 49),
       timestamp: i64(p + 81),
+      creatorFee: feeAt(CURVE_CREATOR_FEE),
     }
   }
 
@@ -95,6 +104,7 @@ export function decodePumpEvent(data: Uint8Array): PumpEvent | null {
       userQuoteAmount: u64(p + 104),
       pool: key(p + 112),
       user: key(p + 144),
+      creatorFee: feeAt(AMM_CREATOR_FEE),
     }
   }
   return null

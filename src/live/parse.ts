@@ -145,6 +145,13 @@ function pumpEvents(tx: RawTransaction, keys: string[]): PumpEvent[] {
   return out
 }
 
+/** SOL the coin's creator earned from the trades in a transaction. */
+export function creatorFeesIn(tx: RawTransaction, mint: string): number {
+  if (!tx.meta || tx.meta.err != null) return 0
+  const fees = pumpEvents(tx, accountKeys(tx)).map(e => (toTrade(e, mint) ? e.creatorFee : 0n))
+  return Number(fees.reduce((a, b) => a + b, 0n)) / 1e9
+}
+
 /** Sum of each owner's balance of `mint` in base units. */
 function balancesByOwner(list: RawTokenBalance[] | null | undefined, mint: string): Map<string, bigint> {
   const map = new Map<string, bigint>()

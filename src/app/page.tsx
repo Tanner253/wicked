@@ -4,10 +4,12 @@ import Link from 'next/link'
 import { FeaturedTokens, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
 import { HeroLive } from '@/components/home/HeroLive'
 import { Scenario } from '@/components/home/Scenario'
+import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
+import { WICK_FEE_BURN_PCT } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { tokenRules } from '@/data/token-rules'
-import { IS_LIVE, LIVE_TOKEN } from '@/live/public'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { ART } from '@/lib/brand'
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
@@ -67,7 +69,7 @@ export default function Home() {
                 <span className="hidden sm:inline">Watch a round play out</span>
               </Link>
               <Link href="/tokens" className="rounded-lg border border-line-strong px-4 py-3 text-center whitespace-nowrap text-ink hover:border-ink-3 sm:px-5">
-                {IS_LIVE ? 'Live tokens' : 'Browse tokens'}
+                {PRACTICE_RUN ? 'The practice run' : IS_LIVE ? 'Live tokens' : 'Browse tokens'}
               </Link>
             </div>
           </div>
@@ -102,20 +104,38 @@ export default function Home() {
             ))}
           </ol>
         </section>
+
+        <section aria-labelledby="split-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
+          <div>
+            <h2 id="split-heading" className="display text-3xl font-semibold sm:text-4xl">
+              Every payout also burns $WICK.
+            </h2>
+            <p className="mt-4 max-w-sm text-ink-2">
+              On every token, not just ours. $WICK also burns {WICK_FEE_BURN_PCT}% of its own trading fees before its pot fills.
+              {!LAUNCHED && ' Nothing has been burned yet: $WICK hasn’t launched.'}
+            </p>
+            <Link href="/tokenomics" className="mt-2 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
+              Where every fee goes →
+            </Link>
+          </div>
+          <SplitBar />
+        </section>
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <section aria-labelledby="now-heading" className="border-t border-line py-14">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className={`font-mono text-[11px] tracking-wider uppercase ${IS_LIVE ? 'text-accent-text' : 'text-amber'}`}>
-                {IS_LIVE ? 'Live on Solana' : 'Demo · simulated by the real rules engine'}
+              <p className={`font-mono text-[11px] tracking-wider uppercase ${LAUNCHED ? 'text-accent-text' : 'text-amber'}`}>
+                {PRACTICE_RUN ? 'Practice run · real trades, pretend payouts' : IS_LIVE ? 'Live on Solana' : 'Demo · simulated by the real rules engine'}
               </p>
               <h2 id="now-heading" className="display mt-2 text-3xl font-semibold sm:text-4xl">
                 Right now
               </h2>
               <p className="mt-3 max-w-2xl text-ink-2">
-                {IS_LIVE
+                {PRACTICE_RUN
+                  ? `Another project’s coin, $${LIVE_TOKEN?.ticker}, run through $WICK’s rules on its real trades: who is in line, and who each round would have paid. Nothing is sent. Do not buy it for us.`
+                  : IS_LIVE
                   ? 'The live token as it stands: its pot, the wallets in line, and every payout so far.'
                   : 'Six made-up tokens. Each picked how it pays (how many winners, how often), all under the same anti-manipulation rules. On each, the deepest qualifying wallets are paid when its timer hits 0:00.'}
               </p>
@@ -137,13 +157,13 @@ export default function Home() {
             <HeroLive />
             <div>
               <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h3 className="display text-2xl font-semibold sm:text-3xl">Latest payouts</h3>
+                <h3 className="display text-2xl font-semibold sm:text-3xl">{PRACTICE_RUN ? 'Latest practice rounds' : 'Latest payouts'}</h3>
                 <Link href="/winners" className="inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
                   All winners →
                 </Link>
               </div>
               <p className="mt-3 max-w-lg text-ink-2">
-                Every round lists who was paid, how far down they were and what they got in total. Winners sit out the next round, so the pot keeps moving.
+                {PRACTICE_RUN ? 'Every round lists who it would have paid, how far down they were and what they would have got.' : 'Every round lists who was paid, how far down they were and what they got in total.'} Winners sit out the next round, so the pot keeps moving.
               </p>
               <div className="mt-6">
                 <RecentPayouts />

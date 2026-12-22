@@ -17,6 +17,8 @@ describe('pump.fun bonding-curve TradeEvent (real mainnet tx)', () => {
       solAmount: 171_255_251n,
       tokenAmount: 4_812_650_913_285n,
       timestamp: 1_797_756_744,
+      // 0.3% of the trade, as pump.fun charges for the creator at this market cap.
+      creatorFee: 513_766n,
     })
   })
 

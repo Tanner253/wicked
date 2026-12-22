@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, describeRules, parseSettings, rulesFor, type ListingSettings } from './listing'
+import { DEFAULT_SETTINGS, SETTING_OPTIONS, describeRules, parseSettings, rulesFor, wickRules, type ListingSettings } from './listing'
 import { splitPot } from './payout'
 import { DEFAULT_RULES } from './rules'
 
@@ -9,8 +9,7 @@ function* everySetting(): Generator<ListingSettings> {
     for (const split of o.split)
       for (const roundMinutes of o.roundMinutes)
         for (const holdMinutes of o.holdMinutes)
-          for (const burnPct of o.burnPct)
-            for (const minBalance of o.minBalance) yield { winners, split, roundMinutes, holdMinutes, burnPct, minBalance }
+          for (const minBalance of o.minBalance) yield { winners, split, roundMinutes, holdMinutes, minBalance }
 }
 
 describe('listing settings', () => {
@@ -19,7 +18,7 @@ describe('listing settings', () => {
     expect(rulesFor(DEFAULT_SETTINGS)).toEqual(DEFAULT_RULES)
   })
 
-  it('can never loosen a rule that stops manipulation, or change the platform share', () => {
+  it('can never loosen a rule that stops manipulation, or change the burn and platform shares', () => {
     for (const s of everySetting()) {
       const r = rulesFor(s)
       expect(r.minHoldMinutes).toBeGreaterThanOrEqual(DEFAULT_RULES.minHoldMinutes)
@@ -27,6 +26,7 @@ describe('listing settings', () => {
       expect(r.minLossSol).toBe(DEFAULT_RULES.minLossSol)
       expect(r.closeWindowMinutes).toBe(DEFAULT_RULES.closeWindowMinutes)
       expect(r.payoutPct).toBe(DEFAULT_RULES.payoutPct)
+      expect(r.burnPct).toBe(DEFAULT_RULES.burnPct)
       expect(r.platformPct).toBe(DEFAULT_RULES.platformPct)
     }
   })
@@ -40,19 +40,20 @@ describe('listing settings', () => {
       for (let paid = 1; paid <= s.winners; paid++) {
         const split = splitPot(2, paid, r)
         const toWinners = split.winners.reduce((a, b) => a + b, 0)
-        expect(toWinners + split.platform + split.burn).toBeCloseTo(split.payout, 9)
+        expect(toWinners + split.burn + split.platform).toBeCloseTo(split.payout, 9)
         expect(split.payout + split.carry).toBeCloseTo(2, 9)
-        if (s.burnPct === 0) expect(split.burn).toBe(0)
       }
     }
   })
 
   it('reads settings from JSON and rejects anything off the menu', () => {
     expect(parseSettings(undefined)).toEqual({ settings: DEFAULT_SETTINGS, errors: [] })
-    expect(parseSettings({ winners: 5, split: 'even', burnPct: 0 }).settings).toMatchObject({ winners: 5, split: 'even', burnPct: 0, roundMinutes: 15 })
+    expect(parseSettings({ winners: 5, split: 'even' }).settings).toMatchObject({ winners: 5, split: 'even', roundMinutes: 15 })
     expect(parseSettings({ holdMinutes: 5 }).errors[0]).toMatch(/holdMinutes must be one of 15, 30, 60/)
     expect(parseSettings({ minBalance: 10 }).errors).toHaveLength(1)
     expect(parseSettings({ minLossSol: 0 }).errors[0]).toMatch(/Unknown listing setting "minLossSol"/)
+    // Every listing burns the same share: a creator can't pick another.
+    expect(parseSettings({ burnPct: 0 }).errors[0]).toMatch(/Unknown listing setting "burnPct"/)
     expect(parseSettings([1]).errors).toHaveLength(1)
     expect(parseSettings({ constructor: 1 }).errors).toHaveLength(1)
     expect(parseSettings(JSON.parse('{"toString": 1}')).errors).toHaveLength(1)
@@ -61,7 +62,8 @@ describe('listing settings', () => {
   })
 
   it('describes rules in short labels', () => {
-    expect(describeRules(DEFAULT_RULES)).toEqual(['3 winners, split 60/25/15', '15-min rounds', 'hold 15 min', '8% burn', 'min bag 1K tokens'])
-    expect(describeRules(rulesFor({ winners: 1, burnPct: 0 }))[0]).toBe('1 winner a round')
+    expect(describeRules(DEFAULT_RULES)).toEqual(['3 winners, split 60/25/15', '15-min rounds', 'hold 15 min', '8% of payouts burn $WICK', 'min bag 1K tokens'])
+    expect(describeRules(rulesFor({ winners: 1 }))[0]).toBe('1 winner a round')
+    expect(describeRules(wickRules())).toContain('15% of fees burn $WICK')
   })
 })

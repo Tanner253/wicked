@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import type { MarketView, PaidWinner, RoundResult } from '@/data/view'
 import type { Rules } from '@/engine/rules'
-import { solscanTx } from '@/live/public'
+import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { capOf } from '@/lib/cap'
 import { ago, pct, sol } from '@/lib/format'
+import { GOT } from '@/lib/got'
 import { nameOf, type NameMode } from './names'
 
 const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
@@ -42,7 +43,7 @@ export function PayoutList({
               <span className="text-ink-3">· {ago(market.now - r.at)}</span>
               {slug && r.winners.length > 0 && (
                 <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} className="-my-3 ml-1 inline-flex min-h-11 items-center px-1 normal-case tracking-normal text-accent-text hover:underline">
-                  share →
+                  {PRACTICE_RUN ? 'details' : 'share'} →
                 </Link>
               )}
             </p>
@@ -64,13 +65,14 @@ export function PayoutList({
                     </span>
                     <span className="ml-2 font-mono text-xs text-red">{pct(w.drawdownPct)}</span>
                   </span>
-                  <span className="shrink-0 font-mono text-sm text-mint tabular">
+                  <span className={`shrink-0 font-mono text-sm tabular ${GOT}`}>
                     {capOf(r.potBefore, r.winners, market.rules).capped[i] && (
                       <span className="mr-2 text-[11px] text-amber" title="Paid what this wallet was down, less than its place’s share">
                         capped
                       </span>
                     )}
-                    +{sol(w.sol)} <span className="text-ink-3">SOL</span>
+                    {PRACTICE_RUN ? 'would get ' : '+'}
+                    {sol(w.sol)} <span className="text-ink-3">SOL</span>
                   </span>
                 </li>
               ))}
@@ -122,7 +124,7 @@ function Proof({ r }: { r: RoundResult }) {
       </a>
     )
   }
-  if (r.status) return <span className="text-ink-2">none, nothing was sent</span>
+  if (r.status) return <span className="text-ink-2">{PRACTICE_RUN ? 'practice run, nothing was sent' : 'none, nothing was sent'}</span>
   return <span className="text-amber">demo data, no transaction</span>
 }
 
@@ -134,12 +136,10 @@ function Breakdown({ r, rules }: { r: RoundResult; rules: Rules }) {
         <dt className="inline">winners </dt>
         <dd className="inline text-ink-2">{sol(r.winners.reduce((s, w) => s + w.sol, 0))} SOL</dd>
       </div>
-      {rules.burnPct > 0 && (
-        <div>
-          <dt className="inline">to buy back and burn </dt>
-          <dd className="inline text-ink-2">{sol(r.split.burn)} SOL</dd>
-        </div>
-      )}
+      <div>
+        <dt className="inline">to buy and burn $WICK </dt>
+        <dd className="inline text-ink-2">{sol(r.split.burn)} SOL</dd>
+      </div>
       <div>
         <dt className="inline">platform </dt>
         <dd className="inline text-ink-2">{sol(r.split.platform)} SOL</dd>

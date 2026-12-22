@@ -1,5 +1,5 @@
 import { applyReward, applyTrade, applyTransfer, matureHolder, newHolder } from '@/engine/ledger'
-import { splitPot, type PotSplit } from '@/engine/payout'
+import { splitFees, splitPot, type PotSplit } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
 import { rank, winners, type Ranked } from '@/engine/ranking'
 import { DEFAULT_RULES, type Rules } from '@/engine/rules'
@@ -34,6 +34,15 @@ export interface Wallet {
   persona: PersonaKey
 }
 
+/**
+ * How much burn share builds up before a buyback. Live waits for MIN_BURN_SOL
+ * (0.2 SOL unless set); the demo's market is small, so it waits for less.
+ */
+const DEMO_MIN_BURN_SOL = 0.02
+
+/** How many trades the chart and the trade feed can reach back. */
+const TRADES_KEPT = 600
+
 export type FeedKind = 'buy' | 'sell' | 'send' | 'payout' | 'rollover'
 
 export interface FeedItem {
@@ -56,6 +65,8 @@ export interface RoundResult {
   round: number
   at: number
   potBefore: number
+  /** The closing price the round was ranked at. */
+  price?: number
   split: PotSplit
   winners: PaidWinner[]
   /** Live rounds only: how the round ended, and the payout transaction. */
@@ -117,6 +128,9 @@ export class DemoMarket {
   volumeSol = 0
   paidOutSol = 0
   burnedTokens = 0
+  feesSol = 0
+  burnSpentSol = 0
+  burnOwedSol = 0
   readonly startPrice: number
 
   /** Every wallet's ledger. Written only through setHolder, so ranked() knows when to re-rank. */
@@ -128,6 +142,9 @@ export class DemoMarket {
   /** Each wallet's latest market buys, oldest first, so charts can mark where it got in. */
   private readonly buyLog = new Map<string, { at: number; sol: number }[]>()
   feed: FeedItem[] = []
+  /** Every buy and sell, newest first. */
+  trades: { id: string; at: number; wallet: string | null; side: Side; sol: number; buyback?: true }[] = []
+  private tradeSeq = 0
   results: RoundResult[] = []
   lastLine: SettledLine | null = null
 
@@ -280,7 +297,10 @@ export class DemoMarket {
     this.crowd()
     this.personas()
     if (this.now % (15 * SEC) === 0) this.samplePrice()
-    if (this.now % MIN === 0) this.mature()
+    if (this.now % MIN === 0) {
+      this.mature()
+      this.buyBack()
+    }
     if (this.now >= this.roundEndsAt) this.settle()
   }
 
@@ -418,9 +438,29 @@ export class DemoMarket {
     if (this.rng.chance(this.pumping ? 0.08 : 0.015)) this.trade(this.holderBuyer(), 'buy', this.rng.logBetween(0.15, 1.5))
     // The rest of the market trades back and forth too, busiest in a pump. It doesn't move the price, but it pays fees.
     const churn = this.curve.virtualSol * 0.004 * this.rng.between(0.3, 1.7) * (this.pumping ? 3 : 1)
-    this.pot += churn * DEMO_FEE_TO_POT
+    this.earn(churn * DEMO_FEE_TO_POT)
     this.volumeSol += churn
     if (this.bleeding && this.rng.chance(0.01)) this.capitulate()
+  }
+
+  /** A creator fee arriving: on $WICK the fee burn comes off before the pot gets the rest. */
+  private earn(fee: number): void {
+    const { pot, burn } = splitFees(fee, this.rules)
+    this.pot += pot
+    this.burnOwedSol += burn
+    this.feesSol += fee
+  }
+
+  /** Buys $WICK with the burn share and burns it, once enough has built up. */
+  private buyBack(): void {
+    const sol = this.burnOwedSol
+    // Only $WICK is bought. What other listings set aside is for it too, but each demo market runs on its own,
+    // so theirs only adds up.
+    if (!this.rules.feeBurnPct || sol < DEMO_MIN_BURN_SOL) return
+    this.burnedTokens += this.curve.buy(sol)
+    this.burnSpentSol += sol
+    this.burnOwedSol = 0
+    this.markTrade(null, 'buy', sol, true)
   }
 
   /**
@@ -432,8 +472,9 @@ export class DemoMarket {
     const c = this.curve
     if (!(sol > 0) || sol >= c.virtualSol * 0.5) return
     const gross = c.sell((c.virtualSol * c.virtualTokens) / (c.virtualSol - sol) - c.virtualTokens)
-    this.pot += gross * DEMO_FEE_TO_POT
+    this.earn(gross * DEMO_FEE_TO_POT)
     this.volumeSol += gross
+    this.markTrade(null, 'sell', gross)
   }
 
   /** A holder gives up and sells out: usually one still in profit, sometimes anyone. */
@@ -518,7 +559,7 @@ export class DemoMarket {
     // Nobody is paid more than the loss the rules counted, less what it was paid before; the rest stays in the pot.
     const split = splitPot(this.pot, top.length, this.rules, top.map(r => r.verdict.lossSol))
 
-    // Winners are paid in SOL, as they are live; only the burn share buys the token.
+    // Winners are paid in SOL, as they are live.
     const paid: PaidWinner[] = top.map((row, i) => {
       const sol = split.winners[i]
       this.setHolder(row.holder.wallet, applyReward(this.holders.get(row.holder.wallet)!, 0, this.round, sol))
@@ -528,11 +569,11 @@ export class DemoMarket {
     const start = Math.max(0, this.prices.findLastIndex(p => p.at <= from))
     const points = this.prices.slice(start).filter(p => p.at < to)
     this.lastLine = { round: this.round, at: this.now, pot: potBefore, price: this.closePrice, points, ranked, paid, split }
-    this.burnedTokens += this.curve.buy(split.burn)
     this.paidOutSol += paid.reduce((s, w) => s + w.sol, 0)
     this.pot = split.carry
+    this.burnOwedSol += split.burn
 
-    this.results = [{ round: this.round, at: this.now, potBefore, split, winners: paid }, ...this.results].slice(0, 20)
+    this.results = [{ round: this.round, at: this.now, potBefore, price: this.lastLine.price, split, winners: paid }, ...this.results].slice(0, 20)
     this.log(
       paid.length ? 'payout' : 'rollover',
       paid.length
@@ -569,17 +610,18 @@ export class DemoMarket {
     if (side === 'buy') {
       sol = amount
       tokens = this.curve.buy(sol * (1 - DEMO_FEE_TO_POT))
-      this.pot += sol * DEMO_FEE_TO_POT
+      this.earn(sol * DEMO_FEE_TO_POT)
     } else {
       tokens = Math.min(amount, before.balance)
       if (!(tokens > 0)) return
       const gross = this.curve.sell(tokens)
-      this.pot += gross * DEMO_FEE_TO_POT
+      this.earn(gross * DEMO_FEE_TO_POT)
       sol = gross * (1 - DEMO_FEE_TO_POT)
     }
     this.volumeSol += sol
     const id = `t${++this.feedSeq}`
     this.setHolder(wallet, applyTrade(before, { id, wallet, side, tokens, sol, at: this.now, venue: 'curve' }))
+    this.markTrade(wallet, side, sol)
     if (side === 'buy') {
       const log = this.buyLog.get(wallet) ?? []
       log.push({ at: this.now, sol })
@@ -589,6 +631,10 @@ export class DemoMarket {
     if (persona !== 'crowd' || sol >= 1) {
       this.log(side, `${side === 'buy' ? 'bought' : 'sold'} ${fmt(sol)} SOL`, wallet)
     }
+  }
+
+  private markTrade(wallet: string | null, side: Side, sol: number, buyback = false): void {
+    this.trades = [{ id: `m${++this.tradeSeq}`, at: this.now, wallet, side, sol, ...(buyback ? { buyback: true as const } : {}) }, ...this.trades].slice(0, TRADES_KEPT)
   }
 
   private send(from: string, to: string, tokens: number): void {

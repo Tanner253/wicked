@@ -95,7 +95,7 @@ export function LaunchForm() {
   const round = rules.roundMinutes
   const hold = rules.minHoldMinutes
   const example = splitPot(1, shares.length, rules).winners
-  const holdersPct = 100 - rules.platformPct - rules.burnPct
+  const holdersPct = 100 - rules.burnPct - rules.platformPct
   const hue = [...(ticker || 'WICK')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
 
   const submit = (e: FormEvent) => {
@@ -211,14 +211,6 @@ export function LaunchForm() {
             label={m => `${m} min`}
             hint="Shorter rounds pay smaller pots more often."
           />
-          <Choice
-            legend="Buyback and burn"
-            options={SETTING_OPTIONS.burnPct}
-            value={settings.burnPct}
-            onChange={set('burnPct')}
-            label={p => `${p}%`}
-            hint={settings.burnPct ? `${settings.burnPct}% of each payout buys your token back and burns it. It comes out of what holders get.` : 'No burn: holders get it all, after the platform share.'}
-          />
           <div className="grid gap-6 border-t border-line pt-5">
             <p className="text-xs text-ink-3">Stricter limits, if you want them. The defaults are the floor.</p>
             <Choice
@@ -245,8 +237,8 @@ export function LaunchForm() {
             Preview listing
           </button>
           <p className="text-xs text-ink-3">
-            Planned: no listing fee. Each paying round pays out up to {R.payoutPct}% of the pot: {holdersPct}% of that to holders, {rules.platformPct}% to the platform
-            {rules.burnPct ? `, ${rules.burnPct}% to buyback-and-burn` : ''}.
+            Planned: no listing fee. Each paying round pays out up to {R.payoutPct}% of the pot: {holdersPct}% of that to holders, {rules.burnPct}% buys and burns $WICK, and {rules.platformPct}%
+            goes to the platform.
           </p>
         </div>
 
@@ -314,7 +306,7 @@ export function LaunchForm() {
                   </span>
                 ))}
                 <span className="flex justify-between text-ink-3">
-                  <span>burn · platform</span>
+                  <span>burns $WICK · platform</span>
                   <span className="tabular">
                     {sol(splitPot(1, shares.length, rules).burn)} · {sol(splitPot(1, shares.length, rules).platform)} SOL
                   </span>

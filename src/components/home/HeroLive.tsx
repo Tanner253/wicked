@@ -6,8 +6,9 @@ import { FEATURED_SLUG } from '@/data/tokens'
 import { splitPot } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
 import { axisLabels, chartFrom, chartGeometry } from '@/lib/chart'
-import { IS_LIVE } from '@/live/public'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { clock, pct, shortAddress, sol } from '@/lib/format'
+import { GOT, got } from '@/lib/got'
 
 const W = 480
 const H = 190
@@ -49,7 +50,7 @@ export function HeroLive() {
       <header className="flex items-baseline justify-between border-b border-line px-4 py-3 font-mono text-xs">
         <span className="text-ink-2">
           <span className="text-ink">${listing.token.ticker}</span> · round {m.round}
-          {!IS_LIVE && <span className="ml-2 rounded bg-amber/15 px-1.5 py-0.5 text-[11px] text-amber">demo</span>}
+          {(!IS_LIVE || PRACTICE_RUN) && <span className="ml-2 rounded bg-amber/15 px-1.5 py-0.5 text-[11px] text-amber">{PRACTICE_RUN ? 'practice, not ours' : 'demo'}</span>}
         </span>
         <span className="text-ink-3">
           pays in <span className="text-sm text-amber tabular">{clock(m.displayMsLeft)}</span>
@@ -137,7 +138,7 @@ export function HeroLive() {
                 {capped[i] && <span className="ml-2 text-[11px] text-amber">capped</span>}
               </span>
               <span className="text-red tabular">{pct(r.verdict.drawdownPct)}</span>
-              <span className="w-[5.5rem] text-right text-mint tabular">+{sol(pay[i] ?? 0)}</span>
+              <span className={`w-[5.5rem] text-right tabular ${GOT}`}>{got(pay[i] ?? 0)}</span>
             </li>
           ))}
         </ol>

@@ -28,11 +28,13 @@ export interface HealthInput {
   /** Why payouts can't be made at all, if they can't. */
   chainError: string | null
   listingErrors: readonly string[]
-  /** Trades are delivered as they happen, not only polled for. */
+  /** Transactions are read in bulk, or delivered by a webhook: a busy coin won't outrun the polls. */
   webhook: boolean
   /** TOPBLAST_EXCLUDE names at least one wallet. */
   launcherKnown: boolean
   reserveSol: number
+  /** SOL a buyback waits for. */
+  minBurnSol: number
 }
 
 const MIN = 60_000
@@ -72,12 +74,12 @@ export function findProblems(h: HealthInput): Problem[] {
   } else if (!meta.historyDone) {
     // Once rounds have settled, this only comes back when more transactions arrived than the polls could keep up with.
     const again = meta.lastSettledRound > 0
-    add('history', paying && again, again ? 'The coin had more transactions than the polls could keep up with, so rounds wait while they catch up. Check the webhook is delivering.' : 'Older trades are still being imported. Rounds wait for them.')
+    add('history', paying && again, again ? 'The coin had more transactions than the polls could keep up with, so rounds wait while they catch up. See how they are read in /api/live/status.' : 'Older trades are still being imported. Rounds wait for them.')
   }
 
   if (paying) {
     if (meta.feeShared && !h.launcherKnown) add('exclude', true, 'TOPBLAST_EXCLUDE is empty, so the wallet that launched the coin could be paid. No round is paid until it is set to that wallet.')
-    if (!h.webhook) add('webhook', false, "HELIUS_WEBHOOK_SECRET is not set, so trades are only polled for. A busy coin, or somebody spamming it, can outrun the polls and hold payouts up.")
+    if (!h.webhook) add('webhook', false, 'Transactions are read one by one and no webhook delivers them, so a busy coin, or somebody spamming it, can outrun the polls and hold payouts up. A Helius Developer plan (or higher) reads them in bulk.')
     if (meta.feeWalkAt && now - meta.feeWalkAt > 15 * MIN) add('fees-behind', false, `Creator fees other people released haven't all been added to the pot: the payout wallet has had more transactions than could be gone through in ${Math.round((now - meta.feeWalkAt) / MIN)} minutes.`)
     const endsAt = roundEnd(due, meta.start, rules.roundMinutes)
     if (due > 0 && meta.lastSettledRound < due && now - endsAt > LATE_MS) {
@@ -92,7 +94,7 @@ export function findProblems(h: HealthInput): Problem[] {
     else if (meta.feeRouteProblem) add('route', true, `Creator fees can't reach the payout wallet: ${meta.feeRouteProblem}.`)
     if (meta.claim && now - meta.claim.sentAt > 10 * MIN) add(`claim-stuck:${meta.claim.sig}`, true, `A fee claim has been unsettled for ${Math.round((now - meta.claim.sentAt) / MIN)} minutes: ${meta.claim.sig}`)
     if (meta.burn && now - meta.burn.sentAt > 10 * MIN) add(`burn-stuck:${meta.burn.sig}`, false, `A ${meta.burn.stage === 'buy' ? 'buyback' : 'burn'} has been unsettled for ${Math.round((now - meta.burn.sentAt) / MIN)} minutes: ${meta.burn.sig}`)
-    if (meta.burnOwedSol > 0.1 && failedAt('burn')) add('burn', false, `The buyback isn't going through, and ${sol(meta.burnOwedSol)} is waiting for it.${because('burn')}`)
+    if (meta.burnOwedSol > 1.5 * h.minBurnSol && failedAt('burn')) add('burn', false, `The buyback isn't going through, and ${sol(meta.burnOwedSol)} is waiting for it.${because('burn')}`)
     if (meta.walletSol != null && meta.walletSpareSol != null) {
       const spare = meta.walletSpareSol
       if (spare < -1e-6) add('wallet-short', true, `The payout wallet holds ${sol(meta.walletSol)}, which is ${sol(-spare)} less than it owes the pot and the buyback. Payouts are cut to what is there. Top it up, and check what took the SOL.`)

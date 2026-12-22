@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { backfill, type SignatureSource } from './backfill'
 import type { RawTransaction } from './parse'
 import { MemoryStore } from './store'
+import { newWallet } from './testing'
 
 const MINT = 'So11111111111111111111111111111111111111112'
 
@@ -228,6 +229,61 @@ describe('backfill', () => {
     const calls = await runUntilDone(store, chain)
     expect(calls).toBeGreaterThan(1)
     expect(chain.fetchedOnceEach()).toBe(true)
+  })
+
+  it('stores in order while it fetches ahead, and picks up where time ran out', async () => {
+    const store = new MemoryStore()
+    const chain = new FakeChain()
+    chain.add(5_300)
+    const inserted: number[] = []
+    const mark = store.markSeen.bind(store)
+    store.markSeen = async sigs => {
+      inserted.push(...sigs.map(s => chain.sigs.indexOf(s)))
+      return mark(sigs)
+    }
+    let atOnce = 0
+    let most = 0
+    let lots = 0
+    /** Later lots come back sooner, and the fourth runs out of time half-way. */
+    const bulk: SignatureSource['transactions'] = async (_, rows) => {
+      const n = ++lots
+      most = Math.max(most, ++atOnce)
+      await new Promise(r => setTimeout(r, Math.max(1, 30 - n * 8)))
+      const tried = n === 4 ? Math.floor(rows.length / 2) : rows.length
+      const found = new Map<string, RawTransaction>()
+      for (const r of rows.slice(0, tried)) found.set(r.signature, (await chain.transaction(r.signature))!)
+      atOnce--
+      return { found, tried }
+    }
+    Object.assign(chain, { transactions: bulk })
+    const run = () => backfill(store, chain, MINT, { maxFetch: 100_000 })
+    expect(await run()).toMatchObject({ historyDone: false })
+    expect(most).toBeGreaterThan(1)
+    // Nothing after the row it stopped at is stored, though it may have been fetched.
+    expect(inserted).toEqual([...inserted].sort((a, b) => b - a))
+    expect(await run()).toMatchObject({ historyDone: true, caughtUp: true })
+    expect([...new Set(inserted)].length).toBe(5_300)
+    expect(inserted).toHaveLength(5_300)
+  })
+
+  it('tells about the transactions that changed the ledger, once each', async () => {
+    const store = new MemoryStore()
+    const chain = new FakeChain()
+    chain.add(30)
+    const read = chain.transaction.bind(chain)
+    const buyer = newWallet()
+    chain.transaction = async s => {
+      const tx = (await read(s))!
+      if (!['sig7', 'sig21'].includes(s)) return tx
+      const [pre, post] = s === 'sig7' ? ['0', '5000000'] : ['5000000', '9000000']
+      const held = (amount: string) => [{ accountIndex: 0, mint: MINT, owner: buyer, uiTokenAmount: { amount, decimals: 6 } }]
+      return { ...tx, meta: { ...tx.meta!, preTokenBalances: held(pre), postTokenBalances: held(post) } }
+    }
+    const news: string[] = []
+    const onNew = async (txs: RawTransaction[]) => void news.push(...txs.map(t => t.transaction.signatures[0]))
+    await backfill(store, chain, MINT, { maxFetch: 1_000, onNew })
+    await backfill(store, chain, MINT, { maxFetch: 1_000, onNew })
+    expect(news).toEqual(['sig21', 'sig7'])
   })
 
   it('then fetches only what is new, and a quiet call costs one listing', async () => {

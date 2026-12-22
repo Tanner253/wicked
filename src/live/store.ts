@@ -25,9 +25,10 @@ export interface LiveMeta {
   lastSettledRound: number
   /**
    * SOL in the payout wallet that belongs to holders: creator fees claimed so
-   * far, minus what has been paid out. Anything else in that wallet (the
-   * creator's own SOL, the platform share when no platform wallet is set) is
-   * never counted, so it can never be paid out by mistake.
+   * far, less the burn shares and what has been paid out. Anything else in that
+   * wallet (the creator's own SOL, the reserve, the platform
+   * share when no platform wallet is set) is never counted, so it can
+   * never be paid out by mistake.
    */
   potSol: number
   paidOutSol: number
@@ -39,8 +40,12 @@ export interface LiveMeta {
   lastTradeAt: number | null
   /** Newest round whose payout has been taken out of potSol. */
   lastAccountedRound: number
-  /** SOL set aside from payouts for buying the token back and burning it. */
+  /** SOL set aside for buying the token back and burning it: from fees as they arrive, and from each payout. */
   burnOwedSol: number
+  /** SOL spent on buybacks so far. */
+  burnSpentSol: number
+  /** Creator fees that have reached the payout wallet, before the burn share came off. */
+  feesSol: number
   /** Tokens bought back but not yet burned. */
   unburnedTokens: number
   /** A fee claim that was signed and maybe sent, not yet measured. */
@@ -99,6 +104,8 @@ export interface LiveMeta {
   feeTopSlot: number
   feeBefore: string | null
   feeWalkAt: number
+  /** These books are pretend: kept by a practice run (practice.ts), so nothing may ever be paid from them. */
+  practiceRun?: boolean
   /** The last check of the leaders' token accounts (audit.ts) ran out of time, so the next tick goes on with it. */
   auditBehind: boolean
 }
@@ -128,6 +135,10 @@ export interface MetaGuard {
   notClaimed?: string
   /** Only while no burn is pending. */
   noBurn?: boolean
+  /** Only while at least this much SOL is set aside for a buyback. */
+  burnOwedAtLeast?: number
+  /** Only while at least this many bought tokens wait to be burned. */
+  unburnedAtLeast?: number
   /** Only while lastSyncAt is before this. */
   syncedBefore?: number
   /** Only while pendingFeesAt is before this. */
@@ -181,7 +192,7 @@ export interface RoundDoc {
   receipt?: string | null
 }
 
-export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'unburnedTokens'
+export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'burnSpentSol' | 'feesSol' | 'unburnedTokens'
 
 export interface LiveStore {
   /** Reads the meta document, creating it with `start` (and the round length) if this is the first call. */
@@ -201,6 +212,8 @@ export interface LiveStore {
    * Worked out by the database, so only one point per slot is sent back.
    */
   pricePoints(from: number, to: number, bucketMs: number): Promise<PricePoint[]>
+  /** The latest buys and sells, newest first. */
+  recentTrades(limit: number): Promise<LedgerEvent[]>
   /** The last buy or sell at or before `at`, of at least `minSol` SOL when given. */
   lastTradeAt(at: number, minSol?: number): Promise<LedgerEvent | null>
   /**
@@ -280,6 +293,8 @@ export const emptyMeta = (start: number, roundMinutes?: number): LiveMeta => ({
   lastTradeAt: null,
   lastAccountedRound: 0,
   burnOwedSol: 0,
+  burnSpentSol: 0,
+  feesSol: 0,
   unburnedTokens: 0,
   claim: null,
   claimedSigs: [],
@@ -319,6 +334,8 @@ export function metaGuardHolds(meta: LiveMeta, guard: MetaGuard): boolean {
   if (guard.noClaim && meta.claim != null) return false
   if (guard.notClaimed != null && meta.claimedSigs?.includes(guard.notClaimed)) return false
   if (guard.noBurn && meta.burn != null) return false
+  if (guard.burnOwedAtLeast != null && !(meta.burnOwedSol >= guard.burnOwedAtLeast)) return false
+  if (guard.unburnedAtLeast != null && !(meta.unburnedTokens >= guard.unburnedAtLeast)) return false
   if (guard.syncedBefore != null && !(meta.lastSyncAt < guard.syncedBefore)) return false
   if (guard.feesCheckedBefore != null && !(meta.pendingFeesAt < guard.feesCheckedBefore)) return false
   if (guard.walletCheckedBefore != null && !(meta.walletCheckedAt < guard.walletCheckedBefore)) return false
@@ -378,6 +395,9 @@ export class MemoryStore implements LiveStore {
     const last = new Map<number, LedgerEvent>()
     for (const t of trades) last.set(Math.floor(t.at / bucketMs), t)
     return [...last.values()].map(t => ({ at: t.at, price: t.sol / t.tokens }))
+  }
+  async recentTrades(limit: number) {
+    return [...this.events.values()].filter(e => isTrade(e) && e.tokens > 0).sort((a, b) => b.at - a.at || newestFirst(a, b)).slice(0, limit).map(clone)
   }
   async lastTradeAt(at: number, minSol?: number) {
     const hit = [...this.events.values()].filter(e => isTrade(e) && e.at <= at && (minSol == null || e.sol >= minSol)).sort(newestFirst)[0]

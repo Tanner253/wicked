@@ -2,6 +2,7 @@ import { DEFAULT_RULES } from '@/engine/rules'
 import { firstRoundStart } from './clock'
 import { ingest } from './ingest'
 import { beganIn, type RawTransaction } from './parse'
+import { fetchEach, type Fetched } from './pool'
 import type { LiveStore } from './store'
 
 /**
@@ -16,6 +17,13 @@ import type { LiveStore } from './store'
  *
  * Signatures already processed are skipped without fetching, so a quiet
  * minute costs one getSignaturesForAddress call.
+ *
+ * The list says what exists; what each row did is then fetched up to a thousand
+ * at a time (RawRpc.transactions), the next few lots while this one is being
+ * stored. That matters because a coin's list isn't all trades: anybody can send
+ * empty transactions that name the coin, and one bot is enough to make them
+ * outnumber the trades a hundred to one. They are read, found empty, and leave
+ * nothing behind but a small mark that expires.
  *
  * A forward walk that processes everything up to the newest signature proves
  * the ledger is complete to the moment it listed, so it raises
@@ -51,6 +59,8 @@ export interface SignatureSource {
   /** The node's slot and that slot's time, unix ms. */
   tip(): Promise<{ slot: number; at: number }>
   transaction(signature: string): Promise<RawTransaction | null>
+  /** Listed rows of one address, many at a time, front to back until `stopAt`. Without it they are fetched one by one. */
+  transactions?(address: string, rows: readonly SignatureInfo[], stopAt: number): Promise<Fetched>
 }
 
 export interface BackfillReport {
@@ -67,6 +77,9 @@ const PAGE = 1000
 const FORWARD_PAGES = 20
 /** A listed transaction still missing after this long was dropped by the chain, not delayed by the RPC. */
 const MISSING_AFTER_MS = 10 * 60_000
+/** Rows fetched and stored in one go, and how many lots are fetched ahead of the one being stored. */
+const LOT = 1000
+const AHEAD = 3
 /** How far Solana's clock normally trails ours. Any more, and the ledger is only complete to that clock. */
 const CLOCK_SLACK_MS = 5_000
 
@@ -96,6 +109,16 @@ interface Options {
   prove?: boolean
   /** The listing's round length, for where round 1 starts if no round has yet. */
   roundMinutes?: number
+  /** Told about transactions that changed the ledger, once each. */
+  onNew?: (txs: RawTransaction[]) => Promise<void>
+}
+
+/** Rows to fetch and store together, in this order, and what to do once all of them are stored. */
+interface Lot {
+  rows: SignatureInfo[]
+  /** Nothing comes after it. */
+  last: boolean
+  stored?: () => Promise<void>
 }
 
 export async function backfill(store: LiveStore, rpc: SignatureSource, mint: string, opts: Options = {}): Promise<BackfillReport> {
@@ -110,29 +133,57 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
   /** The transaction the coin began in was among those just fetched. */
   let sawStart = false
 
-  /** Fetches and ingests the unseen signatures within the budget, oldest first unless `order` says otherwise. True if all of them were done. */
-  const process = async (newestFirst: SignatureInfo[], order: 'oldest' | 'newest' = 'oldest'): Promise<boolean> => {
-    const ok = newestFirst.filter(s => s.err == null)
-    const known = await store.knownSignatures(ok.map(s => s.signature))
-    const unseen = ok.filter(s => !known.has(s.signature))
-    const todo = order === 'oldest' ? unseen.reverse() : unseen
-    const take = todo.slice(0, Math.max(0, budget))
-    budget -= take.length
-    let missing = 0
-    for (let i = 0; i < take.length; i += concurrency) {
-      if (Date.now() > stopAt) {
-        budget = 0
-        return false
+  const fetchRows = (rows: readonly SignatureInfo[]) =>
+    rpc.transactions ? rpc.transactions(mint, rows, stopAt) : fetchEach(rows, sig => rpc.transaction(sig), concurrency, stopAt)
+  /** Rows an earlier lot of this call already took: two pages of history share a few. */
+  const taken = new Set<string>()
+
+  /**
+   * Fetches and stores the lots `next` gives, in order, fetching a few ahead.
+   * Stops at the first one that isn't stored whole: out of budget or time, or
+   * the RPC can't show a row yet. True if every lot was.
+   */
+  const storeLots = async (next: () => Promise<Lot>): Promise<boolean> => {
+    const queue: { lot: Lot; take: SignatureInfo[]; whole: boolean; got: Promise<Fetched> }[] = []
+    let more = true
+    for (;;) {
+      while (more && queue.length < AHEAD && budget > 0 && Date.now() < stopAt) {
+        const lot = await next()
+        more = !lot.last
+        const ok = lot.rows.filter(s => s.err == null && !taken.has(s.signature))
+        const known = await store.knownSignatures(ok.map(s => s.signature))
+        const todo = ok.filter(s => !known.has(s.signature))
+        const take = todo.slice(0, budget)
+        budget -= take.length
+        for (const s of take) taken.add(s.signature)
+        const got = fetchRows(take)
+        // Looked at when its turn comes; until then a failure is not an unhandled one.
+        got.catch(() => undefined)
+        queue.push({ lot, take, whole: take.length === todo.length, got })
       }
-      const batch = take.slice(i, i + concurrency)
-      const got = await Promise.all(batch.map(s => rpc.transaction(s.signature)))
-      missing += batch.filter((s, j) => got[j] == null && !(s.blockTime && now - s.blockTime * 1000 > MISSING_AFTER_MS)).length
-      const txs = got.filter((t): t is RawTransaction => t != null)
+      const head = queue.shift()
+      if (!head) return !more
+      const { found, tried } = await head.got
+      const asked = head.take.slice(0, tried)
+      const txs = asked.map(s => found.get(s.signature)).filter((t): t is RawTransaction => t != null)
       report.fetched += txs.length
       sawStart ||= txs.some(t => beganIn(t, mint))
-      report.events += (await ingest(store, txs, mint, now, minutes)).events
+      if (txs.length > 0) {
+        const { events, changed } = await ingest(store, txs, mint, now, minutes)
+        report.events += events
+        if (changed.length > 0) await opts.onNew?.(changed)
+      }
+      const missing = asked.some(s => !found.has(s.signature) && !(s.blockTime && now - s.blockTime * 1000 > MISSING_AFTER_MS))
+      if (!head.whole || missing || tried < head.take.length) return false
+      await head.lot.stored?.()
     }
-    return take.length === todo.length && missing === 0
+  }
+
+  /** Listed rows, newest first, stored oldest first. */
+  const forward = (newestFirst: SignatureInfo[]) => {
+    const rows = [...newestFirst].reverse()
+    let i = 0
+    return storeLots(async () => ({ rows: rows.slice(i, (i += LOT)), last: i >= rows.length }))
   }
 
   /**
@@ -179,41 +230,48 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
     before = batch[batch.length - 1].signature
   }
   if (reached) {
-    const all = await process(fresh)
+    const all = await forward(fresh)
     const settled = all ? settledRow(fresh, now) : undefined
     if (settled) await store.setMeta({ backfillCursor: settled.signature })
     report.caughtUp = all
   } else if (meta.historyDone) {
     // More than FORWARD_PAGES pages behind: move the cursor to the newest, and
     // let the history walker cover everything from there down to the old cursor.
-    await process(fresh)
+    await forward(fresh)
     await store.setMeta({ backfillCursor: fresh[0].signature, historyBefore: null, historyUntil: meta.backfillCursor, historyDone: false })
     return report
   } else {
     // Still importing history: keep the cursor, so nothing is skipped.
-    await process(fresh)
+    await forward(fresh)
   }
 
-  // History, as many pages as the budget allows.
-  let from = meta.historyBefore
-  while (!report.historyDone && budget > 0 && Date.now() < stopAt) {
-    const page = await rpc.signatures(mint, { before: from ?? undefined, until: meta.historyUntil ?? undefined, limit: PAGE })
-    report.listed += page.length
-    if (!(await process(page, 'newest'))) break
-    if (page.length === PAGE) {
-      from = page[PAGE - 1 - OVERLAP].signature
-      await store.setMeta({ historyBefore: from })
-      continue
+  // History, as many pages as the budget allows, each stored newest first.
+  if (!report.historyDone && budget > 0) {
+    let from = meta.historyBefore
+    /** The page that came back short: the list ends there. */
+    let end: { page: SignatureInfo[]; from: string | null } | null = null
+    const whole = await storeLots(async () => {
+      const page = await rpc.signatures(mint, { before: from ?? undefined, until: meta.historyUntil ?? undefined, limit: PAGE })
+      report.listed += page.length
+      if (page.length < PAGE) {
+        end = { page, from }
+        return { rows: page, last: true }
+      }
+      const next = page[PAGE - 1 - OVERLAP].signature
+      from = next
+      return { rows: page, last: false, stored: () => store.setMeta({ historyBefore: next }) }
+    })
+    const last = end as { page: SignatureInfo[]; from: string | null } | null
+    if (whole && last) {
+      const started = meta.historyUntil != null || (await reachesStart(last.page, last.from))
+      if (started) {
+        await store.setMeta({ historyDone: true, historyShort: false, historyBefore: null, historyUntil: null })
+        report.historyDone = true
+      } else if (started === false) {
+        // Go on from here if a better RPC takes over.
+        await store.setMeta({ historyShort: true, historyBefore: last.page.at(-1)?.signature ?? last.from })
+      }
     }
-    const whole = meta.historyUntil != null || (await reachesStart(page, from))
-    if (whole) {
-      await store.setMeta({ historyDone: true, historyShort: false, historyBefore: null, historyUntil: null })
-      report.historyDone = true
-    } else if (whole === false) {
-      // Go on from here if a better RPC takes over.
-      await store.setMeta({ historyShort: true, historyBefore: page.at(-1)?.signature ?? from })
-    }
-    break
   }
 
   // Everything the chain had when it was listed is stored. While a gap is being filled, trades are missing

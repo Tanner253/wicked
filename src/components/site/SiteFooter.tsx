@@ -16,6 +16,7 @@ const COLUMNS = [
     title: 'Learn',
     links: [
       { href: '/how-it-works', label: 'How it works' },
+      { href: '/tokenomics', label: 'Tokenomics' },
       { href: '/how-it-works#rules', label: 'The rules' },
       { href: '/how-it-works#faq', label: 'FAQ' },
     ],

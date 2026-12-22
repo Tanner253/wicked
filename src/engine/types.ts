@@ -78,6 +78,8 @@ export interface Holder {
    * is down, however many rounds it wins. Missing means 0.
    */
   paidSol?: number
+  /** SOL received from every sale. For showing profit and loss; the rules never read it. Missing means 0. */
+  soldSol?: number
 }
 
 /** Live numbers a verdict depends on. */

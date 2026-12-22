@@ -45,8 +45,14 @@ describe('releasedTo', () => {
 for (const { name, open, close } of await testStores()) {
   afterAll(close)
   describe(`creditReleasedFees (${name})`, () => {
-    const pot = async (s: LiveStore) => (await s.meta(START)).potSol
-    const run = (s: LiveStore, rpc: FakeRpc, now = NOW, maxFetch?: number) => creditReleasedFees(s, rpc, PAYER, START, now, { maxFetch })
+    /** Every release counted so far. Whatever happens, 15% of it is set aside to burn and the rest is the pot's. */
+    const counted = async (s: LiveStore) => {
+      const m = await s.meta(START)
+      expect(m.burnOwedSol).toBeCloseTo(m.feesSol * 0.15, 9)
+      expect(m.potSol).toBeCloseTo(m.feesSol * 0.85, 9)
+      return m.feesSol
+    }
+    const run = (s: LiveStore, rpc: FakeRpc, now = NOW, maxFetch?: number) => creditReleasedFees(s, rpc, PAYER, START, now, { feeBurnPct: 15 }, { maxFetch })
     async function setUp() {
       const store = await open()
       await store.meta(START, 15)
@@ -54,21 +60,21 @@ for (const { name, open, close } of await testStores()) {
       rpc.add(release({ lamports: 9e9 }), PAYER)
       // The first look only marks where to start.
       await run(store, rpc)
-      expect(await pot(store)).toBe(0)
+      expect(await counted(store)).toBe(0)
       return { store, rpc }
     }
 
-    it('adds each release to the pot once, however often and by however many it is run', async () => {
+    it('counts each release once, however often and by however many it is run', async () => {
       const { store, rpc } = await setUp()
       rpc.add(release({ lamports: 2e8 }), PAYER)
       rpc.add(release({ lamports: 7e8, signer: PAYER }), PAYER)
       rpc.add(release({ lamports: 3e8, ix: DISTRIBUTE }), PAYER)
       await Promise.all([run(store, rpc), run(store, rpc), run(store, rpc)])
       await run(store, rpc)
-      expect(await pot(store)).toBeCloseTo(0.5, 9)
+      expect(await counted(store)).toBeCloseTo(0.5, 9)
       rpc.add(release({ lamports: 1e8 }), PAYER)
       expect(await run(store, rpc)).toEqual([expect.stringContaining('0.1 SOL')])
-      expect(await pot(store)).toBeCloseTo(0.6, 9)
+      expect(await counted(store)).toBeCloseTo(0.6, 9)
     })
 
     it('counts from the start for a wallet that had never been used', async () => {
@@ -78,7 +84,7 @@ for (const { name, open, close } of await testStores()) {
       await run(store, rpc)
       rpc.add(release({ lamports: 4e8 }), PAYER)
       await run(store, rpc)
-      expect(await pot(store)).toBeCloseTo(0.4, 9)
+      expect(await counted(store)).toBeCloseTo(0.4, 9)
     })
 
     it('waits in front of one it can’t read, and leaves the newest for next time', async () => {
@@ -90,14 +96,14 @@ for (const { name, open, close } of await testStores()) {
       rpc.hidden.add(slow)
       await run(store, rpc)
       // It goes back from the newest settled one.
-      expect(await pot(store)).toBeCloseTo(0.4, 9)
+      expect(await counted(store)).toBeCloseTo(0.4, 9)
       await run(store, rpc)
-      expect(await pot(store)).toBeCloseTo(0.4, 9)
+      expect(await counted(store)).toBeCloseTo(0.4, 9)
       rpc.hidden.clear()
       await run(store, rpc)
-      expect(await pot(store)).toBeCloseTo(0.7, 9)
+      expect(await counted(store)).toBeCloseTo(0.7, 9)
       await run(store, rpc, NOW + 120_000)
-      expect(await pot(store)).toBeCloseTo(1.5, 9)
+      expect(await counted(store)).toBeCloseTo(1.5, 9)
     })
 
     it('goes on past one the RPC has lost, and says so', async () => {
@@ -106,7 +112,7 @@ for (const { name, open, close } of await testStores()) {
       rpc.hidden.add(rpc.add(release({ lamports: 2e8, at: NOW - 11 * 60_000 }), PAYER))
       rpc.add(release({ lamports: 4e8, at: NOW - 60_000 }), PAYER)
       expect(await run(store, rpc)).toEqual([expect.stringContaining('0.5 SOL'), expect.stringContaining("1 transaction(s)")])
-      expect(await pot(store)).toBeCloseTo(0.5, 9)
+      expect(await counted(store)).toBeCloseTo(0.5, 9)
     })
 
     it('counts nothing on a node that doesn’t know the last one counted', async () => {
@@ -117,7 +123,7 @@ for (const { name, open, close } of await testStores()) {
       // Its list goes back past the cursor, to releases already counted or never the pot's.
       other.add({ ...release({ lamports: 9e9 }), slot: feeCursorSlot - 1 }, PAYER)
       expect(await run(store, other)).toEqual([expect.stringContaining('does not know')])
-      expect([await pot(store), (await store.meta(START)).feeCursor]).toEqual([0, feeCursor])
+      expect([await counted(store), (await store.meta(START)).feeCursor]).toEqual([0, feeCursor])
     })
 
     it('works through a pile of spam a part at a time', async () => {
@@ -125,7 +131,7 @@ for (const { name, open, close } of await testStores()) {
       for (let i = 0; i < 30; i++) rpc.add(release({ lamports: 1, ix: '0200000000000000' }), PAYER)
       rpc.add(release({ lamports: 5e8 }), PAYER)
       for (let i = 0; i < 3; i++) await run(store, rpc, NOW, 12)
-      expect(await pot(store)).toBeCloseTo(0.5, 9)
+      expect(await counted(store)).toBeCloseTo(0.5, 9)
       expect(new Set(rpc.fetched).size).toBe(rpc.fetched.length)
     })
 
@@ -138,7 +144,7 @@ for (const { name, open, close } of await testStores()) {
       const seen: number[] = []
       for (let i = 0; i < 6; i++) {
         await run(store, rpc, NOW, 500)
-        seen.push((await store.meta(START)).potSol)
+        seen.push(await counted(store))
       }
       expect(seen[0]).toBeCloseTo(0.4, 9)
       expect(seen.at(-1)).toBeCloseTo(0.7, 9)
@@ -149,7 +155,7 @@ for (const { name, open, close } of await testStores()) {
       // And the next release after it.
       rpc.add(release({ lamports: 1e8 }), PAYER)
       await run(store, rpc)
-      expect(await pot(store)).toBeCloseTo(0.8, 9)
+      expect(await counted(store)).toBeCloseTo(0.8, 9)
     })
 
     it('skips failed transactions without spending its budget on them', async () => {
@@ -157,7 +163,7 @@ for (const { name, open, close } of await testStores()) {
       rpc.add(release({ lamports: 6e8 }), PAYER)
       for (let i = 0; i < 1_200; i++) rpc.add(release({ lamports: 1, err: { x: 1 } }), PAYER)
       await run(store, rpc, NOW, 10)
-      expect(await pot(store)).toBeCloseTo(0.6, 9)
+      expect(await counted(store)).toBeCloseTo(0.6, 9)
     })
   })
 }

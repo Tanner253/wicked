@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { failedRule, fingerprint, recheck, type Receipt, type ReceiptCheck } from '@/engine/receipt'
 import { judge } from '@/engine/rules'
-import { solscanTx } from '@/live/public'
+import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { pct, shortAddress } from '@/lib/format'
 
 interface Checked {
@@ -98,7 +98,7 @@ export function RoundCheck({ href, sig, demo }: { href: string; sig: string | nu
                       </a>
                     </>
                   ) : (
-                    'Nothing was sent in this round, so its fingerprint isn’t on Solana.'
+                    `Nothing was sent in this ${PRACTICE_RUN ? 'practice ' : ''}round, so its fingerprint isn’t on Solana.`
                   )}
                 </dd>
               </div>

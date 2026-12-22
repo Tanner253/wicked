@@ -22,8 +22,10 @@ import {
 } from '@solana/web3.js'
 import bs58 from 'bs58'
 import type { Held } from './audit'
+import type { SignatureInfo } from './backfill'
 import { errorText } from './errors'
 import type { RawTransaction } from './parse'
+import { fetchEach, type Fetched } from './pool'
 import type { Chain, SignedTx, TxState } from './settle'
 import type { PendingTx } from './store'
 
@@ -42,8 +44,10 @@ import type { PendingTx } from './store'
  */
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-/** Below this, a fee claim isn't worth its own fee. */
-const MIN_CLAIM_SOL = 0.0005
+/** Below this, a fee claim waits for more: its own network fee would be too big a part of it. */
+const MIN_CLAIM_SOL = 0.01
+/** Below this, closing a stray wrapped-SOL account isn't worth its place in the claim. */
+const MIN_STRAY_SOL = 0.0005
 /** What a token account holds, in base units. Both token programs keep it in the same place: 8 bytes, after the mint and the owner. */
 const amountIn = (data: Uint8Array) => Buffer.from(data).readBigUInt64LE(64)
 /** Most stray wrapped-SOL accounts one claim closes, if that many fit. */
@@ -203,7 +207,9 @@ export class SolanaChain implements Chain {
     // Fees from newer curve trades wait on the curve itself until swept.
     if (!route.graduated) lamports += route.curveFee
     if (route.kind === 'shared') lamports = (lamports * BigInt(route.shareBps)) / 10_000n
-    return Number(lamports) / 1e9
+    const sol = Number(lamports) / 1e9
+    // Too little to claim yet, so no pot may count on it. After graduation the pool's own bucket isn't in this number, so it says less than there is.
+    return !route.graduated && sol < MIN_CLAIM_SOL ? 0 : sol
   }
 
   /** Null when there is too little to claim. Throws when fees are waiting but no claim would go through. */
@@ -266,7 +272,9 @@ export class SolanaChain implements Chain {
       }
     }
     // A stray that can be closed must not hide that the fees can't be claimed.
-    const unclaimed = alone.length === 0 && pending >= CLAIM_FAULT_SOL ? `${pending.toFixed(4)} SOL of fees could not be claimed: ${fault}` : null
+    // Neither must a claim that goes through but leaves them where they are, like a creator's collect whose sweep was refused.
+    const brings = Math.max(0, ...alone.map(x => x.gain))
+    const unclaimed = brings < MIN_CLAIM_SOL && pending >= CLAIM_FAULT_SOL ? `${pending.toFixed(4)} SOL of fees could not be claimed: ${fault ?? `the claim would bring ${brings.toFixed(4)} SOL`}` : null
     const unwrapped = strays.length > 0 ? await probe(async () => this.fitting([], strays)) : null
     if (unwrapped) alone.push(unwrapped)
     const best = alone.sort((x, y) => y.gain - x.gain)[0]
@@ -289,7 +297,7 @@ export class SolanaChain implements Chain {
     return value
       .filter(v => !claimTakesUsual || !v.pubkey.equals(usual))
       .map(v => ({ account: v.pubkey, amount: amountIn(v.account.data) }))
-      .filter(v => v.amount >= BigInt(Math.round(MIN_CLAIM_SOL * 1e9)))
+      .filter(v => v.amount >= BigInt(Math.round(MIN_STRAY_SOL * 1e9)))
       .sort((a, b) => (a.amount < b.amount ? 1 : -1))
       .slice(0, MAX_UNWRAP)
       .map(v => createCloseAccountInstruction(v.account, payer, payer))
@@ -596,16 +604,32 @@ async function json(res: Response): Promise<unknown> {
  */
 export class RawRpc {
   private id = 0
-  constructor(private readonly url: string) {}
+  /** Until when rows are fetched one by one, because the RPC refused the bulk call, and what it said. */
+  private singleUntil = 0
+  private bulkFault: string | null = null
+  private bulkWorked = false
+  /** One lot is fetched one by one at a time, however many are asked for at once. */
+  private lane: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    private readonly url: string,
+    /** Rows fetched at once when they are fetched one by one. */
+    private readonly concurrency = 12,
+  ) {}
+
+  /** How transactions are being fetched, for the status page. `null` until the bulk call was tried. */
+  get bulk(): { works: boolean | null; fault: string | null } {
+    return { works: this.bulkFault ? false : this.bulkWorked || null, fault: this.bulkFault }
+  }
 
   /** One call, tried again when the RPC is rate-limiting or briefly down. */
-  private async call<T>(method: string, params: unknown[]): Promise<T> {
+  private async call<T>(method: string, params: unknown[], timeoutMs = RPC_TIMEOUT_MS): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(this.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method, params }),
-        signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       })
       if ((res.status === 429 || res.status >= 500) && attempt < 4) {
         const asked = Number(res.headers.get('retry-after')) * 1000
@@ -649,4 +673,75 @@ export class RawRpc {
     // Without its results it says nothing about balances: as good as not shown yet.
     return tx?.meta ? tx : null
   }
+
+  /**
+   * Listed rows of one address, many at a time.
+   *
+   * Helius's getTransactionsForAddress returns up to a thousand whole
+   * transactions for the price of a hundred single ones, and is asked for the
+   * slots the rows span. It only ever saves work: the rows decide what there is,
+   * and any it leaves out are fetched one by one. So are all of them on an RPC
+   * (or a plan) that doesn't have it, which is tried again a minute later.
+   */
+  async transactions(address: string, rows: readonly SignatureInfo[], stopAt: number): Promise<Fetched> {
+    const found = await this.inBulk(address, rows)
+    const left = rows.filter(r => !found.has(r.signature))
+    if (left.length === 0) return { found, tried: rows.length }
+    const run = this.lane.then(() => fetchEach(left, sig => this.transaction(sig), this.concurrency, stopAt))
+    this.lane = run.catch(() => undefined)
+    const rest = await run
+    for (const [sig, tx] of rest.found) found.set(sig, tx)
+    return { found, tried: rest.tried === left.length ? rows.length : rows.indexOf(left[rest.tried]) }
+  }
+
+  private async inBulk(address: string, rows: readonly SignatureInfo[]): Promise<Map<string, RawTransaction>> {
+    const found = new Map<string, RawTransaction>()
+    const slots = rows.map(r => r.slot)
+    if (rows.length < BULK_FROM || Date.now() < this.singleUntil || !slots.every(s => s != null)) return found
+    const wanted = new Set(rows.map(r => r.signature))
+    const range = { gte: Math.min(...slots), lte: Math.max(...slots) }
+    try {
+      let paginationToken: string | null = null
+      for (let page = 0; page < BULK_PAGES && found.size < wanted.size; page++) {
+        const res: { data: RawTransaction[]; paginationToken?: string | null } = await this.call(
+          'getTransactionsForAddress',
+          [
+            address,
+            {
+              transactionDetails: 'full',
+              encoding: 'json',
+              maxSupportedTransactionVersion: 1,
+              commitment: 'confirmed',
+              sortOrder: 'asc',
+              limit: BULK_LIMIT,
+              filters: { slot: range, status: 'succeeded' },
+              ...(paginationToken && { paginationToken }),
+            },
+          ],
+          BULK_TIMEOUT_MS,
+        )
+        for (const tx of res.data) {
+          const sig = tx.transaction?.signatures?.[0]
+          if (sig && tx.meta && wanted.has(sig)) found.set(sig, tx)
+        }
+        paginationToken = res.paginationToken ?? null
+        if (!paginationToken) break
+      }
+      this.bulkWorked = true
+      this.bulkFault = null
+    } catch (err) {
+      this.singleUntil = Date.now() + BULK_AGAIN_MS
+      this.bulkFault = errorText(err)
+    }
+    return found
+  }
 }
+
+/** From this many rows the bulk call, at ten credits a hundred, is no dearer than single ones. */
+const BULK_FROM = 10
+const BULK_LIMIT = 1000
+/** Rows share their first and last slot with others, so a full lot can take a second page. More than this and something is off. */
+const BULK_PAGES = 4
+/** A thousand transactions are some ten megabytes. */
+const BULK_TIMEOUT_MS = 30_000
+const BULK_AGAIN_MS = 60_000

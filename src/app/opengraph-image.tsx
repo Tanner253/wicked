@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og'
 import { BRAND } from '@/lib/brand'
-import { IS_LIVE } from '@/live/public'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { OG, OG_SIZE, ogArt, ogFonts } from '@/lib/og'
 
 export const alt = 'Wicked: a giant lit stick of dynamite and a tiny bagholder standing firm in its shadow. The holders who are down the most get paid.'
@@ -27,7 +27,7 @@ export default async function OpengraphImage() {
           </div>
           <div style={{ display: 'flex', fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>
             <span style={{ color: OG.violet }}>{BRAND.line}</span>
-            {!IS_LIVE && <span style={{ marginLeft: 18, color: OG.amber }}>demo · simulated</span>}
+            {(!IS_LIVE || PRACTICE_RUN) && <span style={{ marginLeft: 18, color: OG.amber }}>{PRACTICE_RUN ? 'practice run · do not buy' : 'demo · simulated'}</span>}
           </div>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders plain <img> */}

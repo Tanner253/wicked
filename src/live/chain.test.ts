@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http'
 import { AddressLookupTableAccount, Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from '@solana/web3.js'
 import { AuthorityType, createApproveInstruction, createCloseAccountInstruction, createSetAuthorityInstruction, createSyncNativeInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
 import bs58 from 'bs58'
-import { afterEach, describe, expect, it } from 'vitest'
+import { PUMP_SDK } from '@pump-fun/pump-sdk'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RawRpc, SolanaChain, swapFault } from './chain'
 
 /**
@@ -51,6 +52,7 @@ const stop = () =>
     server = null
   })
 afterEach(stop)
+afterEach(() => void vi.restoreAllMocks())
 
 const key = Keypair.generate()
 const chainAt = (rpcUrl: string) =>
@@ -165,6 +167,19 @@ describe('reading the chain', () => {
     expect(await chain.coinCreator()).toBeNull()
   })
 
+  it('counts fees towards the pot only once there is enough to claim', async () => {
+    const pending = (sol: number, graduated = false) => {
+      const chain = chainAt('http://127.0.0.1:1')
+      Object.assign(chain, { feeRoute: async () => ({ kind: 'shared', config: key.publicKey, shareBps: 10_000, graduated, curveFee: 0n }) })
+      Object.assign((chain as unknown as { sdk: object }).sdk, { getCreatorVaultBalanceBothPrograms: async () => ({ toString: () => String(Math.round(sol * 1e9)) }) })
+      return chain.pendingFeesSol()
+    }
+    expect(await pending(0.0099)).toBe(0)
+    expect(await pending(0.01)).toBe(0.01)
+    // After graduation the pool's own bucket isn't in the number, so a small one is still shown.
+    expect(await pending(0.004, true)).toBe(0.004)
+  })
+
   it('finds the addresses that cannot be sent SOL', async () => {
     const [a, b, c] = [Keypair.generate(), Keypair.generate(), Keypair.generate()].map(k => k.publicKey.toBase58())
     const account = (executable: boolean) => ({ data: ['', 'base64'], executable, lamports: 1, owner: SystemProgram.programId.toBase58(), rentEpoch: 0, space: 0 })
@@ -193,6 +208,42 @@ describe('fees released into another account of the payout wallet', () => {
     expect(ixs.map(ix => sol[accounts.findIndex(a => a.equals(ix.keys[0].pubkey))])).toEqual([0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
     // The SOL goes to the payout wallet, and only it signs.
     expect(ixs.every(ix => ix.data[0] === 9 && ix.keys[1].pubkey.equals(key.publicKey) && ix.keys.filter(k => k.isSigner).every(k => k.pubkey.equals(key.publicKey)))).toBe(true)
+  })
+
+  it('closes small ones too: twenty of them add up', async () => {
+    const data = Buffer.alloc(165)
+    data.writeBigUInt64LE(9_000_000n, 64)
+    const value = Array.from({ length: 20 }, () => ({ pubkey: Keypair.generate().publicKey, account: { data } }))
+    const chain = chainAt('http://127.0.0.1:1') as unknown as { conn: object; unwrapStray(claimTakesUsual: boolean): Promise<TransactionInstruction[]> }
+    Object.assign(chain.conn, { getTokenAccountsByOwner: async () => ({ context: { slot: 1 }, value }) })
+    expect(await chain.unwrapStray(true)).toHaveLength(20)
+  })
+
+  /** What a creator-wallet claim does with `pending` SOL waiting, when a sweep and a plain collect would bring these. A string is a refusal. */
+  const creatorClaim = async (pending: number, sweep: number | string, collect: number | string) => {
+    const chain = chainAt('http://127.0.0.1:1')
+    const step = (n: number) => new TransactionInstruction({ programId: Keypair.generate().publicKey, keys: [], data: Buffer.from([n]) })
+    vi.spyOn(PUMP_SDK, 'sweepCreatorFeeInstruction').mockResolvedValue(step(1))
+    Object.assign((chain as unknown as { sdk: object }).sdk, { collectCoinCreatorFeeInstructions: async () => [step(2)] })
+    Object.assign(chain, {
+      feeRoute: async () => ({ kind: 'creator', graduated: false }),
+      pendingFeesSol: async () => pending,
+      probe: async (ixs: TransactionInstruction[]) => {
+        const got = ixs.length === 2 ? sweep : collect
+        return typeof got === 'string' ? got : { ixs, units: 1, gain: got }
+      },
+      signProbed: async () => ({ sig: 'S', raw: '', lastValidBlockHeight: 1 }),
+    })
+    return chain.buildClaim()
+  }
+
+  it('says so when a creator’s collect goes through but the fees stay on the curve', async () => {
+    await expect(creatorClaim(0.5, 'simulation failed: refused', 0)).rejects.toThrow('0.5000 SOL of fees could not be claimed: simulation failed: refused')
+    expect(await creatorClaim(0.5, 0.5, 0)).toEqual({ sig: 'S', raw: '', lastValidBlockHeight: 1 })
+    // Under 0.01 SOL a claim waits for more; just under a fault's size, a claim that brings nothing isn't one.
+    expect(await creatorClaim(0.0099, 0.0099, 0)).toBeNull()
+    expect(await creatorClaim(0.0101, 0.0101, 0)).not.toBeNull()
+    expect(await creatorClaim(0.019, 'refused', 0)).toBeNull()
   })
 
   /** A claim on the fee-split route naming `size` accounts and bringing `fees`, with stray accounts of 0.1 SOL each. `pending` is only an estimate. */
@@ -280,6 +331,47 @@ describe('RawRpc', () => {
     const err = await new RawRpc(url).transaction('s').catch(e => e as Error)
     expect(String(err)).toMatch(/127\.0\.0\.1:\d+ answered 403/)
     expect(String(err)).not.toMatch(/SECRET/)
+  })
+
+  const row = (i: number, err: unknown = null) => ({ signature: `s${i}`, err, slot: 100 + Math.floor(i / 10), blockTime: 1 })
+  const full = (i: number) => ({ slot: 100 + Math.floor(i / 10), transactionIndex: i, blockTime: 1, meta: { err: null }, transaction: { signatures: [`s${i}`], message: { accountKeys: [] } } })
+  const soon = () => Date.now() + 5_000
+
+  it('fetches a lot of rows in one call, a page at a time, and only what that leaves out one by one', async () => {
+    const asked: { filters: unknown; paginationToken?: string }[] = []
+    const url = await rpc({
+      getTransactionsForAddress: ([address, o]) => {
+        expect(address).toBe('MINT')
+        asked.push(o as (typeof asked)[number])
+        // Row 7 isn't indexed yet, and slot 100 also holds a transaction nobody asked for.
+        return asked.length === 1 ? { data: [full(99), ...Array.from({ length: 15 }, (_, i) => full(i)).filter((_, i) => i !== 7)], paginationToken: '101:14' } : { data: Array.from({ length: 15 }, (_, i) => full(i + 15)), paginationToken: null }
+      },
+      getTransaction: ([sig]) => full(Number(String(sig).slice(1))),
+    })
+    const rows = Array.from({ length: 30 }, (_, i) => row(29 - i))
+    const client = new RawRpc(url)
+    const { found, tried } = await client.transactions('MINT', rows, soon())
+    expect(tried).toBe(30)
+    expect([...found.keys()].sort()).toEqual(rows.map(r => r.signature).sort())
+    expect(calls).toMatchObject({ getTransactionsForAddress: 2, getTransaction: 1 })
+    expect(asked).toEqual([expect.objectContaining({ filters: { slot: { gte: 100, lte: 102 }, status: 'succeeded' }, maxSupportedTransactionVersion: 1 }), expect.objectContaining({ paginationToken: '101:14' })])
+    expect(client.bulk).toEqual({ works: true, fault: null })
+    // A handful is cheaper one by one.
+    await client.transactions('MINT', rows.slice(0, 5), soon())
+    expect(calls).toMatchObject({ getTransactionsForAddress: 2, getTransaction: 6 })
+  })
+
+  it('fetches one by one on a plan without the bulk call, says so, and leaves what there was no time for', async () => {
+    const url = await rpc({ getTransaction: ([sig]) => (sig === 's3' ? null : full(Number(String(sig).slice(1)))) })
+    const client = new RawRpc(url, 4)
+    const rows = Array.from({ length: 12 }, (_, i) => row(i))
+    const { found, tried } = await client.transactions('MINT', rows, soon())
+    expect([tried, found.size, found.has('s3')]).toEqual([12, 11, false])
+    expect(client.bulk).toEqual({ works: false, fault: expect.stringContaining('no getTransactionsForAddress') })
+    // It isn't asked again straight away.
+    await client.transactions('MINT', rows, soon())
+    expect(calls).toMatchObject({ getTransactionsForAddress: 1, getTransaction: 24 })
+    expect(await client.transactions('MINT', rows, Date.now() - 1)).toEqual({ found: new Map(), tried: 0 })
   })
 
   it('reads Solana’s own clock', async () => {

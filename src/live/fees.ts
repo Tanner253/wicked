@@ -1,5 +1,7 @@
 import bs58 from 'bs58'
+import { splitFees } from '@/engine/payout'
 import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
+import type { Rules } from '@/engine/rules'
 import { rowTime, settledRow, type SignatureInfo, type SignatureSource } from './backfill'
 import { accountKeys, type RawTransaction } from './parse'
 import type { LiveStore } from './store'
@@ -10,7 +12,8 @@ import type { LiveStore } from './store'
  * Anyone can make pump.fun pay a coin's waiting creator fees to whoever they
  * belong to. The SOL lands in the payout wallet all the same, but no claim of
  * ours brought it, so nothing would add it to the pot. This walks the payout
- * wallet's transactions and adds what each such release brought.
+ * wallet's transactions and adds what each such release brought, less the burn
+ * share, which is set aside for the buyback.
  *
  * A walk starts at the newest transaction and goes back to where the last one
  * started, a part at a time over as many ticks as it takes, so a pile of spam
@@ -53,12 +56,19 @@ export function releasedTo(tx: RawTransaction, payer: string): number {
   return Math.max(0, (tx.meta.postBalances?.[at] ?? 0) - (tx.meta.preBalances?.[at] ?? 0))
 }
 
+/** What a fee landing in the payout wallet adds to the books: its burn share set aside, and the rest to the pot. */
+export function creditOf(sol: number, rules: Pick<Rules, 'feeBurnPct'>): { potSol: number; burnOwedSol: number; feesSol: number } {
+  const { pot, burn } = splitFees(sol, rules)
+  return { potSol: pot, burnOwedSol: burn, feesSol: pot + burn }
+}
+
 export async function creditReleasedFees(
   store: LiveStore,
   rpc: SignatureSource,
   payer: string,
   start: number,
   now: number,
+  rules: Pick<Rules, 'feeBurnPct'>,
   { maxFetch = 2_000, maxMs = 15_000 }: { maxFetch?: number; maxMs?: number } = {},
 ): Promise<string[]> {
   const meta = await store.meta(start)
@@ -105,7 +115,7 @@ export async function creditReleasedFees(
       if (!done && at === before) return notes
       const moved = await store.applyMeta(
         { feeWalk: { cursor, before } },
-        { potSol: lamports / 1e9 },
+        creditOf(lamports / 1e9, rules),
         done
           ? { feeCursor: top.signature, feeCursorSlot: top.slot, feeTop: null, feeTopSlot: 0, feeBefore: null, feeWalkAt: 0 }
           : { feeTop: top.signature, feeTopSlot: top.slot, feeBefore: at, feeWalkAt: meta.feeWalkAt || now },

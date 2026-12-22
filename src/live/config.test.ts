@@ -33,6 +33,14 @@ describe('liveConfig', () => {
     expect(JSON.stringify(config)).not.toContain('TOPSECRET')
   })
 
+  it('runs $WICK’s own split unless told otherwise: 15% of fees burned first, 88/8/4 after, buybacks from 0.2 SOL', async () => {
+    for (const vars of [{}, { TOPBLAST_LISTING: '{"winners":5}' }, { TOPBLAST_LISTING: 'not json' }] as Record<string, string>[]) {
+      expect(await read(vars)).toMatchObject({ rules: { feeBurnPct: 15, burnPct: 8, platformPct: 4 }, minBurnSol: 0.2, burnEnabled: true })
+    }
+    // A listing can't choose its own burn.
+    expect(await read({ TOPBLAST_LISTING: '{"burnPct":0}' })).toMatchObject({ rules: { burnPct: 8 }, payoutsEnabled: false })
+  })
+
   it('says nothing about one that isn’t set yet', async () => {
     expect((await read({})).listingErrors).toEqual([])
   })

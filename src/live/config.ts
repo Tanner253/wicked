@@ -1,8 +1,8 @@
-import { parseSettings, rulesFor } from '@/engine/listing'
+import { parseSettings, wickRules } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { isAddress } from './address'
 import type { AlertConfig } from './alerts'
-import { LIVE_MINT, LIVE_TOKEN } from './public'
+import { LIVE_MINT, LIVE_TOKEN, PRACTICE_RUN } from './public'
 
 /**
  * Live mode's server settings. Secrets are read here and nowhere else, and
@@ -13,10 +13,14 @@ import { LIVE_MINT, LIVE_TOKEN } from './public'
  * | NEXT_PUBLIC_TOKEN_MINT | switching the site to live mode |
  * | MONGODB_URI (+ MONGODB_DB) | everything live: the trade ledger and rounds |
  * | SOLANA_RPC_URL | backfill, pot, on-chain checks, payouts |
+ * | SOLANA_HISTORY_RPC_URL | reading transactions from another RPC than the rest; SOLANA_RPC_URL when unset |
+ * | RPC_CONCURRENCY | how many transactions are fetched at once where the bulk call isn't available; 12 when unset |
+ * | NEXT_PUBLIC_PRACTICE_RUN=true | following somebody else's coin without a wallet: nothing can be paid (practice.ts) |
  * | HELIUS_WEBHOOK_SECRET | accepting trades pushed by a Helius raw webhook |
  * | PAYOUT_WALLET_PRIVATE_KEY | claiming creator fees and paying winners (a wallet in the coin's pump.fun fee split, or its creator) |
  * | PAYOUTS_ENABLED=true | actually sending payouts; off by default |
- * | PLATFORM_WALLET | where the platform share goes; without it, it stays in the payout wallet |
+ * | PLATFORM_WALLET | where the platform share goes, a public address; without it, it stays in the payout wallet |
+ * | MIN_BURN_SOL | how much burn share builds up before a buyback; 0.2 when unset |
  * | CRON_SECRET | calling /api/live/tick; Vercel's cron sends it by itself |
  * | TOPBLAST_LISTING | the token's reward settings as JSON (engine/listing.ts); defaults when unset |
  * | TOPBLAST_EXCLUDE | wallets never shown in line or paid (the launch wallet, team wallets), comma-separated |
@@ -29,6 +33,11 @@ export interface LiveConfig {
   mongoUri: string | null
   mongoDb: string | undefined
   rpcUrl: string | null
+  /** Where transactions are read from. */
+  historyRpcUrl: string | null
+  rpcConcurrency: number
+  /** The payout wallet is a stand-in without a key (practice.ts). */
+  practiceRun: boolean
   webhookSecret: string | null
   payoutKey: string | null
   payoutsEnabled: boolean
@@ -67,10 +76,10 @@ function listing(): { rules: Rules; listingErrors: string[] } {
   try {
     json = raw ? JSON.parse(raw) : null
   } catch {
-    return { rules: rulesFor(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
+    return { rules: wickRules(), listingErrors: ['TOPBLAST_LISTING is not valid JSON.'] }
   }
   const { settings, errors } = parseSettings(json)
-  return { rules: rulesFor(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
+  return { rules: wickRules(settings), listingErrors: errors.map(e => `TOPBLAST_LISTING: ${e}`) }
 }
 
 /**
@@ -100,7 +109,7 @@ export function liveConfig(): LiveConfig | null {
     // Unnoticed, a typo here would keep the platform's share in the payout wallet.
     ...(platform && !isAddress(platform) ? ['PLATFORM_WALLET is not a Solana address.'] : []),
     ...(isAddress(LIVE_MINT) ? [] : ['NEXT_PUBLIC_TOKEN_MINT is not a Solana address.']),
-    ...(['SOLANA_RPC_URL', 'JUPITER_API_URL', 'ALERT_WEBHOOK_URL'] as const).filter(n => env(n) && !secureUrl(n)).map(n => `${n} must be a full address that starts with https://.`),
+    ...(['SOLANA_RPC_URL', 'SOLANA_HISTORY_RPC_URL', 'JUPITER_API_URL', 'ALERT_WEBHOOK_URL'] as const).filter(n => env(n) && !secureUrl(n)).map(n => `${n} must be a full address that starts with https://.`),
   ]
   return {
     rules,
@@ -111,15 +120,21 @@ export function liveConfig(): LiveConfig | null {
     mongoUri: env('MONGODB_URI'),
     mongoDb: env('MONGODB_DB') ?? undefined,
     rpcUrl,
-    webhookSecret: env('HELIUS_WEBHOOK_SECRET'),
-    payoutKey: env('PAYOUT_WALLET_PRIVATE_KEY'),
-    payoutsEnabled: env('PAYOUTS_ENABLED')?.toLowerCase() === 'true' && listingErrors.length === 0,
+    historyRpcUrl: secureUrl('SOLANA_HISTORY_RPC_URL') ?? rpcUrl,
+    rpcConcurrency: num('RPC_CONCURRENCY', 12, 1, 100),
+    practiceRun: PRACTICE_RUN,
+    // The webhook delivers our own coin's trades. A practice run polls instead.
+    webhookSecret: PRACTICE_RUN ? null : env('HELIUS_WEBHOOK_SECRET'),
+    // Never even read in a practice run: without it nothing can be sent, whatever else goes wrong.
+    payoutKey: PRACTICE_RUN ? null : env('PAYOUT_WALLET_PRIVATE_KEY'),
+    // A practice run settles its rounds like real ones, with a wallet that sends nothing.
+    payoutsEnabled: (PRACTICE_RUN || env('PAYOUTS_ENABLED')?.toLowerCase() === 'true') && listingErrors.length === 0,
     platformWallet: platform && isAddress(platform) ? platform : null,
     cronSecret: env('CRON_SECRET'),
     priorityMicroLamports: num('PRIORITY_FEE_MICROLAMPORTS', 200_000, 0, 50_000_000),
     minPayoutSol: num('MIN_PAYOUT_SOL', 0.01, 0, 1_000),
     burnEnabled: env('BURN_ENABLED')?.toLowerCase() !== 'false',
-    minBurnSol: num('MIN_BURN_SOL', 0.01, 0.001, 1_000),
+    minBurnSol: num('MIN_BURN_SOL', 0.2, 0.001, 1_000),
     reserveSol: num('PAYOUT_RESERVE_SOL', 0.02, 0.005, 10),
     jupiterUrl: secureUrl('JUPITER_API_URL') ?? 'https://lite-api.jup.ag/swap/v1',
     jupiterKey: env('JUPITER_API_KEY'),

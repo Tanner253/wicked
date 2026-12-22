@@ -16,7 +16,7 @@ async function input(meta: Partial<LiveMeta> = {}, extra: Partial<HealthInput> =
   const m = { lastTickAt: NOW - 20_000, historyDone: true, lastSettledRound: 3, walletSol: 2, potSol: 1, ...meta }
   await store.setMeta({ walletSpareSol: m.walletSol == null ? null : m.walletSol - m.potSol, ...m })
   await store.noteIngested(meta.ingestedUntil ?? NOW - 20_000)
-  return { meta: await store.meta(START), rounds: [], rules: DEFAULT_RULES, now: NOW, payoutsEnabled: true, chainError: null, listingErrors: [], webhook: true, launcherKnown: false, reserveSol: 0.02, ...extra }
+  return { meta: await store.meta(START), rounds: [], rules: DEFAULT_RULES, now: NOW, payoutsEnabled: true, chainError: null, listingErrors: [], webhook: true, launcherKnown: false, reserveSol: 0.02, minBurnSol: 0.2, ...extra }
 }
 const ids = async (...args: Parameters<typeof input>) => findProblems(await input(...args)).map(p => p.id)
 const tx = (sentAt: number) => ({ sig: 'SIG', raw: '', lastValidBlockHeight: 1, sentAt })
@@ -61,6 +61,11 @@ describe('findProblems', () => {
     expect(await ids({ claim: tx(NOW - 11 * MIN) })).toEqual(['claim-stuck:SIG'])
     expect(await ids({ claim: tx(NOW - 9 * MIN) })).toEqual([])
     expect(await ids({ burn: { ...tx(NOW - 11 * MIN), stage: 'buy', sol: 1, tokens: 0 } })).toEqual(['burn-stuck:SIG'])
+    // A buyback that keeps failing shows once clearly more than its minimum is waiting, and only if it really fails.
+    const failing = { lastTickNotes: ['burn: no route'] }
+    expect(await ids({ burnOwedSol: 0.31, ...failing })).toEqual(['burn'])
+    expect(await ids({ burnOwedSol: 0.29, ...failing })).toEqual([])
+    expect(await ids({ burnOwedSol: 0.31 })).toEqual([])
   })
 
   it('reports wrong settings, and asks nothing of the wallet while payouts are off', async () => {

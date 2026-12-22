@@ -6,11 +6,12 @@ import { Ledger } from '@/components/market/Ledger'
 import { PayoutList } from '@/components/market/PayoutList'
 import { Sparkline } from '@/components/market/Sparkline'
 import { useListing } from '@/data/hooks'
-import { IS_LIVE } from '@/live/public'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { splitPot } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
-import { compact, pct, sol } from '@/lib/format'
+import { pct, sol } from '@/lib/format'
+import { GOT, got } from '@/lib/got'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
   return <div className={`${h} animate-pulse rounded-2xl bg-deep/60`} aria-busy="true" aria-label="Loading market" />
@@ -78,7 +79,7 @@ export function TokenBoard({ slug }: { slug: string }) {
                       </span>
                       <span className="flex gap-3 font-mono">
                         <span className="text-red">{pct(r.verdict.drawdownPct)}</span>
-                        <span className="text-mint tabular">+{sol(pay[i] ?? 0)} SOL</span>
+                        <span className={`tabular ${GOT}`}>{got(pay[i] ?? 0)}</span>
                       </span>
                     </li>
                   ))}
@@ -118,11 +119,13 @@ export function TokenPayouts({ slug }: { slug: string }) {
       <PayoutList market={market} detailed slug={slug} />
       <aside className="text-sm text-ink-3">
         <p>
-          <span className="font-mono text-2xl text-ink">{paidRounds}</span> of the last {market.results.length} rounds paid out. A round with nobody
+          <span className="font-mono text-2xl text-ink">{paidRounds}</span> of the last {market.results.length} rounds {PRACTICE_RUN ? 'would have paid' : 'paid'} out. A round with nobody
           qualifying rolls its whole pot into the next. A paid round also keeps any share above what its winner is down.
         </p>
         <p className="mt-4">
-          {IS_LIVE
+          {PRACTICE_RUN
+            ? 'This is a practice run, so no round sends anything and none has a transaction. Open a round to run the rules over it again in your browser.'
+            : IS_LIVE
             ? 'Every paid round links to its transaction on Solscan. Open a round to run the rules over it again in your browser.'
             : 'Open a round to run the rules over it again in your browser. A live round also links to its transaction on Solscan; demo data has none, and this page says so instead of inventing one.'}
         </p>
@@ -165,19 +168,19 @@ export function TokenStats({ slug }: { slug: string }) {
 
   const paidRounds = market.results.filter(r => r.winners.length).length
   const hero: [string, string, string][] = [
-    ['Paid to holders', `${sol(market.paidOutSol, 2)} SOL`, `across ${paid.length} winner payouts`],
-    ['Rounds settled', String(market.round - 1), `${paidRounds} paid someone; the rest carried over`],
+    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', `${sol(market.paidOutSol, 2)} SOL`, `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`],
+    ['Rounds settled', String(market.round - 1), `${paidRounds} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
     ['Avg winner vs its buy', pct(avgDrawdown), 'how far down winners were when paid'],
   ]
   const spread: [string, string, string?][] = [
-    ['Wallets ever paid', String(byWallet.size)],
+    [PRACTICE_RUN ? 'Wallets picked' : 'Wallets ever paid', String(byWallet.size)],
     ['Top wallet\u2019s share', topShare == null ? '\u2013' : `${topShare.toFixed(0)}%`, 'Over about 50% across 5+ payouts is a warning sign.'],
-    ['Paid more than once', String(repeat)],
+    [PRACTICE_RUN ? 'Picked more than once' : 'Paid more than once', String(repeat)],
     ['Winner payouts', String(paid.length)],
   ]
   const marketTiles: [string, string][] = [
     ['Volume', `${sol(market.volumeSol, 1)} SOL`],
-    ['Tokens burned', compact(market.burnedTokens)],
+    [PRACTICE_RUN ? 'To buy and burn' : 'To burn $WICK', `${sol(market.burnSpentSol + market.burnOwedSol, 2)} SOL`],
     ['Since launch', pct(change)],
     ['Market cap', `${sol(market.price * TOKEN_SUPPLY, 1)} SOL`],
     ['Holders', String(market.holderCount ?? ranked.length)],

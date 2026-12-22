@@ -1,5 +1,5 @@
 import type { PaidWinner } from '@/demo/market'
-import { RENT_EXEMPT_SOL, splitPot, tooSmall, type PotSplit } from '@/engine/payout'
+import { RENT_EXEMPT_SOL, splitFees, splitPot, tooSmall, type PotSplit } from '@/engine/payout'
 import { rank, type Ranked } from '@/engine/ranking'
 import { buildReceipt, fingerprint, receiptMemo, type DropReason } from '@/engine/receipt'
 import type { Rules } from '@/engine/rules'
@@ -7,6 +7,7 @@ import { auditAccounts, type Held } from './audit'
 import type { SignatureSource } from './backfill'
 import { firstRoundStart, lastEndedRound, roundEnd } from './clock'
 import { errorText } from './errors'
+import { creditOf } from './fees'
 import type { StoredHolder } from './fold'
 import { INGEST_MARGIN_MS, matureAll, matureLots } from './mature'
 import { isProgram } from './parse'
@@ -21,7 +22,8 @@ import { FINAL_STATUSES, type LiveMeta, type LiveStore, type PendingTx, type Rou
  *    shown the ledger complete past 0:00 (meta.ingestedUntil), so the line, the
  *    close and the caps see every trade.
  * 1. A round is locked by inserting its document; only the lock holder works on it.
- * 2. Creator fees are claimed and the SOL that actually arrived is added to the pot.
+ * 2. Creator fees are claimed and the SOL that actually arrived is added to the
+ *    pot, less the part that is set aside to buy the token back and burn it.
  * 3. Lots whose hold window has closed are capped (mature.ts), the closing
  *    price is the average over the round's last minutes, and the line is
  *    ranked at 0:00. The leaders' own token accounts are then checked on chain
@@ -32,7 +34,8 @@ import { FINAL_STATUSES, type LiveMeta, type LiveStore, type PendingTx, type Rou
  *    in spam never moves anybody else up. No winner is paid more than it is
  *    still down: its counted loss less everything it was paid before.
  * 4. The round's receipt is published, then one transaction pays every winner
- *    (and the platform share) with the receipt's fingerprint in its memo. It is
+ *    (and the platform share) with the receipt's fingerprint in its memo. The
+ *    burn share isn't sent: it is set aside in the payout wallet. The payout is
  *    signed and stored BEFORE it is sent. A retry finds it and resends the same
  *    bytes, so a round can never be paid twice, and the pot is debited exactly
  *    once. A new one is signed only after the old one is proven never to have
@@ -95,6 +98,8 @@ export interface SettleConfig {
   burnEnabled: boolean
   minBurnSol: number
   reserveSol: number
+  /** The chain is a stand-in that sends nothing (practice.ts). Receipts say so. */
+  practiceRun?: boolean
 }
 
 export interface SettleDeps {
@@ -136,6 +141,9 @@ const CLAIMS_REMEMBERED = 100
 const GIVE_UP_MS = 10 * 60_000
 /** With payouts off, how long a round waits for a complete ledger before it ends without a practice result. */
 const PRACTICE_WAIT_MS = 5 * 60_000
+
+/** How long a round waits for a buyback to be counted, when the wallet seems not to cover the pot. */
+const BURN_COUNT_MS = 3 * 60_000
 
 const lamports = (sol: number) => Math.floor(sol * 1e9)
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -251,15 +259,17 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
   try {
     const chain = d.chain
     // A claim that can't go through now only delays the claim: the round still pays from the pot it has.
-    if (paying) await claimFees(store, chain!, meta.start, now, notes)
+    if (paying) await claimFees(d, chain!, meta.start, now, notes)
 
     const m = await store.meta(meta.start)
-    // Practice claims nothing, so it counts the fees still waiting to be claimed.
-    let pot = paying ? m.potSol : m.potSol + m.pendingFeesSol
+    // Practice claims nothing, so it counts the fees still waiting to be claimed, less their burn share.
+    let pot = paying ? m.potSol : m.potSol + splitFees(m.pendingFeesSol, d.rules).pot
     if (paying) {
       // The pot can never be more than the wallet actually holds for it.
       const available = Math.max(0, (await chain!.walletSol()) - d.config.reserveSol - m.burnOwedSol)
       if (pot > available + 1e-9) {
+        // A buyback that landed but isn't counted yet makes the wallet look short of what it just spent. Counting it takes seconds.
+        if (m.burn?.stage === 'buy' && now - endsAt < BURN_COUNT_MS) throw new Error('a buyback is still being counted')
         // This round only. The balance may come from a node that hasn't seen the latest claim, and
         // storing it would shrink the pot for good. If SOL really is gone, health.ts says so.
         notes.push(`round ${r}: pot ${pot} is more than the wallet can cover, capped at ${available}`)
@@ -309,7 +319,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
         dropped,
         winners: paid,
         split: nobody ? splitPot(pot, 0) : split,
-        practice: !paying,
+        practice: !paying || !!d.config.practiceRun,
       }),
     )
     const receipt = await fingerprint(text)
@@ -332,7 +342,12 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     }
 
     const transfers = paid.map(w => ({ to: w.wallet, lamports: lamports(w.sol) }))
-    if (d.config.platformWallet && split.platform > 0) transfers.push({ to: d.config.platformWallet, lamports: lamports(split.platform) })
+    const platform = d.config.platformWallet
+    if (platform && split.platform > 0) {
+      // A program's own address is a valid one, but the chain refuses a payout that sends it SOL.
+      if ((await chain!.cannotReceive([platform])).has(platform)) notes.push(`round ${r}: PLATFORM_WALLET can't be sent SOL, so its share stays in the payout wallet`)
+      else transfers.push({ to: platform, lamports: lamports(split.platform) })
+    }
 
     const signed = await chain!.buildPayout(transfers, receiptMemo(r, receipt))
     const tx: PendingTx = { ...signed, sentAt: now }
@@ -355,12 +370,10 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
   }
 }
 
-/** What stays in the pot instead of leaving it: the burn share while burning is off, and a platform share too small to send. */
+/** A platform share too small to send stays in the pot. */
 function splitFor(config: SettleConfig, s: PotSplit): PotSplit {
-  const burn = config.burnEnabled ? s.burn : 0
-  const platform = config.platformWallet && s.platform < RENT_EXEMPT_SOL ? 0 : s.platform
-  const kept = s.burn - burn + (s.platform - platform)
-  return kept === 0 ? s : { ...s, burn, platform, payout: s.payout - kept, carry: s.carry + kept }
+  if (!config.platformWallet || s.platform >= RENT_EXEMPT_SOL) return s
+  return { ...s, platform: 0, payout: s.payout - s.platform, carry: s.carry + s.platform }
 }
 
 /**
@@ -461,11 +474,11 @@ async function afterSend(d: SettleDeps, doc: RoundDoc, state: TxState, now: numb
   const guard = { status: ['sending'] as const, txSig: doc.tx!.sig }
   switch (state) {
     case 'confirmed': {
-      // Debit the pot exactly once, then mark the round paid.
+      // Debit the pot exactly once, then mark the round paid. The burn share was never sent: it is set aside in the wallet.
       const winnersSol = doc.winners.reduce((s, w) => s + w.sol, 0)
       await store.applyMeta(
         { accountedBelow: r },
-        { potSol: -(winnersSol + doc.split.platform + doc.split.burn), burnOwedSol: doc.split.burn, paidOutSol: winnersSol },
+        { potSol: -(winnersSol + doc.split.burn + doc.split.platform), burnOwedSol: doc.split.burn, paidOutSol: winnersSol },
         { lastAccountedRound: r },
       )
       await store.recordWins(doc.winners.map(w => ({ wallet: w.wallet, sol: w.sol })), r)
@@ -503,11 +516,11 @@ function markSettled(store: LiveStore, r: number) {
  * since. Never throws: what went wrong is kept in meta.claimError, which the
  * health check reports.
  */
-async function claimFees(store: LiveStore, chain: Chain, start: number, now: number, notes: string[]): Promise<void> {
+async function claimFees({ store, rules }: SettleDeps, chain: Chain, start: number, now: number, notes: string[]): Promise<void> {
   const m = await store.meta(start)
   let fault: string | null = null
   try {
-    if (m.claim && !(await resolveClaim(store, chain, start, m.claim, notes))) {
+    if (m.claim && !(await resolveClaim(store, chain, rules, start, m.claim, notes))) {
       notes.push(`claim ${m.claim.sig} is not settled yet`)
       return
     }
@@ -517,7 +530,7 @@ async function claimFees(store: LiveStore, chain: Chain, start: number, now: num
       const tx: PendingTx = { ...signed, sentAt: now }
       // Not one that was counted before: it would confirm, and count, once more.
       if (!(await store.applyMeta({ noClaim: true, notClaimed: tx.sig }, {}, { claim: tx }))) return
-      await resolveClaim(store, chain, start, tx, notes)
+      await resolveClaim(store, chain, rules, start, tx, notes)
       if (unclaimed) {
         fault = unclaimed
         notes.push(fault)
@@ -535,12 +548,12 @@ export async function finishClaim(d: SettleDeps): Promise<string[]> {
   const notes: string[] = []
   const start = firstRoundStart(d.now?.() ?? Date.now(), d.rules.roundMinutes)
   const { claim } = await d.store.meta(start)
-  if (claim && d.chain) await resolveClaim(d.store, d.chain, start, claim, notes)
+  if (claim && d.chain) await resolveClaim(d.store, d.chain, d.rules, start, claim, notes)
   return notes
 }
 
 /** True once the claim is settled either way. False while its outcome, or the SOL it brought, can't be read yet. */
-async function resolveClaim(store: LiveStore, chain: Chain, start: number, tx: PendingTx, notes: string[]): Promise<boolean> {
+async function resolveClaim(store: LiveStore, chain: Chain, rules: Rules, start: number, tx: PendingTx, notes: string[]): Promise<boolean> {
   const state = await chain.send(tx, 20_000)
   if (state === 'pending') return false
   if (state === 'confirmed') {
@@ -550,7 +563,9 @@ async function resolveClaim(store: LiveStore, chain: Chain, start: number, tx: P
     // Nobody else adds to this list while the claim is the pending one.
     const { claimedSigs } = await store.meta(start)
     const counted = [tx.sig, ...(claimedSigs ?? [])].slice(0, CLAIMS_REMEMBERED)
-    if (await store.applyMeta({ claimSig: tx.sig }, { potSol: Math.max(0, sol) }, { claim: null, claimedSigs: counted })) notes.push(`claimed ${sol} SOL of creator fees`)
+    // The burn share is set aside in the same step that counts the claim, so neither can happen without the other.
+    const credit = creditOf(sol, rules)
+    if (await store.applyMeta({ claimSig: tx.sig }, credit, { claim: null, claimedSigs: counted })) notes.push(`claimed ${sol} SOL of creator fees, ${credit.burnOwedSol} of it set aside to burn`)
   } else {
     await store.applyMeta({ claimSig: tx.sig }, {}, { claim: null })
   }
@@ -559,7 +574,9 @@ async function resolveClaim(store: LiveStore, chain: Chain, start: number, tx: P
 
 /**
  * Buys the token back with the SOL set aside for burning, then burns what was
- * bought. Each step is stored before it is sent and measured from its own
+ * bought. It waits until `minBurnSol` has built up, so the swap and network fees
+ * stay a sliver of what is burned; until then, and while burning is paused, the
+ * SOL stays set aside and is never paid out as part of the pot. Each step is stored before it is sent and measured from its own
  * confirmed transaction. A failed step leaves the SOL (or tokens) owed, and
  * the next run tries again.
  */
@@ -588,7 +605,10 @@ export async function runBurn(d: SettleDeps): Promise<string[]> {
     next = { ...(await chain.buildBuyback(lamports(m.burnOwedSol), minTokens)), sentAt: now, stage: 'buy', sol: m.burnOwedSol, tokens: 0 }
   }
   if (!next) return notes
-  if (!(await d.store.applyMeta({ noBurn: true }, {}, { burn: next }))) return notes
+  // Building it takes a while. A run that overlapped this one may have finished a whole buyback since the balance
+  // was read, so what this one spends must still be there, not only the slot free.
+  const unspent = next.stage === 'buy' ? { burnOwedAtLeast: next.sol } : { unburnedAtLeast: next.tokens }
+  if (!(await d.store.applyMeta({ noBurn: true, ...unspent }, {}, { burn: next }))) return notes
   await resolveBurn(d.store, chain, next, notes)
   return notes
 }
@@ -605,7 +625,7 @@ async function resolveBurn(store: LiveStore, chain: Chain, tx: NonNullable<LiveM
     const tokens = await chain.tokensReceived(tx.sig)
     // Counting it as zero would leave what was bought unburned for good.
     if (tokens == null) return false
-    await store.applyMeta({ burnSig: tx.sig }, { burnOwedSol: -tx.sol, unburnedTokens: tokens }, { burn: null })
+    await store.applyMeta({ burnSig: tx.sig }, { burnOwedSol: -tx.sol, burnSpentSol: tx.sol, unburnedTokens: tokens }, { burn: null })
     notes.push(`bought back ${tokens} tokens for ${tx.sol} SOL`)
   } else {
     await store.applyMeta({ burnSig: tx.sig }, { unburnedTokens: -tx.tokens, burnedTokens: tx.tokens }, { burn: null })

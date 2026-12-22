@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { splitPot } from '@/engine/payout'
 import { fingerprint, receiptMemo, recheck, type Receipt } from '@/engine/receipt'
+import { wickRules } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { Rng } from '@/demo/rng'
 import { firstRoundStart } from './clock'
@@ -47,7 +48,7 @@ const deps = (store: LiveStore, chain: Chain | null, now: number, config: Partia
   store,
   chain,
   rpc: new FakeRpc(),
-  rules: DEFAULT_RULES,
+  rules: wickRules(),
   config: { ...CONFIG, ...config },
   now: () => now,
 })
@@ -84,6 +85,7 @@ describe(`settleDue (${name})`, () => {
     ])
     const meta = await store.meta(START)
     expect(meta.potSol).toBeCloseTo(split.carry)
+    // The burn share is never sent anywhere: it is set aside in the payout wallet.
     expect(meta.burnOwedSol).toBeCloseTo(split.burn)
     expect(meta.paidOutSol).toBeCloseTo(split.winners.reduce((s, x) => s + x, 0))
     expect(meta.lastSettledRound).toBe(1)
@@ -242,8 +244,8 @@ describe(`settleDue (${name})`, () => {
     expect((await sustained.round(1))!.price).toBeCloseTo(0.0000025, 12)
   })
 
-  it('pays no winner more than its counted loss, keeps the rest in the pot, and scales the platform share', async () => {
-    // A bought at 1.03x the price: 0.3 SOL down, while first place in a 5 SOL pot is worth 2.376.
+  it('pays no winner more than its counted loss, keeps the rest in the pot, and scales the burn and platform shares', async () => {
+    // A bought at 1.03x the price: 0.3 SOL down, while first place in a 5 SOL pot is worth 2.614.
     const store = await seeded(5, [holder('A', 10.3)])
     const chain = new FakeChain()
     chain.wallet = 10
@@ -252,11 +254,11 @@ describe(`settleDue (${name})`, () => {
     expect(round.winners[0].sol).toBeCloseTo(0.3, 9)
     expect(chain.built[0].transfers).toEqual([
       { to: 'A', lamports: Math.floor(round.winners[0].sol * 1e9) },
-      { to: 'PLATFORM', lamports: Math.floor(((round.winners[0].sol * 12) / 80) * 1e9) },
+      { to: 'PLATFORM', lamports: Math.floor(((round.winners[0].sol * 4) / 88) * 1e9) },
     ])
     const meta = await store.meta(START)
-    expect(meta.potSol).toBeCloseTo(5 - 0.3 / 0.8, 9)
-    expect(meta.burnOwedSol).toBeCloseTo((0.3 * 8) / 80, 9)
+    expect(meta.potSol).toBeCloseTo(5 - 0.3 / 0.88, 9)
+    expect(meta.burnOwedSol).toBeCloseTo((0.3 * 8) / 88, 9)
   })
 
   it('caps lots from the stored trades before ranking, so a spike its own bundle dumped cannot take first place', async () => {
@@ -351,7 +353,7 @@ describe(`settleDue (${name})`, () => {
     const round = (await store.round(1))!
     expect(round.potBefore).toBeCloseTo(2 - CONFIG.reserveSol)
     // The balance may have come from a node that hadn't seen the latest claim: only what was paid leaves the pot.
-    const paid = round.split.winners.reduce((s, x) => s + x, 0) + round.split.platform + round.split.burn
+    const paid = round.split.winners.reduce((s, x) => s + x, 0) + round.split.burn + round.split.platform
     expect((await store.meta(START)).potSol).toBeCloseTo(10 - paid)
   })
 
@@ -397,8 +399,9 @@ describe(`settleDue (${name})`, () => {
     chain.claimable = 0.7
     chain.plan = ['confirmed']
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
-    // solReceived reports 0.5: the measured amount wins over the estimate.
-    expect((await store.round(1))!.potBefore).toBeCloseTo(1.5)
+    // solReceived reports 0.5: the measured amount wins over the estimate. 85% of it is the pot's.
+    expect((await store.round(1))!.potBefore).toBeCloseTo(1.425, 9)
+    expect((await store.meta(START)).feesSol).toBeCloseTo(0.5, 9)
   })
 
   it('never counts one claim twice when a node standing still has the same one built again', async () => {
@@ -412,10 +415,10 @@ describe(`settleDue (${name})`, () => {
       throw new Error('503')
     }
     for (let i = 0; i < 3; i++) await settleDue(deps(store, chain, AFTER_ROUND(1) + i * 1_000))
-    expect((await store.meta(START)).potSol).toBeCloseTo(1.5, 9)
+    expect(await store.meta(START)).toMatchObject({ potSol: expect.closeTo(1.425, 9), burnOwedSol: expect.closeTo(0.075, 9), feesSol: 0.5 })
     // Two servers at once are no way around it.
     await Promise.all([1, 2, 3].map(i => settleDue(deps(store, chain, AFTER_ROUND(1) + 10_000 + i))))
-    expect(await store.meta(START)).toMatchObject({ claim: null, claimedSigs: [same!.sig], potSol: expect.closeTo(1.5, 9) })
+    expect(await store.meta(START)).toMatchObject({ claim: null, claimedSigs: [same!.sig], potSol: expect.closeTo(1.425, 9), burnOwedSol: expect.closeTo(0.075, 9), feesSol: 0.5 })
   })
 
   it('reports fees that can’t be claimed even when stray SOL could be', async () => {
@@ -425,7 +428,7 @@ describe(`settleDue (${name})`, () => {
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
     const m = await store.meta(START)
     expect(m).toMatchObject({ claim: null, claimError: '1.0000 SOL of fees could not be claimed: refused' })
-    expect((await store.round(1))!).toMatchObject({ status: 'paid', potBefore: 1.5 })
+    expect((await store.round(1))!).toMatchObject({ status: 'paid', potBefore: expect.closeTo(1.425, 9) })
   })
 
   it('waits for the coin’s older trades to be imported, even when the newest are in', async () => {
@@ -446,14 +449,15 @@ describe(`settleDue (${name})`, () => {
     chain.unreadable.add('claim-1')
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
     expect((await store.round(1))!).toMatchObject({ status: 'paid', potBefore: 1 })
-    const pot = (await store.meta(START)).potSol
+    const { potSol: pot, burnOwedSol: owed } = await store.meta(START)
     expect((await store.meta(START)).claim?.sig).toBe('claim-1')
     chain.unreadable.clear()
     await finishClaim(deps(store, chain, AFTER_ROUND(1) + 30_000))
     await finishClaim(deps(store, chain, AFTER_ROUND(1) + 60_000))
     const m = await store.meta(START)
     expect(m.claim).toBeNull()
-    expect(m.potSol).toBeCloseTo(pot + 0.5, 9)
+    expect(m.potSol).toBeCloseTo(pot + 0.425, 9)
+    expect(m.burnOwedSol).toBeCloseTo(owed + 0.075, 9)
   })
 
   it('records why fees cannot be claimed, still pays, and clears it once they can', async () => {
@@ -547,14 +551,80 @@ describe(`settleDue (${name})`, () => {
     expect(recheck(JSON.parse((await tiny.receipt(1, doc.receipt!))!) as Receipt).filter(c => !c.ok)).toEqual([])
   })
 
-  it('leaves the burn share in the pot while burning is off', async () => {
+  it('sets 15% of claimed fees aside to burn before the round is paid, whoever wins', async () => {
     const store = await seeded()
     const chain = new FakeChain()
-    await settleDue(deps(store, chain, AFTER_ROUND(1), { burnEnabled: false }))
-    const split = splitPot(1, 3)
+    chain.claimable = 0.5
+    await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    const round = (await store.round(1))!
+    expect(round.potBefore).toBeCloseTo(1 + 0.5 * 0.85, 9)
     const m = await store.meta(START)
-    expect(m.burnOwedSol).toBe(0)
-    expect(m.potSol).toBeCloseTo(split.carry + split.burn, 9)
+    expect(m).toMatchObject({ feesSol: 0.5, burnSpentSol: 0 })
+    expect(m.burnOwedSol).toBeCloseTo(0.075 + round.split.burn, 9)
+    expect(m.potSol).toBeCloseTo(round.split.carry, 9)
+
+    // Nobody qualifies: the pot carries over whole, and the fees' burn share is set aside all the same.
+    const quiet = await seeded(1, [])
+    const other = new FakeChain()
+    other.claimable = 0.5
+    await settleDue(deps(quiet, other, AFTER_ROUND(1)))
+    expect((await quiet.round(1))!.status).toBe('rollover')
+    const q = await quiet.meta(START)
+    expect(q.burnOwedSol).toBeCloseTo(0.075, 9)
+    expect(q.potSol).toBeCloseTo(1.425, 9)
+  })
+
+  it('keeps the platform share out of the pot, sent or not, unless it is too small to send', async () => {
+    // Nowhere to send it: it stays in the payout wallet, but it is no longer the pot's.
+    const kept = await seeded()
+    const chain = new FakeChain()
+    await settleDue(deps(kept, chain, AFTER_ROUND(1), { platformWallet: null }))
+    const split = splitPot(1, 3)
+    expect(chain.built[0].transfers.map(t => t.to)).toEqual(['A', 'B', 'C'])
+    expect(split.platform).toBeCloseTo(0.99 * 0.04, 9)
+    expect((await kept.meta(START)).potSol).toBeCloseTo(split.carry, 9)
+
+    // 4% of a 0.02 SOL pot is less than an empty wallet can be sent: it stays in the pot, and the winners are still paid.
+    const small = await seeded(0.02)
+    const other = new FakeChain()
+    await settleDue(deps(small, other, AFTER_ROUND(1)))
+    expect(other.built[0].transfers.map(t => t.to)).toEqual(['A', 'B', 'C'])
+    const s = splitPot(0.02, 3)
+    expect((await small.meta(START)).potSol).toBeCloseTo(s.carry + s.platform, 12)
+    expect((await small.meta(START)).burnOwedSol).toBeCloseTo(s.burn, 12)
+  })
+
+  it('waits for a buyback to be counted rather than cut the round short, but not for long', async () => {
+    const store = await seeded(1)
+    const buy = { sig: 'buy-x', raw: 'raw', lastValidBlockHeight: 100, sentAt: 0, stage: 'buy' as const, sol: 0.5, tokens: 0 }
+    await store.setMeta({ burnOwedSol: 0.5, burn: buy })
+    const chain = new FakeChain()
+    // The buyback landed, so its 0.5 SOL has left the wallet, but it is still owed on the books.
+    chain.wallet = 1.02
+    expect(await settleDue(deps(store, chain, AFTER_ROUND(1)))).toMatchObject({ retry: true })
+    expect(chain.built).toHaveLength(0)
+    await settleDue(deps(store, chain, AFTER_ROUND(1) + 4 * MIN))
+    expect((await store.round(1))!.potBefore).toBeCloseTo(1.02 - CONFIG.reserveSol - 0.5)
+  })
+
+  it('still pays the winners when the platform wallet is an address that can’t be sent SOL', async () => {
+    const store = await seeded()
+    const chain = new FakeChain()
+    chain.blocked.add('PLATFORM')
+    const { notes } = await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    expect(chain.built[0].transfers.map(t => t.to)).toEqual(['A', 'B', 'C'])
+    expect(notes.join()).toContain('PLATFORM_WALLET')
+    expect((await store.meta(START)).potSol).toBeCloseTo(splitPot(1, 3).carry, 9)
+  })
+
+  it('never pays holders from what is set aside to burn', async () => {
+    const store = await seeded(10)
+    await store.setMeta({ burnOwedSol: 0.4 })
+    const chain = new FakeChain()
+    chain.wallet = 2
+    await settleDue(deps(store, chain, AFTER_ROUND(1), { burnEnabled: false }))
+    expect((await store.round(1))!.potBefore).toBeCloseTo(2 - CONFIG.reserveSol - 0.4)
+    expect((await store.meta(START)).burnOwedSol).toBeCloseTo(0.4 + (await store.round(1))!.split.burn, 9)
   })
 
   it('publishes a receipt before paying, and puts its fingerprint in the payout', async () => {
@@ -588,8 +658,10 @@ describe(`settleDue (${name})`, () => {
     chain.claimable = 0.25
     await settleDue(deps(store, chain, AFTER_ROUND(1), { payoutsEnabled: false }))
     const round = (await store.round(1))!
-    expect(round).toMatchObject({ status: 'paused', winners: [], tx: null, potBefore: 1 })
-    expect(round.practice!.winners).toEqual(paid.winners)
+    // The fees still waiting count as they will once claimed: 15% of them is for the burn.
+    expect(round).toMatchObject({ status: 'paused', winners: [], tx: null })
+    expect(round.potBefore).toBeCloseTo(0.75 + 0.25 * 0.85, 9)
+    expect(round.practice!.winners.map(w => w.wallet)).toEqual(paid.winners.map(w => w.wallet))
     expect(chain.sends).toEqual([])
     expect(await store.meta(START)).toMatchObject({ potSol: 0.75, burnOwedSol: 0, paidOutSol: 0, lastSettledRound: 1 })
     expect((await store.holders()).every(h => h.lastWinRound == null && !h.paidSol)).toBe(true)
@@ -631,6 +703,7 @@ describe(`runBurn (${name})`, () => {
   it('judges a buyback by the averaged price, not by a speck traded last', async () => {
     const store = await seeded()
     const chain = new FakeChain()
+    chain.claimable = 1
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
     const { burnOwedSol } = await store.meta(START)
     const at = AFTER_ROUND(1)
@@ -645,12 +718,70 @@ describe(`runBurn (${name})`, () => {
     expect(minTokens).toBeGreaterThan(burnOwedSol * 10_000)
   })
 
+  it('waits until enough is set aside, and spends nothing while buybacks are paused', async () => {
+    const store = await seeded()
+    const chain = new FakeChain()
+    const asked = vi.spyOn(chain, 'buildBuyback')
+    await store.setMeta({ burnOwedSol: 0.19 })
+    await runBurn(deps(store, chain, AFTER_ROUND(1), { minBurnSol: 0.2 }))
+    expect(asked).not.toHaveBeenCalled()
+    expect((await store.meta(START)).burnOwedSol).toBe(0.19)
+    await store.setMeta({ burnOwedSol: 0.21 })
+    await runBurn(deps(store, chain, AFTER_ROUND(1), { minBurnSol: 0.2, burnEnabled: false }))
+    expect(asked).not.toHaveBeenCalled()
+    await runBurn(deps(store, chain, AFTER_ROUND(1), { minBurnSol: 0.2 }))
+    expect(asked).toHaveBeenCalledTimes(1)
+    const m = await store.meta(START)
+    expect(m.burnOwedSol).toBeCloseTo(0, 12)
+    expect(m.burnSpentSol).toBeCloseTo(0.21, 12)
+  })
+
+  it('spends the burn share once, even when a slower run built its own buyback from the same balance', async () => {
+    const store = await seeded()
+    await store.setMeta({ burnOwedSol: 0.25 })
+    const chain = new FakeChain()
+    const at = AFTER_ROUND(1)
+    const build = chain.buildBuyback.bind(chain)
+    let first = true
+    // While the first run waits for its quote, a second one starts, buys and is counted.
+    chain.buildBuyback = async () => {
+      if (first) {
+        first = false
+        await runBurn(deps(store, chain, at, { minBurnSol: 0.2 }))
+      }
+      return build()
+    }
+    await runBurn(deps(store, chain, at, { minBurnSol: 0.2 }))
+    expect(await store.meta(START)).toMatchObject({ burnOwedSol: 0, burnSpentSol: 0.25, unburnedTokens: 12_345, burn: null })
+    expect(chain.sends).toHaveLength(1)
+  })
+
+  it('burns what was bought once, however many runs overlap', async () => {
+    const store = await seeded()
+    await store.setMeta({ unburnedTokens: 12_345 })
+    const chain = new FakeChain()
+    const at = AFTER_ROUND(1)
+    const build = chain.buildBurn.bind(chain)
+    let first = true
+    chain.buildBurn = async () => {
+      if (first) {
+        first = false
+        await runBurn(deps(store, chain, at))
+      }
+      return build()
+    }
+    await runBurn(deps(store, chain, at))
+    expect(await store.meta(START)).toMatchObject({ unburnedTokens: 0, burnedTokens: 12_345, burn: null })
+  })
+
   it('buys back with the burn share, then burns exactly what it bought', async () => {
     const store = await seeded()
     const chain = new FakeChain()
+    chain.claimable = 1
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
     const owed = (await store.meta(START)).burnOwedSol
-    expect(owed).toBeGreaterThan(0.01)
+    // The fake chain's claims always bring 0.5 SOL.
+    expect(owed).toBeCloseTo(0.075 + (await store.round(1))!.split.burn, 9)
 
     await runBurn(deps(store, chain, AFTER_ROUND(1) + 10_000))
     expect(await store.meta(START)).toMatchObject({ burnOwedSol: 0, unburnedTokens: 12_345, burn: null })
@@ -762,6 +893,7 @@ describe(`crashes and bad answers (${name})`, () => {
       chain.wallet = 1 + CONFIG.reserveSol
       const dying = dyingStore(store, chain, new Rng(seed + 10_000))
       let platform = 0
+      let fromPayouts = 0
       for (let r = 1; r <= 6; r++) {
         for (let t = 0; t < 10; t++) {
           const at = AFTER_ROUND(r) + 20_000 + t * 40_000
@@ -779,6 +911,7 @@ describe(`crashes and bad answers (${name})`, () => {
         if (doc.status === 'paid') {
           expect(landed[0].sig).toBe(doc.tx!.sig)
           platform += doc.split.platform
+          fromPayouts += doc.split.burn
           outcomes.paid++
           if (chain.built.filter(b => b.memo.startsWith(`Wicked round ${doc.round} `)).length > 1) outcomes.rebuilt++
         } else if (doc.status === 'failed') outcomes.failed++
@@ -790,6 +923,9 @@ describe(`crashes and bad answers (${name})`, () => {
       }
       const m = await store.meta(START)
       expect(m.claim).toBeNull()
+      // Every fee claimed was counted once. 15% of it is set aside to burn, and so is each paid round's share, once.
+      expect(m.feesSol, `seed ${seed}`).toBeCloseTo(chain.claimed, 6)
+      expect(m.burnOwedSol, `seed ${seed}`).toBeCloseTo(chain.claimed * 0.15 + fromPayouts, 6)
       expect(m.potSol + m.burnOwedSol + m.paidOutSol + platform, `seed ${seed}`).toBeCloseTo(1 + chain.claimed, 6)
       // What the wallet holds is the pot, the burn share and the reserve, less fractions of a lamport.
       expect(chain.wallet, `seed ${seed}`).toBeCloseTo(m.potSol + m.burnOwedSol + CONFIG.reserveSol, 6)

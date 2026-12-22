@@ -6,7 +6,7 @@ import { ActiveNavLinks, NavLinks } from './NavLinks'
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-abyss/95">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-accent">
           <BrandMark size={30} />
           <span className="display text-lg font-semibold">Wicked</span>

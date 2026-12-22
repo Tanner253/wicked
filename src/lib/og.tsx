@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ReactNode } from 'react'
+import { PRACTICE_RUN } from '@/live/public'
 import { BRAND } from './brand'
 import { axisLabels, chartGeometry, type ChartGeometry, type ChartSpec } from './chart'
 
@@ -182,7 +183,7 @@ export function OgChart({ spec, wallet, drawdownPct, paid, w, h }: OgChartProps)
         )}
         {paid !== null && (
           <div style={{ ...pill, background: OG.amber, color: OG.bg, fontSize: 17, right: w - ex - 8, top: Math.min(h - 32, ey + 18) }}>
-            {`+${paid.toFixed(3)} SOL`}
+            {`${PRACTICE_RUN ? '' : '+'}${paid.toFixed(3)} SOL`}
           </div>
         )}
       </div>

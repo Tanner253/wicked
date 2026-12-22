@@ -77,6 +77,7 @@ export function foldWallet(wallet: string, events: readonly LedgerEvent[], wins:
         break
       case 'sell':
         h.sold = true
+        h.soldSol = (h.soldSol ?? 0) + e.sol
         break
       case 'out':
         if (e.own) ownMoves += e.tokens

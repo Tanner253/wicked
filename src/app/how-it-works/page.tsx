@@ -2,10 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { splitPot } from '@/engine/payout'
-import { SETTING_OPTIONS } from '@/engine/listing'
+import { SETTING_OPTIONS, WICK_FEE_BURN_PCT } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { tokenRules } from '@/data/token-rules'
-import { IS_LIVE, LIVE_TOKEN, PAYOUT_WALLET, pumpFunCoin, solscanAccount } from '@/live/public'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, OUR_TOKEN, PAYOUT_WALLET, PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { shortAddress, sol } from '@/lib/format'
 
 export const metadata: Metadata = {
@@ -25,7 +25,6 @@ const LISTING_CHOICES: [string, string][] = [
   ['Winners per round', `${list(o.winners)}. Fewer winners get bigger shares, but each is paid at most what it is down; the rest stays in the pot.`],
   ['The split', 'Top-heavy, balanced or even between places.'],
   ['Round length', `${list(o.roundMinutes, ' minutes')}.`],
-  ['Burn', `${list(o.burnPct, '%')} of each payout buys the token back and burns it, out of what holders get.`],
   ['Hold before paid', `${list(o.holdMinutes, ' minutes')}: the default or longer.`],
   ['Smallest bag paid', `${list(o.minBalance.map(n => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)), ' tokens')}: the default or bigger.`],
 ]
@@ -34,9 +33,9 @@ const LISTING_FIXED = [
   `Buys count at the lower of the price paid and the average price over the hold after it (${d.minHoldMinutes} minutes, or the listing’s longer hold).`,
   `The closing price is the average of the round’s last ${d.closeWindowMinutes} minutes.`,
   `Down at least ${d.minLossSol} SOL, and never paid more than it is down.`,
-  `${d.platformPct}% of each payout to the platform; payouts in SOL.`,
+  `Of each payout, ${d.burnPct}% buys $WICK and burns it and ${d.platformPct}% goes to the platform. Holders are paid in SOL.`,
 ]
-const winnersPct = 100 - r.platformPct - r.burnPct
+const winnersPct = 100 - r.burnPct - r.platformPct
 const places = r.shares.map((s, i) => ({ place: i + 1, pct: Math.round(s * 100) }))
 const example = splitPot(1, d.shares.length, d)
 
@@ -67,7 +66,7 @@ const RULES = [
 const FAQ = [
   {
     q: 'Do I need to sign up, connect a wallet or claim?',
-    a: `No. ${IS_LIVE ? 'The' : 'In live mode the'} rules are read from your wallet’s trades on-chain, and if you qualify and are ${IS_LIVE ? (r.shares.length === 1 ? 'the deepest' : `among the ${winnersWord} deepest`) : 'among the deepest (the top three, unless the listing picked another number)'} when a round ends, the payout is sent straight to your wallet in SOL.${IS_LIVE ? '' : ' (On this demo nothing is on-chain.)'}`,
+    a: `No. ${LAUNCHED ? 'The' : 'In live mode the'} rules are read from your wallet’s trades on-chain, and if you qualify and are ${IS_LIVE ? (r.shares.length === 1 ? 'the deepest' : `among the ${winnersWord} deepest`) : 'among the deepest (the top three, unless the listing picked another number)'} when a round ends, the payout is sent straight to your wallet in SOL.${LAUNCHED ? '' : ` (On this ${PRACTICE_RUN ? 'practice run nothing is sent' : 'demo nothing is on-chain'}.)`}`,
   },
   {
     q: 'Do you make a wallet for me, or ask for my keys?',
@@ -87,7 +86,11 @@ const FAQ = [
   },
   {
     q: 'Is payout in SOL or in the token?',
-    a: 'SOL, straight from the pot to the wallet. The token is only bought for the burn.',
+    a: 'SOL, straight from the pot to the wallet. $WICK is only ever bought to be burned.',
+  },
+  {
+    q: 'What does Wicked take?',
+    a: `${r.burnPct + r.platformPct}% of each payout: ${r.burnPct}% buys $WICK on the market and burns it, whichever token paid, and ${r.platformPct}% runs the platform. $WICK also sets aside ${WICK_FEE_BURN_PCT}% of its own creator fees to buy and burn itself, before its pot fills. Burning means fewer tokens; it doesn’t promise a price.`,
   },
   {
     q: 'How fast does a payout arrive?',
@@ -119,9 +122,9 @@ export default function HowItWorksPage() {
   const checks: { label: string; value: React.ReactNode }[] = [
     {
       label: 'Token mint',
-      value: LIVE_TOKEN ? (
-        <a href={pumpFunCoin(LIVE_TOKEN.mint)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
-          {shortAddress(LIVE_TOKEN.mint)} on pump.fun ↗
+      value: OUR_TOKEN ? (
+        <a href={pumpFunCoin(OUR_TOKEN.mint)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+          {shortAddress(OUR_TOKEN.mint)} on pump.fun ↗
         </a>
       ) : (
         <span className="text-amber">Not launched yet</span>
@@ -134,17 +137,17 @@ export default function HowItWorksPage() {
           {shortAddress(PAYOUT_WALLET)} on Solscan ↗
         </a>
       ) : (
-        <span className="text-amber">{IS_LIVE ? 'Not published yet' : 'Shown here before the first listing opens'}</span>
+        <span className="text-amber">{LAUNCHED ? 'Not published yet' : 'Shown here before the first listing opens'}</span>
       ),
     },
     {
       label: 'Every round, paid or not',
-      value: LIVE_TOKEN ? (
-        <Link href={`/t/${LIVE_TOKEN.slug}/payouts`} className="text-accent-text hover:underline">
-          ${LIVE_TOKEN.ticker} payouts, each linked to its transaction →
+      value: OUR_TOKEN ? (
+        <Link href={`/t/${OUR_TOKEN.slug}/payouts`} className="text-accent-text hover:underline">
+          ${OUR_TOKEN.ticker} payouts, each linked to its transaction →
         </Link>
       ) : (
-        <span className="text-amber">Demo rounds only, with no transactions</span>
+        <span className="text-amber">{PRACTICE_RUN ? 'Practice' : 'Demo'} rounds only, with no transactions</span>
       ),
     },
   ]
@@ -201,7 +204,7 @@ export default function HowItWorksPage() {
             <dd className="tabular">{sol(example.platform, 4)} SOL</dd>
           </div>
           <div className="flex justify-between border-b border-line pb-2">
-            <dt className="text-ink-3">Buyback and burn</dt>
+            <dt className="text-ink-3">Buys and burns $WICK</dt>
             <dd className="tabular">{sol(example.burn, 4)} SOL</dd>
           </div>
           <div className="flex justify-between">
@@ -237,8 +240,8 @@ export default function HowItWorksPage() {
           </h2>
           <p className="mt-4 max-w-sm text-ink-2">
             A round that fills every place pays out {r.payoutPct}% of the pot. The other {100 - r.payoutPct}% seeds the next round, and so does the share of
-            any empty place. Over its life a wallet is never paid more than it is down: the rest of its share stays in the pot, and the platform and burn shrink with
-            it. If nobody qualifies, the whole pot carries over.
+            any empty place. Over its life a wallet is never paid more than it is down: the rest of its share stays in the pot, and the burn and platform
+            shares shrink with it. If nobody qualifies, the whole pot carries over.
           </p>
         </div>
         <div>
@@ -246,31 +249,25 @@ export default function HowItWorksPage() {
             <div className="flex items-center justify-center bg-mint/80 text-abyss" style={{ width: `${winnersPct}%` }}>
               {winnersPct}% winners
             </div>
+            <div className="flex items-center justify-center bg-amber text-abyss" style={{ width: `${r.burnPct}%` }}>
+              {r.burnPct}%
+            </div>
             <div className="flex items-center justify-center bg-accent text-white" style={{ width: `${r.platformPct}%` }}>
               {r.platformPct}%
             </div>
-            {r.burnPct > 0 && (
-              <div className="flex items-center justify-center bg-amber text-abyss" style={{ width: `${r.burnPct}%` }}>
-                {r.burnPct}%
-              </div>
-            )}
           </div>
           <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
             <div className="border-l-2 border-mint pl-3">
               <dt className="font-semibold">Winners · {winnersPct}%</dt>
               <dd className="mt-1 text-ink-3">{places.map(p => `#${p.place} gets ${p.pct}%`).join(', ')} of it.</dd>
             </div>
+            <div className="border-l-2 border-amber pl-3">
+              <dt className="font-semibold">Burns $WICK · {r.burnPct}%</dt>
+              <dd className="mt-1 text-ink-3">Buys $WICK on the market and burns it, whichever token paid. Small amounts wait and add up.</dd>
+            </div>
             <div className="border-l-2 border-accent pl-3">
               <dt className="font-semibold">Platform · {r.platformPct}%</dt>
               <dd className="mt-1 text-ink-3">Runs the indexer, pays transaction fees and keeps the lights on.</dd>
-            </div>
-            <div className="border-l-2 border-amber pl-3">
-              <dt className="font-semibold">Burn · {r.burnPct}%</dt>
-              <dd className="mt-1 text-ink-3">
-                {r.burnPct > 0
-                  ? 'Buys the token back on the market and burns it after each paying round. Amounts under 0.01 SOL wait and add up.'
-                  : 'This listing burns nothing: that share goes to the winners.'}
-              </dd>
             </div>
           </dl>
         </div>
@@ -373,11 +370,13 @@ export default function HowItWorksPage() {
             </div>
           ))}
         </dl>
-        {!IS_LIVE && (
+        {!LAUNCHED && (
           <p className="mt-6 text-sm text-ink-3">
-            Right now the whole site runs on demo data, so there is nothing on-chain to check yet. The receipts already work:{' '}
+            {PRACTICE_RUN
+              ? 'Right now the site is a practice run on another project’s coin: real trades, but nothing is sent, so there is no payout on-chain to check. The receipts already work:'
+              : 'Right now the whole site runs on demo data, so there is nothing on-chain to check yet. The receipts already work:'}{' '}
             <Link href={`/t/${FEATURED_SLUG}/payouts`} className="text-accent-text hover:underline">
-              open a demo round and check it
+              open a {PRACTICE_RUN ? 'practice' : 'demo'} round and check it
             </Link>
             .
           </p>

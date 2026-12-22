@@ -1,7 +1,7 @@
 'use client'
 
 import { useLiveUniverse } from '@/data/hooks'
-import { LIVE_TOKEN, solscanTx } from '@/live/public'
+import { LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
 
 /**
  * Live mode's strip above the header: the feed's connection, whether payouts
@@ -18,6 +18,15 @@ export function LiveBar() {
   if (state === 'reconnecting') {
     dot = 'bg-red'
     text = 'Live feed interrupted. Reconnecting…'
+  } else if (m && PRACTICE_RUN) {
+    dot = 'bg-amber'
+    text = (
+      <>
+        <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> real ${LIVE_TOKEN?.ticker} trades run through $WICK&rsquo;s payout rules, to test them before we launch. We didn&rsquo;t make this coin. The pot is pretend and
+        the winners are who we would have paid.
+        {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades: rounds start once that&rsquo;s done.</span>}
+      </>
+    )
   } else if (m && m.snap.payouts === 'paused') {
     // Before the stage: with payouts off, a round that ended pays nobody.
     dot = 'bg-amber'

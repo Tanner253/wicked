@@ -9,6 +9,8 @@ export interface IngestResult {
   /** Events not seen before. */
   events: number
   wallets: number
+  /** The transactions those events came from. */
+  changed: RawTransaction[]
 }
 
 const isTrade = (e: LedgerEvent) => e.kind === 'buy' || e.kind === 'sell'
@@ -62,5 +64,6 @@ export async function ingest(
     await store.incMeta({ volumeSol: trades.reduce((s, e) => s + e.sol, 0) })
   }
   await store.markSeen(txs.map(signatureOf).filter((s): s is string => !!s))
-  return { transactions: txs.length, events: added.length, wallets: wallets.length }
+  const news = new Set(added.map(e => e.sig))
+  return { transactions: txs.length, events: added.length, wallets: wallets.length, changed: news.size ? txs.filter(tx => news.has(signatureOf(tx)!)) : [] }
 }

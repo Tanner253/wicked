@@ -11,14 +11,17 @@ import { capOf } from '@/lib/cap'
 import { findListed } from '@/data/tokens'
 import { MAX_DEMO_ROUND, demoRound } from '@/demo/rounds'
 import { tokenRules } from '@/data/token-rules'
-import { IS_LIVE, solscanTx } from '@/live/public'
+import { IS_LIVE, LAUNCHED, PRACTICE_RUN, solscanTx } from '@/live/public'
 import { liveRound } from '@/live/server'
 import { ART, BRAND } from '@/lib/brand'
 import { depth, shortAddress, sol } from '@/lib/format'
+import { GOT, got } from '@/lib/got'
 import { xIntent } from '@/lib/share'
 import { SITE_URL } from '@/lib/site'
 
 const PLACE = ['1st', '2nd', '3rd', '4th', '5th']
+const POT = PRACTICE_RUN ? 'pretend pot' : 'pot'
+const KIND = PRACTICE_RUN ? 'Practice round' : IS_LIVE ? 'Round' : 'Demo round'
 
 export async function generateMetadata({ params }: PageProps<'/t/[slug]/payouts/[round]'>): Promise<Metadata> {
   const { slug, round } = await params
@@ -26,8 +29,8 @@ export async function generateMetadata({ params }: PageProps<'/t/[slug]/payouts/
   if (!token) return {}
   // No title or share text for a round that can't exist.
   if (!/^[1-9]\d{0,5}$/.test(round) || (!IS_LIVE && Number(round) > MAX_DEMO_ROUND)) return {}
-  const label = `${IS_LIVE ? 'Round' : 'Demo round'} ${round}`
-  const description = `${IS_LIVE ? '' : 'Demo, simulated on the real rules. '}Round ${round} of $${token.ticker}: who was paid, how far down they were and how much, or why the pot carried over.`
+  const label = `${KIND} ${round}`
+  const description = `${PRACTICE_RUN ? 'Practice on another project’s coin: nothing was sent, do not buy. ' : IS_LIVE ? '' : 'Demo, simulated on the real rules. '}Round ${round} of $${token.ticker}: who ${PRACTICE_RUN ? 'would have been' : 'was'} paid, how far down they were and how much, or why the pot carried over.`
   const social = `${label} on $${token.ticker} · Wicked`
   return {
     title: label,
@@ -72,14 +75,14 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
     : `Round ${r.round} on $${token.ticker} ${where}: nobody was paid, so the whole pot carried over.`
   const practice = r.practice
   const headline = top
-    ? `${r.winners.length} ${r.winners.length === 1 ? 'holder' : 'holders'} got paid.`
+    ? `${r.winners.length} ${r.winners.length === 1 ? 'holder' : 'holders'} ${PRACTICE_RUN ? 'would have been paid' : 'got paid'}.`
     : practice
       ? 'Practice round.'
       : { paid: 'Nobody qualified.', rollover: 'Nobody qualified.', paused: 'Payouts were paused.', missed: 'No payout ran.', failed: 'The payout did not go through.' }[status]
 
   const card = (
     <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-      <p className="mb-2 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Share card</p>
+      <p className="mb-2 font-mono text-[11px] tracking-wider text-ink-3 uppercase">{PRACTICE_RUN ? 'The round, drawn' : 'Share card'}</p>
       {/* eslint-disable-next-line @next/next/no-img-element -- the card is already a rendered PNG; resizing it would blur the type */}
       <img
         src={`/t/${slug}/payouts/${r.round}/opengraph-image`}
@@ -95,14 +98,17 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         <Link href={`/t/${slug}`} className="rounded-lg border border-line-strong px-3 py-2.5 text-center hover:border-ink-3">
           Watch the next round
         </Link>
-        <a
-          href={xIntent(text, url)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded-lg border border-line-strong px-3 py-2.5 text-center hover:border-ink-3"
-        >
-          Share on X
-        </a>
+        {/* Nothing to post about somebody else's coin. */}
+        {!PRACTICE_RUN && (
+          <a
+            href={xIntent(text, url)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-line-strong px-3 py-2.5 text-center hover:border-ink-3"
+          >
+            Share on X
+          </a>
+        )}
       </div>
     </aside>
   )
@@ -113,23 +119,23 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         <Link href={`/t/${slug}/payouts`} className="inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
           ← All payouts
         </Link>
-        <p className={`mt-6 font-mono text-[11px] tracking-wider uppercase ${IS_LIVE ? 'text-ink-3' : 'text-amber'}`}>
-          {IS_LIVE ? 'Round' : 'Demo round'} {r.round}
+        <p className={`mt-6 font-mono text-[11px] tracking-wider uppercase ${LAUNCHED ? 'text-ink-3' : 'text-amber'}`}>
+          {KIND} {r.round}
         </p>
         <h1 className="display mt-2 text-4xl font-semibold sm:text-5xl">{headline}</h1>
         {top && (
           <p className="mt-5 font-mono">
-            <span className="block text-5xl text-mint tabular sm:text-6xl">+{sol(top.sol)} SOL</span>
+            <span className={`block text-5xl tabular sm:text-6xl ${GOT}`}>{got(top.sol)}</span>
             <span className="mt-1 block text-sm text-ink-3">
-              to #{top.place}, {shortAddress(top.wallet)}, {depth(top.drawdownPct)} below its counted average buy
+              {PRACTICE_RUN ? 'would have gone ' : ''}to #{top.place}, {shortAddress(top.wallet)}, {depth(top.drawdownPct)} below its counted average buy
             </span>
           </p>
         )}
         <p className="mt-5 max-w-xl text-ink-2">
           {top
             ? r.winners.length === 1
-              ? `When the ${rules.roundMinutes}-minute round ended, the pot held ${sol(r.potBefore)} SOL. The wallet furthest below its counted average buy that never sold or sent tokens away was paid from it, at most what it was down.`
-              : `When the ${rules.roundMinutes}-minute round ended, the pot held ${sol(r.potBefore)} SOL. The wallets furthest below their counted average buy that never sold or sent tokens away were paid from it, each at most what it was down.`
+              ? `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallet furthest below its counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'was'} paid from it, at most what it was down.`
+              : `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallets furthest below their counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'were'} paid from it, each at most what it was down.`
             : `${practice ? `${PRACTICED} ` : status === 'rollover' || status === 'paid' ? '' : `${CARRIED[status]} `}The pot held ${sol(r.potBefore)} SOL and all of it carried into round ${r.round + 1}.`}
         </p>
       </header>
@@ -147,7 +153,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
                   <span className="block font-mono text-xs text-red">{depth(w.drawdownPct)} below counted avg buy</span>
                 </span>
                 <span className="text-right font-mono">
-                  <span className="block text-xl text-mint tabular">+{sol(w.sol)} SOL</span>
+                  <span className={`block text-xl tabular ${GOT}`}>{got(w.sol)}</span>
                   {cap.capped[i] && (
                     <span className="block text-[11px] text-amber" title={`Its place's full share was ${sol(cap.full.winners[w.place - 1])} SOL`}>
                       capped at its loss
@@ -186,8 +192,8 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         <p className="mt-6 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Where the rest went</p>
         <dl className="mt-2 grid gap-1.5 text-sm text-ink-3">
           <div>
-            <dt className="inline">To buy back and burn the token: </dt>
-            <dd className="inline font-mono text-ink-2">{rules.burnPct ? `${sol(r.split.burn)} SOL` : 'none, this listing doesn’t burn'}</dd>
+            <dt className="inline">To buy and burn $WICK: </dt>
+            <dd className="inline font-mono text-ink-2">{sol(r.split.burn)} SOL</dd>
           </div>
           <div>
             <dt className="inline">To the Wicked platform: </dt>
@@ -211,7 +217,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
                 </a>
               </dd>
             ) : (
-              <dd className={`inline font-mono ${IS_LIVE ? 'text-ink-2' : 'text-amber'}`}>{IS_LIVE ? 'none, nothing was sent' : 'none, this is demo data'}</dd>
+              <dd className={`inline font-mono ${LAUNCHED ? 'text-ink-2' : 'text-amber'}`}>{PRACTICE_RUN ? 'none, this is a practice run' : IS_LIVE ? 'none, nothing was sent' : 'none, this is demo data'}</dd>
             )}
           </div>
         </dl>

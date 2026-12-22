@@ -1,9 +1,6 @@
 import type { Holder, RoundContext } from './types'
 
-/**
- * The rules of a round. Defaults match what the previous TopBlast paid out
- * under, so the demo explains the real thing.
- */
+/** The rules of a round. */
 export interface Rules {
   /** Minutes between payouts. */
   roundMinutes: number
@@ -26,10 +23,12 @@ export interface Rules {
   shares: number[]
   /** % of the pot paid out each round; the rest seeds the next one. */
   payoutPct: number
-  /** % of each payout kept by the platform. */
-  platformPct: number
-  /** % of each payout used to buy the token back and burn it. */
+  /** % of each payout, on every listing, that buys $WICK and burns it. */
   burnPct: number
+  /** % of each payout, on every listing, that goes to the platform in SOL. */
+  platformPct: number
+  /** % of every creator fee set aside, before it reaches the pot, to buy $WICK and burn it. Only $WICK's own fees: 0 on other listings. */
+  feeBurnPct: number
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -40,8 +39,9 @@ export const DEFAULT_RULES: Rules = {
   closeWindowMinutes: 5,
   shares: [0.6, 0.25, 0.15],
   payoutPct: 99,
-  platformPct: 12,
   burnPct: 8,
+  platformPct: 4,
+  feeBurnPct: 0,
 }
 
 export type CheckId =

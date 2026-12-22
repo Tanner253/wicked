@@ -81,6 +81,15 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       expect(await s.meta(START)).toMatchObject({ potSol: 4, claim: null })
       expect(await s.applyMeta({ syncedBefore: 100 }, {}, { lastSyncAt: 100 })).toBe(true)
       expect(await s.applyMeta({ syncedBefore: 100 }, {}, { lastSyncAt: 100 })).toBe(false)
+
+      // A buyback starts only while none is pending and what it spends is still there.
+      await s.incMeta({ burnOwedSol: 0.25, unburnedTokens: 10 })
+      const burn = { sig: 'b1', raw: 'r', lastValidBlockHeight: 1, sentAt: 1, stage: 'buy' as const, sol: 0.25, tokens: 0 }
+      expect(await s.applyMeta({ noBurn: true, burnOwedAtLeast: 0.26 }, {}, { burn })).toBe(false)
+      expect(await s.applyMeta({ noBurn: true, unburnedAtLeast: 11 }, {}, { burn })).toBe(false)
+      expect(await s.applyMeta({ noBurn: true, burnOwedAtLeast: 0.25, unburnedAtLeast: 10 }, {}, { burn })).toBe(true)
+      expect(await s.applyMeta({ noBurn: true, burnOwedAtLeast: 0.25 }, {}, { burn: { ...burn, sig: 'b2' } })).toBe(false)
+      expect((await s.meta(START)).burn?.sig).toBe('b1')
     })
 
     it('moves the fee cursor only from where the caller found it, and keeps how far accounts were checked', async () => {
@@ -149,6 +158,9 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       expect(await s.tradeBuckets(START + 11, START + 29, 20, 0.01)).toEqual([])
       expect(await s.tradeBuckets(START + 11, START + 30, 20, 0.01)).toEqual([{ at: START + 30, price: 1.001 / 200 }])
       expect(await s.tradeBuckets(START, START + 50, 20, 1.5)).toEqual([])
+      // Buys and sells only, newest first.
+      expect((await s.recentTrades(10)).map(e => e.id)).toEqual(['c5:0', 'c3:0', 'c2:0', 'c1:0'])
+      expect((await s.recentTrades(2)).map(e => e.id)).toEqual(['c5:0', 'c3:0'])
       expect((await s.uncappedBuys(START + 40, 10)).map(e => e.id)).toEqual(['c1:0', 'c2:0'])
       expect((await s.uncappedBuys(START + 60, 2)).map(e => e.id)).toEqual(['c1:0', 'c2:0'])
       await s.setCaps([{ id: 'c1:0', cap: 0.005 }])

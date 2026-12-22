@@ -11,6 +11,8 @@ import { emptyMeta, type LiveMeta, type LiveStore, type PricePoint, type MetaGua
  */
 
 const DUPLICATE = 11000
+/** A mark only saves fetching a transaction twice. By then the walkers are long past it. */
+const SEEN_FOR_S = 6 * 3_600
 const g = globalThis as unknown as { __tbMongo?: Promise<MongoClient> }
 
 function client(uri: string): Promise<MongoClient> {
@@ -73,12 +75,14 @@ export class MongoStore implements LiveStore {
     return Promise.all([
       this.eventsCol.createIndex({ mint: 1, wallet: 1 }),
       this.eventsCol.createIndex({ mint: 1, slot: -1, ix: -1 }),
-      this.eventsCol.createIndex({ mint: 1, kind: 1, at: -1 }),
+      // slot and ix included, so the newest trades come straight off the index instead of sorting every trade the coin ever had.
+      this.eventsCol.createIndex({ mint: 1, kind: 1, at: -1, slot: -1, ix: -1 }),
       this.eventsCol.createIndex({ mint: 1, sig: 1 }),
       this.eventsCol.createIndex({ mint: 1, kind: 1, cap: 1, at: 1 }),
       this.holdersCol.createIndex({ mint: 1, balance: -1 }),
       this.holdersCol.createIndex({ mint: 1, updatedAt: 1 }),
       this.roundsCol.createIndex({ mint: 1, round: -1 }),
+      this.seenCol.createIndex({ at: 1 }, { expireAfterSeconds: SEEN_FOR_S }),
     ])
   }
 
@@ -112,6 +116,8 @@ export class MongoStore implements LiveStore {
     if (guard.noClaim) filter.claim = null
     if (guard.notClaimed != null) filter.claimedSigs = { $ne: guard.notClaimed }
     if (guard.noBurn) filter.burn = null
+    if (guard.burnOwedAtLeast != null) filter.burnOwedSol = { $gte: guard.burnOwedAtLeast }
+    if (guard.unburnedAtLeast != null) filter.unburnedTokens = { $gte: guard.unburnedAtLeast }
     if (guard.syncedBefore != null) filter.lastSyncAt = { $lt: guard.syncedBefore }
     if (guard.feesCheckedBefore != null) filter.pendingFeesAt = { $lt: guard.feesCheckedBefore }
     if (guard.walletCheckedBefore != null) filter.walletCheckedAt = { $lt: guard.walletCheckedBefore }
@@ -145,6 +151,11 @@ export class MongoStore implements LiveStore {
     }
   }
 
+  /** Every coin's events together, from the collection's own counter: free, and close enough for a limit. */
+  eventCount(): Promise<number> {
+    return this.eventsCol.estimatedDocumentCount()
+  }
+
   async eventsOf(wallets: readonly string[]): Promise<LedgerEvent[]> {
     const docs = await this.eventsCol.find({ mint: this.mint, wallet: { $in: [...wallets] } }).toArray()
     return docs.map(d => strip(d) as LedgerEvent)
@@ -165,6 +176,15 @@ export class MongoStore implements LiveStore {
       ])
       .toArray()
     return docs.map(d => ({ at: d.at, price: d.sol / d.tokens }))
+  }
+
+  async recentTrades(limit: number): Promise<LedgerEvent[]> {
+    const docs = await this.eventsCol
+      .find({ mint: this.mint, kind: { $in: ['buy', 'sell'] }, tokens: { $gt: 0 } })
+      .sort({ at: -1, slot: -1, ix: -1 })
+      .limit(limit)
+      .toArray()
+    return docs.map(d => strip(d) as LedgerEvent)
   }
 
   async lastTradeAt(at: number, minSol?: number): Promise<LedgerEvent | null> {
@@ -207,22 +227,28 @@ export class MongoStore implements LiveStore {
     )
   }
 
-  private get seenCol(): Collection<{ _id: string; mint: string; at: Date }> {
+  private get seenCol(): Collection<{ _id: string; at: Date }> {
     return this.db.collection('v2_seen')
   }
+  /**
+   * There is a mark for every transaction that names the coin, and spam can
+   * make that millions a day, so a mark is kept short: 24 of a signature's
+   * characters still tell more apart than anyone could ever make collide.
+   */
+  private seenId = (sig: string) => `${this.mint.slice(0, 8)}${sig.slice(0, 24)}`
 
   async knownSignatures(sigs: readonly string[]): Promise<Set<string>> {
     if (sigs.length === 0) return new Set()
-    const docs = await this.seenCol.find({ _id: { $in: sigs.map(s => this.id(s)) } }, { projection: { _id: 1 } }).toArray()
-    const prefix = this.mint.length + 1
-    return new Set(docs.map(d => d._id.slice(prefix)))
+    const byId = new Map(sigs.map(s => [this.seenId(s), s]))
+    const docs = await this.seenCol.find({ _id: { $in: [...byId.keys()] } }, { projection: { _id: 1 } }).toArray()
+    return new Set(docs.map(d => byId.get(d._id)!))
   }
 
   async markSeen(sigs: readonly string[]) {
     if (sigs.length === 0) return
     const at = new Date()
     try {
-      await this.seenCol.insertMany([...new Set(sigs)].map(s => ({ _id: this.id(s), mint: this.mint, at })), { ordered: false })
+      await this.seenCol.insertMany([...new Set(sigs.map(this.seenId))].map(_id => ({ _id, at })), { ordered: false })
     } catch (err) {
       if (!(err instanceof MongoBulkWriteError)) throw err
       const errors = Array.isArray(err.writeErrors) ? err.writeErrors : [err.writeErrors]

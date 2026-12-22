@@ -89,7 +89,7 @@ export function applyTrade(h: Holder, t: Trade): Holder {
   }
   // Any sale disqualifies the wallet for good: the pot is for people who held.
   // The lots stay as they are: a seller can never win again anyway.
-  return { ...h, balance: Math.max(0, h.balance - t.tokens), sold: true }
+  return { ...h, balance: Math.max(0, h.balance - t.tokens), sold: true, soldSol: (h.soldSol ?? 0) + t.sol }
 }
 
 /**

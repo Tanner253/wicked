@@ -7,7 +7,9 @@ import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
-import { ago, clock, compact, pct, shortAddress, sol } from '@/lib/format'
+import { ago, clock, pct, shortAddress, sol } from '@/lib/format'
+import { GOT, got } from '@/lib/got'
+import { PRACTICE_RUN } from '@/live/public'
 
 /** Three live listings: the platform token, then whichever pay out soonest. */
 export function FeaturedTokens() {
@@ -79,10 +81,10 @@ export function PlatformStats() {
   const listings = useListings()
   const stats = listings ? totals(listings) : null
   const items: [string, string][] = [
-    ['Paid to holders', stats ? `${sol(stats.paid, 2)} SOL` : '—'],
+    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', stats ? `${sol(stats.paid, 2)} SOL` : '—'],
     ['Rounds settled', stats ? String(stats.rounds) : '—'],
-    ['Wallets paid', stats ? String(stats.winners) : '—'],
-    ['Tokens burned', stats ? compact(stats.burned) : '—'],
+    [PRACTICE_RUN ? 'Wallets picked' : 'Wallets paid', stats ? String(stats.winners) : '—'],
+    ['To burn $WICK', stats ? `${sol(stats.toBurn, 2)} SOL` : '—'],
   ]
   return (
     <dl className="grid grid-cols-2 gap-y-6 md:grid-cols-4">
@@ -100,14 +102,14 @@ export function totals(listings: Listing[]) {
   const paidWallets = new Set<string>()
   let paid = 0
   let rounds = 0
-  let burned = 0
+  let toBurn = 0
   for (const { market } of listings) {
     paid += market.paidOutSol
     rounds += market.round - 1
-    burned += market.burnedTokens
+    toBurn += market.burnSpentSol + market.burnOwedSol
     for (const r of market.results) for (const w of r.winners) paidWallets.add(w.wallet)
   }
-  return { paid, rounds, burned, winners: paidWallets.size }
+  return { paid, rounds, toBurn, winners: paidWallets.size }
 }
 
 /** The latest payouts on any listing. */
@@ -136,7 +138,7 @@ export function RecentPayouts({ limit = 6 }: { limit?: number }) {
               </span>
             </span>
             <span className="shrink-0 text-right">
-              <span className="block font-mono text-sm text-mint tabular">+{sol(r.winners.reduce((s, w) => s + w.sol, 0))} SOL</span>
+              <span className={`block font-mono text-sm tabular ${GOT}`}>{got(r.winners.reduce((s, w) => s + w.sol, 0))}</span>
               <span className="block font-mono text-[11px] text-ink-3">
                 {r.winners.length > 1 ? 'total · ' : ''}
                 {ago(age)}

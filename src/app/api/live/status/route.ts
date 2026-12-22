@@ -37,6 +37,7 @@ export async function GET() {
       PAYOUTS_ENABLED: config.payoutsEnabled,
       PLATFORM_WALLET: config.platformWallet,
       BURN_ENABLED: config.burnEnabled,
+      MIN_BURN_SOL: config.minBurnSol,
       TOPBLAST_EXCLUDE: config.excludeWallets,
       alerts: alertsConfigured(config.alerts),
     },
@@ -56,7 +57,8 @@ export async function GET() {
     return Response.json(out, { headers })
   }
   out.database = 'ok'
-  out.payoutWallet = live.chain?.payer ?? null
+  out.payoutWallet = live.wallet?.payer ?? null
+  if (config.practiceRun) out.practiceRun = 'Following another project’s coin with no payout wallet. Nothing can be sent.'
   // The address the site publishes must be the wallet that actually pays.
   out.publishedWalletMatches = PAYOUT_WALLET == null ? null : PAYOUT_WALLET === out.payoutWallet
   out.chainError = live.chainError
@@ -77,12 +79,15 @@ export async function GET() {
     completeTo: meta.ingestedUntil ? new Date(meta.ingestedUntil).toISOString() : null,
     lastTradeAt: meta.lastTradeAt ? new Date(meta.lastTradeAt).toISOString() : null,
   }
+  // How transactions are being read. The bulk call needs a paid Helius plan; without it they are fetched one by one.
+  out.reading = live.rpc?.bulk.works === true ? 'in bulk (Helius getTransactionsForAddress)' : live.rpc?.bulk.fault ? `one by one: ${live.rpc.bulk.fault}` : 'not tried yet on this server instance'
+  out.storedTrades = await live.store.eventCount()
   out.lastTick = meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null
   // Practice rounds: what payouts would have done so far, on the real coin.
   const rounds = await live.store.rounds(10)
   out.practiceRounds = rounds.filter(r => r.practice).map(r => ({ round: r.round, wouldPay: r.practice!.winners.length, potSol: r.potBefore }))
-  if (live.chain) {
-    const [route, sol] = await Promise.allSettled([live.chain.feeRoute(), live.chain.walletSol()])
+  if (live.wallet) {
+    const [route, sol] = await Promise.allSettled([live.wallet.feeRoute(), live.wallet.walletSol()])
     out.feeRoute =
       route.status === 'fulfilled'
         ? route.value.kind === 'shared'
@@ -98,13 +103,13 @@ export async function GET() {
   const route = out.feeRoute as { kind?: string; reason?: string } | undefined
   const blockers = [
     ...(out.listingErrors as string[]),
-    ...(live.chain ? [] : [live.chainError ?? 'SOLANA_RPC_URL or PAYOUT_WALLET_PRIVATE_KEY is not set']),
+    ...(config.practiceRun ? ['this is a practice run: it has no payout wallet'] : live.chain ? [] : [live.chainError ?? 'SOLANA_RPC_URL or PAYOUT_WALLET_PRIVATE_KEY is not set']),
     ...(out.publishedWalletMatches === false ? ['NEXT_PUBLIC_PAYOUT_WALLET is not the address of PAYOUT_WALLET_PRIVATE_KEY'] : []),
     ...(route?.kind === 'none' ? [`fee route: ${route.reason}`] : route?.kind === 'unknown' ? ['fee route: RPC error, try again'] : []),
     // On the fee-split route the coin's on-chain creator is the split, so the launch wallet must be named.
     ...(route?.kind === 'shared' && config.excludeWallets.length === 0 ? ['TOPBLAST_EXCLUDE is empty: on the fee-split route, list the wallet that launched the coin'] : []),
     ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
-    ...(config.webhookSecret ? [] : ['HELIUS_WEBHOOK_SECRET is not set: without the webhook a busy coin can outrun the polls, and rounds would wait']),
+    ...(config.webhookSecret || live.rpc?.bulk.works ? [] : ['transactions are read one by one, so a busy or spammed coin can outrun the polls and rounds would wait: use a Helius Developer plan (or higher) for SOLANA_RPC_URL, or set up the webhook and HELIUS_WEBHOOK_SECRET']),
     ...(meta.historyDone ? [] : [meta.historyShort ? 'SOLANA_RPC_URL points to an RPC that doesn\'t keep the coin\'s first transactions: use one with full history' : 'the coin\'s older trades are still being imported']),
     ...(meta.lastTickAt ? [] : ['the minute ping has not arrived yet: wait a minute, then check Settings > Cron Jobs in Vercel']),
     ...(typeof out.payoutWalletSol === 'number' && out.payoutWalletSol < config.reserveSol + 0.02 ? [`the payout wallet holds ${out.payoutWalletSol} SOL: send it about 0.05 for network fees`] : []),

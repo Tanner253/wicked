@@ -40,7 +40,7 @@ export interface Receipt {
   /** Wallets that passed the rules but weren't paid their place. */
   dropped: { wallet: string; why: DropReason }[]
   winners: { wallet: string; sol: number }[]
-  split: Pick<PotSplit, 'payout' | 'platform' | 'burn' | 'carry'>
+  split: Pick<PotSplit, 'payout' | 'burn' | 'platform' | 'carry'>
   /** Nobody was sent anything: payouts were off. */
   practice?: true
 }
@@ -116,7 +116,7 @@ export function buildReceipt(r: ReceiptInput): Receipt {
     passedOverCount: over.length,
     dropped,
     winners: r.winners.map(w => ({ wallet: w.wallet, sol: w.sol })),
-    split: { payout: r.split.payout, platform: r.split.platform, burn: r.split.burn, carry: r.split.carry },
+    split: { payout: r.split.payout, burn: r.split.burn, platform: r.split.platform, carry: r.split.carry },
     ...(r.practice ? { practice: true as const } : {}),
   }
 }

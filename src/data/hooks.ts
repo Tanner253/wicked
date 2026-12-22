@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { IS_LIVE } from '@/live/public'
 import { getUniverse, type DemoUniverse, type Listing } from './demo-universe'
 import { getLiveUniverse, type LiveUniverse } from './live-universe'
@@ -38,6 +38,11 @@ export function useDemoUniverse(): DemoUniverse | null {
 export function useLiveUniverse(): LiveUniverse | null {
   const u = useUniverse()
   return IS_LIVE && u ? (u as LiveUniverse) : null
+}
+
+/** Faster updates for as long as the calling component is on the page. The demo runs in the browser and needs none. */
+export function useFastFeed(): void {
+  useEffect(() => (IS_LIVE ? getLiveUniverse().follow() : undefined), [])
 }
 
 export function useListing(slug: string): Listing | null {

@@ -6,6 +6,8 @@ import { CoinArt } from '@/components/site/CoinArt'
 import { useListings } from '@/data/hooks'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct, shortAddress, sol } from '@/lib/format'
+import { GOT, got } from '@/lib/got'
+import { PRACTICE_RUN } from '@/live/public'
 
 interface Paid {
   wallet: string
@@ -42,11 +44,11 @@ export function Winners() {
     <div className="grid gap-16">
       <PlatformStats />
       <div className="grid gap-12 lg:grid-cols-3">
-        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: `+${sol(p.sol)} SOL`, sub: `round ${p.round} · ${ago(p.age)}` }))} />
-        <Board title="Deepest when paid" rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `got ${sol(p.sol)} SOL · round ${p.round}`, red: true }))} />
+        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: got(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
+        <Board title={PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${sol(p.sol)} SOL · round ${p.round}`, red: true }))} />
         <section aria-labelledby="most-heading">
           <h2 id="most-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
-            Most paid wallets
+            {PRACTICE_RUN ? 'Wallets it would have paid most' : 'Most paid wallets'}
           </h2>
           <ol className="mt-3 divide-y divide-line border-y border-line">
             {most.map((w, i) => (
@@ -59,7 +61,7 @@ export function Winners() {
                     {w.wins} {w.wins === 1 ? 'win' : 'wins'} on ${w.token.ticker}
                   </span>
                 </span>
-                <span className="font-mono text-sm text-mint tabular">+{sol(w.sol)} SOL</span>
+                <span className={`font-mono text-sm tabular ${GOT}`}>{got(w.sol)}</span>
               </li>
             ))}
           </ol>
@@ -85,7 +87,7 @@ function Board({ title, rows }: { title: string; rows: { key: string; p: Paid; v
                 </span>
                 <span className="block font-mono text-[11px] text-ink-3">{sub}</span>
               </span>
-              <span className={`font-mono text-sm tabular ${red ? 'text-red' : 'text-mint'}`}>{value}</span>
+              <span className={`font-mono text-sm tabular ${red ? 'text-red' : GOT}`}>{value}</span>
             </Link>
           </li>
         ))}

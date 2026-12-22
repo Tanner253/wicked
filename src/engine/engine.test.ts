@@ -4,7 +4,8 @@ import type { LedgerEvent } from '@/live/parse'
 import { LOT_MS, RECENT_WINDOW_MS, applyReward, applyTrade, applyTransfer, matureHolder, newHolder } from './ledger'
 import { DEFAULT_RULES, PERMANENT_FAILS, judge } from './rules'
 import { rank, winners } from './ranking'
-import { splitPot } from './payout'
+import { wickRules } from './listing'
+import { splitFees, splitPot } from './payout'
 import { closeWindow, twap, type PricePoint } from './price'
 import type { Holder, RoundContext, Trade } from './types'
 
@@ -400,20 +401,20 @@ describe('ranking', () => {
 })
 
 describe('pot split capped at counted losses', () => {
-  it('pays a winner no more than its counted loss, keeps the rest in the pot, and scales the platform and burn shares', () => {
+  it('pays a winner no more than its counted loss, keeps the rest in the pot, and scales the burn and platform shares', () => {
     const s = splitPot(5, 1, DEFAULT_RULES, [0.3])
     expect(s.winners).toEqual([0.3])
-    expect(s.platform).toBeCloseTo((0.3 * 12) / 80)
-    expect(s.burn).toBeCloseTo((0.3 * 8) / 80)
-    expect(s.payout).toBeCloseTo(0.3 / 0.8)
-    expect(s.carry).toBeCloseTo(5 - 0.3 / 0.8)
+    expect(s.burn).toBeCloseTo((0.3 * 8) / 88)
+    expect(s.platform).toBeCloseTo((0.3 * 4) / 88)
+    expect(s.payout).toBeCloseTo(0.3 / 0.88)
+    expect(s.carry).toBeCloseTo(5 - 0.3 / 0.88)
     expect(s.payout + s.carry).toBeCloseTo(5)
 
     // Only the place whose loss binds is cut.
     const three = splitPot(5, 3, DEFAULT_RULES, [0.3, 100, 100])
     const full = splitPot(5, 3)
     expect(three.winners).toEqual([0.3, full.winners[1], full.winners[2]])
-    expect(three.platform + three.burn + three.winners.reduce((a, b) => a + b) + three.carry).toBeCloseTo(5)
+    expect(three.burn + three.platform + three.winners.reduce((a, b) => a + b) + three.carry).toBeCloseTo(5)
   })
 
   it('is exactly today\'s split when no cap binds', () => {
@@ -427,10 +428,10 @@ describe('pot split', () => {
   it('pays 60/25/15 of the winners’ cut and keeps the reserve', () => {
     const s = splitPot(10, 3)
     const gross = 10 * 0.99
-    expect(s.winners[0]).toBeCloseTo(gross * 0.8 * 0.6)
-    expect(s.winners[1]).toBeCloseTo(gross * 0.8 * 0.25)
-    expect(s.winners[2]).toBeCloseTo(gross * 0.8 * 0.15)
-    expect(s.platform + s.burn + s.winners.reduce((a, b) => a + b) + s.carry).toBeCloseTo(10)
+    expect(s.winners[0]).toBeCloseTo(gross * 0.88 * 0.6)
+    expect(s.winners[1]).toBeCloseTo(gross * 0.88 * 0.25)
+    expect(s.winners[2]).toBeCloseTo(gross * 0.88 * 0.15)
+    expect(s.burn + s.platform + s.winners.reduce((a, b) => a + b) + s.carry).toBeCloseTo(10)
     expect(s.carry).toBeCloseTo(0.1)
   })
 
@@ -444,8 +445,18 @@ describe('pot split', () => {
     expect(splitPot(10, 0)).toMatchObject({ payout: 0, carry: 10 })
   })
 
-  it('uses the defaults the previous version paid under', () => {
-    expect(DEFAULT_RULES).toMatchObject({ roundMinutes: 15, minHoldMinutes: 15, minLossSol: 0.05, closeWindowMinutes: 5, platformPct: 12, burnPct: 8 })
+  it('takes $WICK’s fee burn off every fee before the pot gets it, and nothing on other listings', () => {
+    const wick = wickRules()
+    expect(splitFees(2, wick)).toEqual({ pot: 1.7, burn: 0.3 })
+    expect(splitFees(2, DEFAULT_RULES)).toEqual({ pot: 2, burn: 0 })
+    expect(splitFees(0, wick)).toEqual({ pot: 0, burn: 0 })
+    // A misread balance can't take SOL back out of the pot.
+    expect(splitFees(-1, wick)).toEqual({ pot: 0, burn: 0 })
+  })
+
+  it('keeps its defaults: of every payout 8% burns $WICK and 4% is the platform’s, and 15% of $WICK’s own fees burn it', () => {
+    expect(DEFAULT_RULES).toMatchObject({ roundMinutes: 15, minHoldMinutes: 15, minLossSol: 0.05, closeWindowMinutes: 5, burnPct: 8, platformPct: 4, feeBurnPct: 0 })
+    expect(wickRules()).toEqual({ ...DEFAULT_RULES, feeBurnPct: 15 })
     expect(DEFAULT_RULES).not.toHaveProperty('minLossPctOfPot')
   })
 })

@@ -10,6 +10,7 @@ import type { MarketView } from './view'
  * server's and ticks the countdown locally, so it only needs to ask the server
  * for new trades and payouts:
  * - every 15 seconds while someone is using the page, every minute once idle;
+ * - every 5 seconds while someone is using a page with the live chart (`follow`) and the coin is trading;
  * - never while the tab is hidden;
  * - right after each 0:00, then every 1.5 seconds until that round's payout
  *   shows (for at most a minute).
@@ -19,6 +20,9 @@ import type { MarketView } from './view'
 const FRAME_MS = 250
 const POLL_MS = 15_000
 const IDLE_POLL_MS = 60_000
+const CHART_POLL_MS = 5_000
+/** A coin with a trade this recent counts as trading. */
+const TRADING_MS = 3 * 60_000
 const IDLE_AFTER_MS = 3 * 60_000
 const PAYOUT_POLL_MS = 1_500
 const PAYOUT_WATCH_MS = 60_000
@@ -35,9 +39,13 @@ export class LiveMarket implements MarketView {
   readonly prices
   readonly results: readonly LiveResult[]
   readonly feed = []
+  readonly trades
   readonly volumeSol
   readonly paidOutSol
   readonly burnedTokens
+  readonly feesSol
+  readonly burnSpentSol
+  readonly burnOwedSol
   readonly youAddress = null
   readonly holderCount: number
   readonly counts: { qualify: number; holding: number; profit: number }
@@ -55,9 +63,13 @@ export class LiveMarket implements MarketView {
     this.startPrice = snap.startPrice
     this.prices = snap.prices
     this.results = snap.results
+    this.trades = snap.trades
     this.volumeSol = snap.volumeSol
     this.paidOutSol = snap.paidOutSol
     this.burnedTokens = snap.burnedTokens
+    this.feesSol = snap.feesSol
+    this.burnSpentSol = snap.burnSpentSol
+    this.burnOwedSol = snap.burnOwedSol
     this.holderCount = snap.holderCount
     this.counts = snap.counts
   }
@@ -114,6 +126,8 @@ export class LiveUniverse {
   private failures = 0
   private lastPollAt = 0
   private lastInputAt = Date.now()
+  /** How many live charts are on screen. */
+  private followers = 0
 
   listing(slug: string): Listing | null {
     return LIVE_TOKEN && this.market && slug === LIVE_TOKEN.slug ? { token: LIVE_TOKEN, market: this.market } : null
@@ -143,6 +157,18 @@ export class LiveUniverse {
     }
   }
 
+  /** Faster updates while a live chart is on the page. Returns the release. */
+  follow = (): (() => void) => {
+    this.followers++
+    if (this.followers === 1 && this.poller) {
+      clearTimeout(this.poller)
+      this.poller = setTimeout(this.poll, this.nextDelay())
+    }
+    return () => {
+      this.followers--
+    }
+  }
+
   private hidden() {
     return globalThis.document?.visibilityState === 'hidden'
   }
@@ -156,7 +182,7 @@ export class LiveUniverse {
     const now = Date.now()
     const wasIdle = now - this.lastInputAt > IDLE_AFTER_MS
     this.lastInputAt = now
-    if (wasIdle && now - this.lastPollAt > POLL_MS) void this.poll()
+    if (wasIdle && now - this.lastPollAt > CHART_POLL_MS) void this.poll()
   }
 
   private tick = () => {
@@ -170,7 +196,8 @@ export class LiveUniverse {
     const lastShown = m.results[0]?.round ?? 0
     const payoutOpen = m.stage != null || (m.round > 1 && lastShown < m.round - 1)
     if (payoutOpen && sinceEnd < PAYOUT_WATCH_MS) return PAYOUT_POLL_MS
-    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : POLL_MS
+    const trading = m.now - (m.trades[0]?.at ?? Number.NEGATIVE_INFINITY) < TRADING_MS
+    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : this.followers > 0 && trading ? CHART_POLL_MS : POLL_MS
     // Spread viewers out a little so they don't all ask in the same instant.
     return Math.min(base, m.msLeft + AFTER_ZERO_MS) + Math.random() * 600
   }
