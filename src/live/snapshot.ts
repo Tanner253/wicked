@@ -92,6 +92,9 @@ export interface LiveSnapshot {
   stage: { round: number; status: 'settling' | 'sending'; sig: string | null } | null
   volumeSol: number
   paidOutSol: number
+  /** Over every round, not only the ones sent: how many wallets were paid, and the ten paid the most. */
+  paidWallets?: number
+  topPaid?: { wallet: string; sol: number; round: number }[]
   burnedTokens: number
   /** Creator fees so far, what buybacks have spent of them, and what is set aside for the next one. */
   feesSol: number
@@ -294,6 +297,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     .sort((a, b) => b.holder.spent / b.holder.bought - a.holder.spent / a.holder.bought)
   for (const row of near.slice(0, WITH_BUYS)) buys[row.holder.wallet] = marksOf(byWallet.get(row.holder.wallet))
 
+  const paid = stored.filter(h => (h.paidSol ?? 0) > 0 && !exclude.has(h.wallet)).sort((a, b) => b.paidSol! - a.paidSol!)
   const results = docs.filter(d => FINAL_STATUSES.has(d.status)).slice(0, RESULTS).map(toResult)
   // A past winner can be looked into on the chart, so its buys come along too.
   for (const r of results) for (const w of r.practice?.winners ?? r.winners) buys[w.wallet] ??= marksOf(byWallet.get(w.wallet))
@@ -325,6 +329,8 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     stage,
     volumeSol: meta.volumeSol,
     paidOutSol: meta.paidOutSol,
+    paidWallets: paid.length,
+    topPaid: paid.slice(0, 10).map(h => ({ wallet: h.wallet, sol: sig(h.paidSol!), round: h.lastWinRound ?? 0 })),
     burnedTokens: meta.burnedTokens,
     feesSol: sig((meta.feesSol ?? 0) + pending.pot + pending.burn),
     burnSpentSol: sig(meta.burnSpentSol ?? 0),

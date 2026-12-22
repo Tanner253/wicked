@@ -63,7 +63,7 @@ function TokenTile({ listing }: { listing: Listing }) {
         </div>
       </div>
       <div className="mt-3 h-0.5 overflow-hidden rounded-full bg-line">
-        <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+        <div className="h-full bg-accent transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
       </div>
       <p className="mt-3 text-sm text-ink-3">
         {lead ? (
@@ -103,7 +103,7 @@ export function PlatformStats() {
 }
 
 export function totals(listings: Listing[]) {
-  const paidWallets = new Set<string>()
+  let winners = 0
   let paid = 0
   let rounds = 0
   let toBurn = 0
@@ -111,9 +111,9 @@ export function totals(listings: Listing[]) {
     paid += market.paidOutSol
     rounds += settledRounds(market)
     toBurn += market.burnSpentSol + market.burnOwedSol
-    for (const r of market.results) for (const w of r.winners) paidWallets.add(w.wallet)
+    winners += market.paidWallets ?? new Set(market.results.flatMap(r => r.winners.map(w => w.wallet))).size
   }
-  return { paid, rounds, toBurn, winners: paidWallets.size }
+  return { paid, rounds, toBurn, winners }
 }
 
 /** The latest payouts on any listing. */

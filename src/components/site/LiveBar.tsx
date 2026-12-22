@@ -2,8 +2,12 @@
 
 import Link from 'next/link'
 import { useLiveUniverse } from '@/data/hooks'
+import { useMoney } from '@/components/site/Money'
 import { nobodyPaidYet, qualifying } from '@/lib/why'
 import { LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
+
+/** A link in one short line, with a finger's worth of room above and below it. */
+const TAP = 'relative whitespace-nowrap text-accent-text before:absolute before:-inset-x-2 before:-inset-y-3.5 hover:underline'
 
 /**
  * Live mode's strip above the header: the feed's connection, whether payouts
@@ -14,14 +18,20 @@ export function LiveBar() {
   const m = universe?.market
   const state = universe?.state ?? 'connecting'
   const stage = m?.stage
+  const money = useMoney()
+  const last = m?.results.find(r => r.winners.length > 0)
 
   let dot = 'bg-ink-3'
   let text: React.ReactNode = 'Connecting to the live feed…'
+  // What a phone shows, so the strip stays one line and the page doesn't jump when a round ends.
+  let short: React.ReactNode = 'Connecting…'
   if (state === 'reconnecting') {
     dot = 'bg-red'
     text = 'Live feed interrupted. Reconnecting…'
+    short = 'Feed interrupted. Reconnecting…'
   } else if (m && PRACTICE_RUN) {
     dot = 'bg-amber'
+    short = null
     text = (
       <>
         <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> a listing, simulated. The ${LIVE_TOKEN?.ticker} trades are real; the pot is pretend, and the winners are who it would have paid.
@@ -40,6 +50,7 @@ export function LiveBar() {
   } else if (m && m.snap.payouts === 'paused') {
     // Before the stage: with payouts off, a round that ended pays nobody.
     dot = 'bg-amber'
+    short = 'Practice rounds. Nothing is sent.'
     text = (
       <>
         <strong className="font-semibold text-amber">Practice rounds.</strong> Payouts are off: each round shows who it would pay, sends nothing, and the pot keeps every fee.
@@ -48,6 +59,16 @@ export function LiveBar() {
     )
   } else if (m && stage) {
     dot = 'bg-amber animate-pulse'
+    short = stage.sig ? (
+      <>
+        Round {stage.round} payout sent.{' '}
+        <a href={solscanTx(stage.sig)} target="_blank" rel="noopener noreferrer" className={TAP}>
+          See it on Solscan ↗
+        </a>
+      </>
+    ) : (
+      `Round ${stage.round} ended. Checking who gets paid…`
+    )
     text = stage.sig ? (
       <>
         Round {stage.round} payout sent, confirming…{' '}
@@ -61,6 +82,14 @@ export function LiveBar() {
   } else if (m && nobodyPaidYet(m)) {
     const n = qualifying(m)
     dot = 'bg-mint'
+    short = (
+      <>
+        {n > 0 ? `${n} in line for the first payout.` : 'Nobody paid yet.'}{' '}
+        <Link href="/winners" className={TAP}>
+          See why →
+        </Link>
+      </>
+    )
     text = (
       <>
         <strong className="font-semibold text-ink">{n > 0 ? `Round ${m.round} could be the first payout:` : 'Why no payout yet?'}</strong>{' '}
@@ -70,8 +99,24 @@ export function LiveBar() {
         </Link>
       </>
     )
+  } else if (m && last) {
+    const paid = `Round ${last.round} paid ${last.winners.length} ${last.winners.length === 1 ? 'holder' : 'holders'} ${money.fmt(last.winners.reduce((sum, w) => sum + w.sol, 0))}.`
+    const link = (
+      <Link href={`/t/${LIVE_TOKEN?.slug}/payouts/${last.round}`} className={TAP}>
+        See it →
+      </Link>
+    )
+    dot = 'bg-mint'
+    short = <>{paid} {link}</>
+    text = (
+      <>
+        <strong className="font-semibold text-ink">Live on Solana.</strong> {paid} {link}
+        {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades.</span>}
+      </>
+    )
   } else if (m) {
     dot = 'bg-mint'
+    short = 'Live on Solana. Real trades, real payouts.'
     text = (
       <>
         <strong className="font-semibold text-ink">Live on Solana.</strong> Real ${LIVE_TOKEN?.ticker} trades. When a round ends, the pot pays the deepest qualifying holders in SOL, or carries over if nobody qualifies.
@@ -81,11 +126,16 @@ export function LiveBar() {
   }
 
   return (
-    <div className="border-b border-line bg-deep text-xs" aria-live="polite">
-      <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-1.5 text-ink-2 sm:px-6">
+    <div className="border-b border-line bg-deep text-xs">
+      <div className="mx-auto flex min-h-8 max-w-7xl items-center gap-2 px-4 py-1 text-ink-2 sm:px-6">
         <span className={`inline-block size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />
-        <p className="min-w-0">{text}</p>
+        {short && <p className="min-w-0 whitespace-nowrap lg:hidden">{short}</p>}
+        <p className={`min-w-0 ${short ? 'max-lg:hidden' : ''}`}>{text}</p>
       </div>
+      {/* The end of a round is announced by RoundShow. */}
+      <p role="status" className="sr-only">
+        {state === 'reconnecting' ? 'Live feed interrupted. Reconnecting.' : ''}
+      </p>
     </div>
   )
 }

@@ -44,6 +44,8 @@ export function HeroLive() {
   const [left, mid] = axisLabels(from, payoutAt)
   const buy = g.buys[g.topBuy]
   const [nx, ny] = g.end
+  // Near the right edge the label goes on the other side, or it would run out of the card.
+  const side = nx + 60 > W ? -1 : 1
   const deep = g.entryY !== null && ny > g.entryY + 10
 
   return (
@@ -84,12 +86,12 @@ export function HeroLive() {
           <rect x={nx} y={0} width={Math.max(0, g.payoutX - nx)} height={H} className="fill-amber/5" />
           <line x1={g.payoutX} x2={g.payoutX} y1={0} y2={H} className="stroke-amber" strokeWidth={1} strokeDasharray="2 4" />
           {g.under && <path d={g.under} className="fill-red/15" />}
-          {g.entryY !== null && <line x1={0} x2={W} y1={g.entryY} y2={g.entryY} className="stroke-red" strokeWidth={1.5} strokeDasharray="5 5" />}
+          {g.entryY !== null && <line x1={g.entryX} x2={W} y1={g.entryY} y2={g.entryY} className="stroke-red" strokeWidth={1.5} strokeDasharray="5 5" />}
           <path d={g.line} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {deep && (
             <>
-              <path d={`M${nx + 6} ${g.entryY}H${nx + 2}V${ny}H${nx + 6}`} fill="none" className="stroke-red" strokeWidth={1.5} />
-              <text x={nx + 10} y={(g.entryY! + ny) / 2 + 4} className="fill-red text-[11px] font-semibold">
+              <path d={`M${nx + side * 6} ${g.entryY}H${nx + side * 2}V${ny}H${nx + side * 6}`} fill="none" className="stroke-red" strokeWidth={1.5} />
+              <text x={nx + side * 10} y={(g.entryY! + ny) / 2 + 4} textAnchor={side < 0 ? 'end' : 'start'} className="fill-red text-[11px] font-semibold">
                 {pct(first!.verdict.drawdownPct)}
               </text>
             </>

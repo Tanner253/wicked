@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Ledger } from '@/components/market/Ledger'
 import { LiveChart, type Focus } from '@/components/market/LiveChart'
 import { PayoutList } from '@/components/market/PayoutList'
@@ -12,7 +12,7 @@ import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
-import { marketCap, settledRounds, type MarketView, type RoundResult } from '@/data/view'
+import { marketCap, onlyLast, settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
@@ -109,6 +109,19 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
     setPicked(address)
     setRoundNo(n)
   }
+  // On a phone the lists sit screens below the chart: a tap that changes it brings it back into view.
+  const chart = useRef<HTMLDivElement>(null)
+  const show = () => {
+    const el = chart.current
+    const top = el?.getBoundingClientRect().top ?? 0
+    if (!el || innerWidth >= 1024 || (top >= 96 && top < innerHeight * 0.6)) return
+    el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    el.focus({ preventScroll: true })
+  }
+  const pickAndShow = (address: string | null) => {
+    pick(address)
+    show()
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
@@ -122,9 +135,11 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             gets={getsAt(myStand.place) ? money.fmt(getsAt(myStand.place)!) : null}
             holds={holds}
             shown={!round && wallet === mine}
-            onShow={() => pick(mine)}
+            onShow={() => pickAndShow(mine)}
           />
-          <LiveChart market={market} me={me} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
+          <div ref={chart} tabIndex={-1} className="scroll-mt-32 min-w-0 outline-none">
+            <LiveChart market={market} me={me} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
+          </div>
           {paid.length > 1 && (
             <div role="group" aria-label={`Wallets picked in round ${round!.round}`} className="flex flex-wrap gap-2">
               {paid.map(w => (
@@ -157,7 +172,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
               <ol className="mt-2 divide-y divide-line border-y border-line">
                 {inLine.map((r, i) => (
                   <li key={r.holder.wallet}>
-                    <button type="button" onClick={() => pick(r.holder.wallet)} aria-pressed={!round && wallet === r.holder.wallet} className={ROW}>
+                    <button type="button" onClick={() => pickAndShow(r.holder.wallet)} aria-pressed={!round && wallet === r.holder.wallet} className={ROW}>
                       <span className="font-mono text-ink-2">
                         <span className="text-mint">#{r.place}</span> {r.holder.wallet === me ? 'You' : shortAddress(r.holder.wallet)}
                       </span>
@@ -196,7 +211,11 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                   const got = winnersOf(r)
                   return (
                     <li key={r.round}>
-                      <button type="button" onClick={() => look(round?.round === r.round ? null : r.round)} aria-pressed={round?.round === r.round} className={ROW}>
+                      <button type="button" onClick={() => {
+                          const open = round?.round !== r.round
+                          look(open ? r.round : null)
+                          if (open) show()
+                        }} aria-pressed={round?.round === r.round} className={ROW}>
                         <span className="text-ink-2">
                           <span className="font-mono">Round {r.round}</span> <span className="text-ink-3">{ago(market.now - r.at)}</span>
                         </span>
@@ -217,13 +236,13 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             <h2 id="trades-heading" className={HEAD}>
               Live trades
             </h2>
-            <TradeFeed market={market} me={me} onPick={pick} picked={round ? null : wallet} />
+            <TradeFeed market={market} me={me} onPick={pickAndShow} picked={round ? null : wallet} />
           </section>
         </aside>
 
         <div className="grid min-w-0 grid-cols-1 content-start gap-12">
           {votes && <VotePanel rules={market.rules} />}
-          <Ledger market={market} ranked={ranked} me={me} picked={round ? null : wallet} onPick={pick} />
+          <Ledger market={market} ranked={ranked} me={me} picked={round ? null : wallet} onPick={pickAndShow} />
         </div>
       </div>
     </div>
@@ -358,16 +377,23 @@ export function TokenStats({ slug }: { slug: string }) {
   const repeat = [...byWallet.values()].filter(e => e.wins > 1).length
 
   const paidRounds = market.results.filter(r => r.winners.length).length
+  const last = onlyLast(market)
+  const span = last > 0 ? `In the last ${last} rounds` : undefined
+  const wallets = PRACTICE_RUN ? byWallet.size : (market.paidWallets ?? byWallet.size)
   const hero: [string, string, string][] = [
-    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', money.fmt(market.paidOutSol), `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`],
-    ['Rounds settled', String(settledRounds(market)), `${paidRounds} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
-    ['Avg winner vs its buy', pct(avgDrawdown), 'how far down winners were when paid'],
+    [
+      PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders',
+      money.fmt(market.paidOutSol),
+      IS_LIVE && !PRACTICE_RUN ? `to ${wallets} ${wallets === 1 ? 'wallet' : 'wallets'}` : `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`,
+    ],
+    ['Rounds settled', String(settledRounds(market)), `${paidRounds}${last > 0 ? ` of the last ${last}` : ''} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
+    ['Avg winner vs its buy', pct(avgDrawdown), `how far down winners were when paid${last > 0 ? `, last ${last} rounds` : ''}`],
   ]
   const spread: [string, string, string?][] = [
-    [PRACTICE_RUN ? 'Wallets picked' : 'Wallets ever paid', String(byWallet.size)],
-    ['Top wallet\u2019s share', topShare == null ? '\u2013' : `${topShare.toFixed(0)}%`, 'Over about 50% across 5+ payouts is a warning sign.'],
-    [PRACTICE_RUN ? 'Picked more than once' : 'Paid more than once', String(repeat)],
-    ['Winner payouts', String(paid.length)],
+    [PRACTICE_RUN ? 'Wallets picked' : 'Wallets ever paid', String(wallets)],
+    ['Top wallet\u2019s share', topShare == null ? '\u2013' : `${topShare.toFixed(0)}%`, `${span ? `${span}. ` : ''}Over about 50% across 5+ payouts is a warning sign.`],
+    [PRACTICE_RUN ? 'Picked more than once' : 'Paid more than once', String(repeat), span],
+    ['Winner payouts', String(paid.length), span],
   ]
   const marketTiles: [string, string][] = [
     ['Volume', money.fmt(market.volumeSol)],

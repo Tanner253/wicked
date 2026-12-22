@@ -27,6 +27,8 @@ export interface ChartGeometry {
   /** Area between the price and the average buy where the price is below it. */
   under: string | null
   entryY: number | null
+  /** Where the average buy starts to exist: the first buy, or the left edge when that was before the chart begins. */
+  entryX: number
   /** The last price point. */
   end: [number, number]
   /** X of the right edge (0:00). */
@@ -107,10 +109,13 @@ export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 
     .map(t => [x(t), y(priceAt(prices, t))] as [number, number])
   const topBuy = buys.reduce((best, b, i) => (b[1] < buys[best][1] ? i : best), 0)
   const base = { line, end: [last[0], last[1]] as [number, number], payoutX: x(spec.to), buys, topBuy }
-  if (!spec.entry) return { ...base, under: null, entryY: null }
+  if (!spec.entry) return { ...base, under: null, entryY: null, entryX: 0 }
   const ye = y(spec.entry)
-  const under = `M${f(pts[0][0])} ${f(ye)}L${pts.map(([px, py]) => `${f(px)} ${f(Math.max(py, ye))}`).join('L')}L${f(last[0])} ${f(ye)}Z`
-  return { ...base, under, entryY: ye }
+  // Before its first buy a wallet had no average buy to be under.
+  const first = spec.buys.length ? Math.min(...spec.buys) : spec.from
+  const since = first > spec.from ? [[x(first), y(priceAt(prices, first))] as const, ...pts.filter((_, i) => prices[i].at > first)] : pts
+  const under = `M${f(since[0][0])} ${f(ye)}L${since.map(([px, py]) => `${f(px)} ${f(Math.max(py, ye))}`).join('L')}L${f(last[0])} ${f(ye)}Z`
+  return { ...base, under, entryY: ye, entryX: first > spec.from ? since[0][0] : 0 }
 }
 
 /** The chart's left edge: the last hour, stretched back to show the wallet's first buy. */

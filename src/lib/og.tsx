@@ -102,7 +102,7 @@ function chartSvg(g: ChartGeometry, w: number, h: number): string {
   for (let i = 1; i < 4; i++) parts.push(`<line x1="0" x2="${w}" y1="${n((h / 4) * i)}" y2="${n((h / 4) * i)}" stroke="${OG.line}" stroke-width="1"/>`)
   if (g.under && g.entryY !== null) {
     parts.push(`<path d="${g.under}" fill="${OG.red}" fill-opacity=".14"/>`)
-    parts.push(`<line x1="0" x2="${w}" y1="${n(g.entryY)}" y2="${n(g.entryY)}" stroke="${OG.red}" stroke-width="2" stroke-dasharray="7 7"/>`)
+    parts.push(`<line x1="${n(g.entryX)}" x2="${w}" y1="${n(g.entryY)}" y2="${n(g.entryY)}" stroke="${OG.red}" stroke-width="2" stroke-dasharray="7 7"/>`)
   }
   parts.push(`<line x1="${n(g.payoutX)}" x2="${n(g.payoutX)}" y1="0" y2="${h}" stroke="${OG.amber}" stroke-width="1.5" stroke-dasharray="3 5"/>`)
   parts.push(`<path d="${g.line}" fill="none" stroke="${OG.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`)

@@ -18,8 +18,9 @@ export function depth(n: number): string {
   return `${Math.abs(n).toFixed(1)}%`
 }
 
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 export function compact(n: number): string {
-  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return COMPACT.format(n)
 }
 
 /** 1st, 2nd, 3rd... for places in a round (at most 10). */

@@ -46,6 +46,8 @@ export class LiveMarket implements MarketView {
   readonly trades
   readonly volumeSol
   readonly paidOutSol
+  readonly paidWallets
+  readonly topPaid
   readonly burnedTokens
   readonly feesSol
   readonly burnSpentSol
@@ -71,6 +73,8 @@ export class LiveMarket implements MarketView {
     this.trades = snap.trades
     this.volumeSol = snap.volumeSol
     this.paidOutSol = snap.paidOutSol
+    this.paidWallets = snap.paidWallets
+    this.topPaid = snap.topPaid
     this.burnedTokens = snap.burnedTokens
     this.feesSol = snap.feesSol
     this.burnSpentSol = snap.burnSpentSol
@@ -162,6 +166,8 @@ export class LiveUniverse {
   private poller: ReturnType<typeof setTimeout> | null = null
   private inFlight = false
   private failures = 0
+  /** The round and second last drawn. */
+  private shown = ''
   private lastPollAt = 0
   private lastInputAt = Date.now()
   /** How many live charts are on screen. */
@@ -223,8 +229,13 @@ export class LiveUniverse {
     if (wasIdle && now - this.lastPollAt > CHART_POLL_MS) void this.poll()
   }
 
+  /** Nothing on the page changes more than once a second, so nothing is drawn more often. */
   private tick = () => {
-    if (!this.hidden()) this.bump()
+    if (this.hidden() || !this.market) return
+    const shown = `${this.market.round}:${Math.ceil(this.market.msLeft / 1000)}`
+    if (shown === this.shown) return
+    this.shown = shown
+    this.bump()
   }
 
   private nextDelay(): number {

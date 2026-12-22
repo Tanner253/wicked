@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { niceTicks, priceAt, spread } from './chart'
+import { chartGeometry, niceTicks, priceAt, spread } from './chart'
+
+describe('the area under the average buy', () => {
+  const prices = [{ at: 0, price: 4 }, { at: 50, price: 4 }, { at: 100, price: 2 }]
+  const at = (buys: number[], entry: number | null = 3) => chartGeometry({ prices, from: 0, to: 100, entry, buys }, 100, 100, { x: 0, top: 0, bottom: 0 })
+  it('starts when the wallet bought, not at the left edge', () => {
+    const g = at([50])
+    expect(g.entryX).toBe(50)
+    expect(g.under).toMatch(/^M50\.0 /)
+    expect(at([25]).under).toMatch(/^M25\.0 /)
+  })
+  it('spans the whole chart for a buy from before it, or when no buy is known', () => {
+    for (const buys of [[-5], []]) {
+      expect(at(buys).entryX).toBe(0)
+      expect(at(buys).under).toMatch(/^M0\.0 /)
+    }
+    expect(at([50], null)).toMatchObject({ under: null, entryX: 0 })
+  })
+})
 
 describe('chart helpers', () => {
   it('reads the price at any moment, between samples and past the ends', () => {

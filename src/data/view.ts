@@ -51,6 +51,9 @@ export interface MarketView {
   readonly trades: readonly TradeMark[]
   readonly volumeSol: number
   readonly paidOutSol: number
+  /** Over every round there was, when `results` holds only the latest: how many wallets were paid, and the ten paid the most. */
+  readonly paidWallets?: number
+  readonly topPaid?: readonly { wallet: string; sol: number; round: number }[]
   readonly burnedTokens: number
   /** Creator fees so far, in SOL; what buybacks have spent of them; and what is set aside for the next buyback. */
   readonly feesSol: number
@@ -80,6 +83,8 @@ export interface MarketView {
 
 /** Rounds with a result. The one that just ended isn't among them until it is known who gets paid. */
 export const settledRounds = (m: Pick<MarketView, 'results'>): number => m.results[0]?.round ?? 0
+/** How many rounds `results` goes back, when there were more. 0 when it holds them all. */
+export const onlyLast = (m: Pick<MarketView, 'results'>): number => (settledRounds(m) > m.results.length ? m.results.length : 0)
 /** Tokens that exist now. */
 export const supplyOf = (m: Pick<MarketView, 'supply'>): number => m.supply ?? TOKEN_SUPPLY
 /** What the whole supply is worth at a price, in SOL. */

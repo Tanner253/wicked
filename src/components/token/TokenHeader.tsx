@@ -123,7 +123,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
               <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {paysOrEnds(m)} in</dt>
               <dd className="font-mono text-4xl text-amber tabular">{m ? clock(m.displayMsLeft) : '–:––'}</dd>
               <dd className="mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
-                <span className="block h-full bg-amber transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+                <span className="block h-full bg-amber transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
               </dd>
             </div>
             {stats.map(x => (

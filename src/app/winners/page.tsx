@@ -15,11 +15,11 @@ export default function WinnersPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <p className={`font-mono text-[11px] tracking-wider uppercase ${LAUNCHED ? 'text-accent-text' : 'text-amber'}`}>{PRACTICE_RUN ? 'Practice winners' : IS_LIVE ? 'Winners' : 'Demo winners'}</p>
-      <h1 className="display mt-3 text-5xl font-semibold sm:text-6xl">{PRACTICE_RUN ? 'Every payout we would have made.' : 'Every payout, ranked.'}</h1>
+      <h1 className="display mt-3 text-5xl font-semibold sm:text-6xl">{PRACTICE_RUN ? 'Every payout we would have made.' : IS_LIVE ? 'Who got paid.' : 'Every payout, ranked.'}</h1>
       <p className="mt-4 max-w-xl text-ink-2">
         {PRACTICE_RUN
           ? 'Worked out on another project’s real trades. Nobody was paid: the biggest amounts, the deepest wallets, and the ones picked most.'
-          : `${IS_LIVE ? 'Every payout on every token.' : 'Every simulated payout on every demo token.'} The biggest, the deepest underwater when paid, and the wallets paid the most.`}
+          : `${IS_LIVE ? 'The biggest payouts' : 'Every simulated payout on every demo token. The biggest'}, the deepest underwater when paid, and the wallets paid the most.`}
       </p>
       <div className="mt-12">
         <Winners />

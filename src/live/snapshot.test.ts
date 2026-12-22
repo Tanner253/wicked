@@ -59,6 +59,16 @@ describe('buildSnapshot', () => {
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap)
   })
 
+  it('adds up who was paid over every round, not only the ones it sends', async () => {
+    const s = await store()
+    await s.recordWins([{ wallet: 'B', sol: 0.5 }], 1)
+    await s.recordWins([{ wallet: 'PAYER', sol: 9 }], 2)
+    await s.recordWins([{ wallet: 'A', sol: 0.2 }], 3)
+    const snap = await buildSnapshot(s, input(START + 5 * MIN))
+    expect(snap.paidWallets).toBe(2)
+    expect(snap.topPaid).toEqual([{ wallet: 'B', sol: 0.5, round: 1 }, { wallet: 'A', sol: 0.2, round: 3 }])
+  })
+
   it('ranks the board at what the round will close at if the price stays, not at the average of the minutes just gone', async () => {
     const snap = await buildSnapshot(await store(), input(START + 5 * MIN))
     // 4e-5 carried in for 2 minutes, then the 1e-5 sale for 3.
@@ -246,6 +256,22 @@ describe('LiveUniverse polling', () => {
     expect(await delayAt(mid)).toBeGreaterThanOrEqual(15_000)
     expect(await delayAt(mid)).toBeLessThan(15_700)
     expect(await delayAt(mid, { idleFor: 4 * MIN })).toBeGreaterThanOrEqual(60_000)
+  })
+
+  it('draws once a second, however often it looks at the clock', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(START + 5 * MIN)
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const u = new LiveUniverse() as unknown as { market: LiveMarket; subscribe(l: () => void): () => void }
+    u.market = new LiveMarket(await buildSnapshot(await store(), input(START + 5 * MIN)), 0)
+    let drawn = 0
+    const stop = u.subscribe(() => drawn++)
+    vi.advanceTimersByTime(250)
+    drawn = 0
+    vi.advanceTimersByTime(3_000)
+    stop()
+    vi.unstubAllGlobals()
+    expect(drawn).toBe(3)
   })
 
   it('wakes just after 0:00 and watches closely only until the payout shows', async () => {

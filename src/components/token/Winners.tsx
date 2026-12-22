@@ -9,6 +9,7 @@ import { useListings } from '@/data/hooks'
 import { Who } from './Who'
 import { WhyNobody } from './WhyNobody'
 import { FEATURED_SLUG } from '@/data/tokens'
+import { onlyLast } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
@@ -38,17 +39,24 @@ export function Winners() {
   const biggest = [...all].sort((a, b) => b.sol - a.sol).slice(0, 10)
   const deepest = [...all].sort((a, b) => a.drawdownPct - b.drawdownPct).slice(0, 10)
 
-  const byWallet = new Map<string, { wallet: string; token: DemoToken; sol: number; wins: number }>()
-  for (const p of all) {
-    const row = byWallet.get(p.wallet) ?? { wallet: p.wallet, token: p.token, sol: 0, wins: 0 }
-    row.sol += p.sol
-    row.wins += 1
-    byWallet.set(p.wallet, row)
-  }
-  const most = [...byWallet.values()].sort((a, b) => b.sol - a.sol).slice(0, 10)
+  const most = listings
+    .flatMap(({ token, market }) => {
+      // Live, the server adds up every round there was. The rounds sent are only the latest.
+      if (market.topPaid && !PRACTICE_RUN) return market.topPaid.map(p => ({ wallet: p.wallet, token, sol: p.sol, sub: `last paid in round ${p.round}` }))
+      const byWallet = new Map<string, { sol: number; wins: number }>()
+      for (const w of market.results.flatMap(r => r.winners)) {
+        const row = byWallet.get(w.wallet) ?? { sol: 0, wins: 0 }
+        byWallet.set(w.wallet, { sol: row.sol + w.sol, wins: row.wins + 1 })
+      }
+      return [...byWallet].map(([wallet, { sol, wins }]) => ({ wallet, token, sol, sub: `${wins} ${wins === 1 ? 'win' : 'wins'} on $${token.ticker}` }))
+    })
+    .sort((a, b) => b.sol - a.sol)
+    .slice(0, 10)
 
   const own = listings.find(l => l.token.slug === FEATURED_SLUG)?.market
   const rules = own?.rules
+  const last = own ? onlyLast(own) : 0
+  const span = last > 0 ? `, last ${last} rounds` : ''
 
   return (
     <div className="grid gap-16">
@@ -86,8 +94,8 @@ export function Winners() {
         </div>
       )}
       <div className={all.length ? 'grid gap-12 lg:grid-cols-3' : 'hidden'}>
-        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: PLUS + m.fmt(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
-        <Board title={PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${m.fmt(p.sol)} · round ${p.round}`, red: true }))} />
+        <Board title={`Biggest payouts${span}`} rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: PLUS + m.fmt(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
+        <Board title={`${PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'}${span}`} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${m.fmt(p.sol)} · round ${p.round}`, red: true }))} />
         <section aria-labelledby="most-heading">
           <h2 id="most-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
             {PRACTICE_RUN ? 'Wallets it would have paid most' : 'Most paid wallets'}
@@ -99,9 +107,7 @@ export function Winners() {
                 <CoinArt token={w.token} size={24} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-mono text-sm text-ink-2"><Who wallet={w.wallet} /></span>
-                  <span className="block font-mono text-[11px] text-ink-3">
-                    {w.wins} {w.wins === 1 ? 'win' : 'wins'} on ${w.token.ticker}
-                  </span>
+                  <span className="block font-mono text-[11px] text-ink-3">{w.sub}</span>
                 </span>
                 <span className={`font-mono text-sm tabular ${GOT}`}>{PLUS + m.fmt(w.sol)}</span>
               </li>
