@@ -373,9 +373,18 @@ describe('a signed vote', () => {
     for (const bad of ['', '!!', bs58.encode(new Uint8Array(64)), bs58.encode(new Uint8Array(3))]) expect(signedBy({ ...v, signature: bad }, START)).toBe(false)
     expect(signedBy({ ...v, signature, at: Number.NaN }, START)).toBe(false)
   })
-  it('refuses the all-zero key, which would accept forged signatures', () => {
-    const zero = bs58.encode(new Uint8Array(32))
-    expect(signedBy({ ...v, wallet: zero, signature: bs58.encode(new Uint8Array(64)) }, START)).toBe(false)
+  it('refuses made-up signatures for the eight addresses that have no key', () => {
+    // Points so small that a signature can be guessed: Node's own check takes about one in eight of these.
+    const keyless = [
+      '4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM', 'Gx9dDNxzpALCowVuZb7pBceBLJugLA8sPa6TJDXrpfeW', '11111111111111111111111111111111', '11111111111111111111111111111113D',
+      '3ctC68zTqpRDQShoondiQKDHwZDAUjRyxiPNdg8cD6Pe', '3ctC68zTqpRDQShoondiQKDHwZDAUjRyxiPNdg8cD6Rr', 'EQAqmjhcsBQhpBv5GJkYgEB7emGHZNoo1j1yAjiFLNvD', 'EQAqmjhcsBQhpBv5GJkYgEB7emGHZNoo1j1yAjiFLNxR',
+    ]
+    for (const wallet of keyless) {
+      for (const guess of keyless) {
+        const forged = bs58.encode(Buffer.concat([bs58.decode(guess), Buffer.alloc(32)]))
+        for (let k = 0; k < 10; k++) expect(signedBy({ ...v, wallet, at: START - k, signature: forged }, START)).toBe(false)
+      }
+    }
   })
 })
 
