@@ -7,6 +7,7 @@ import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { capOf } from '@/lib/cap'
 import { ago, ordinal, pct, sol } from '@/lib/format'
 import { GOT } from '@/lib/got'
+import { CARRIED, PRACTICED } from '@/lib/round-text'
 import { nameOf, type NameMode } from './names'
 
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
@@ -84,18 +85,6 @@ export function PayoutList({
     </ol>
   )
 }
-
-/** Why a round paid nobody. Every one of these leaves the pot where it was. */
-export const CARRIED: Record<NonNullable<RoundResult['status']>, string> = {
-  paid: 'Nobody qualified. The pot rolled into the next round.',
-  rollover: 'Nobody qualified. The pot rolled into the next round.',
-  paused: 'Payouts were switched off. The pot carried into the next round.',
-  missed: 'No payout ran for this round. The pot carried into the next one.',
-  failed: 'The payout did not go through, so nothing left the pot. It carried into the next round.',
-}
-
-/** A round worked out in full while payouts are off. */
-export const PRACTICED = 'Practice round: payouts are off, so nothing was sent and the pot carried over.'
 
 /** Who a practice round would have paid. Never green and never signed with a plus: nobody got this. */
 function WouldPay({ market, winners, names }: { market: MarketView; winners: readonly PaidWinner[]; names: NameMode }) {
