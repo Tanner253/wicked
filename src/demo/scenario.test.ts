@@ -46,6 +46,18 @@ describe('homepage scenario', () => {
     expect(sell.paid).toBeLessThan(hold.paid)
   })
 
+  it('shows rows that add up to the net, in every ending', () => {
+    // A stacked payout is in the bag already, as its row says.
+    for (const c of CASES.filter(c => c.id !== 'stack')) {
+      for (let t = 0; t <= END; t += 0.5) {
+        const { bag, paid, sold, putIn, net } = positionAt(c, t)
+        expect(bag + paid + sold - putIn).toBeCloseTo(net, 9)
+      }
+    }
+    expect(positionAt(byId('sell'), END).sold).toBeGreaterThan(0)
+    expect(positionAt(byId('hold'), END).sold).toBe(0)
+  })
+
   it('only says "in profit" once the price is back over the average buy', () => {
     for (const c of CASES.filter(c => c.id === 'hold' || c.id === 'stack')) {
       const r = c.recoversAt!

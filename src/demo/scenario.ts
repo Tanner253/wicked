@@ -115,12 +115,14 @@ interface Book {
   spent: number
   putIn: number
   inHand: number
+  /** SOL from sales. */
+  sold: number
   paid: number
 }
 
 /** Runs the events in order, filling in what a sale fetches, and keeps the book after each one. */
 function play(raw: Omit<ScenarioEvent, 'p'>[], prices: PricePath): { events: ScenarioEvent[]; books: Book[] } {
-  const b: Book = { t: -1, tokens: 0, spent: 0, putIn: 0, inHand: 0, paid: 0 }
+  const b: Book = { t: -1, tokens: 0, spent: 0, putIn: 0, inHand: 0, sold: 0, paid: 0 }
   const books: Book[] = [{ ...b }]
   const events = raw.map(e => {
     const p = priceAt(e.t, prices)
@@ -140,6 +142,7 @@ function play(raw: Omit<ScenarioEvent, 'p'>[], prices: PricePath): { events: Sce
       b.tokens -= sold
       b.spent /= 2
       b.inHand += sol
+      b.sold += sol
     }
     books.push({ ...b, t: e.t })
     return { ...e, sol, p }
@@ -320,6 +323,8 @@ export interface Position {
   bag: number
   /** SOL paid out to you, whether kept or stacked. */
   paid: number
+  /** SOL from selling some of the bag. */
+  sold: number
   /** Bag plus SOL in hand, minus what you put in. */
   net: number
   status: [string, Tone]
@@ -339,6 +344,7 @@ export function positionAt(c: Case, t: number): Position {
     avg: avgOf(b),
     bag,
     paid: b.paid,
+    sold: b.sold,
     net: bag + b.inHand - b.putIn,
     status: [label, tone],
     caption: last(c.captions, t)[1],

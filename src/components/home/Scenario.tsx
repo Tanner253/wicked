@@ -404,6 +404,12 @@ export function Scenario() {
                 {pos.paid > 0 ? `+${sol(pos.paid, 3)}` : '0'}
               </dd>
             </div>
+            {pos.sold > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt>sold for</dt>
+                <dd className="rise-in text-ink tabular">{sol(pos.sold, 3)}</dd>
+              </div>
+            )}
             <div className="flex justify-between gap-3">
               <dt>put in</dt>
               <dd className="tabular">{sol(pos.putIn, 3)}</dd>
