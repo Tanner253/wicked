@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { PlatformStats } from '@/components/home/LiveSections'
+import { CarriedPots, InLineNow } from '@/components/home/NotPaidYet'
 import { CoinArt } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
@@ -10,6 +11,7 @@ import { FEATURED_SLUG } from '@/data/tokens'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
+import { nobodyPaidYet } from '@/lib/why'
 import { PRACTICE_RUN } from '@/live/public'
 
 interface Paid {
@@ -46,7 +48,6 @@ export function Winners() {
 
   const own = listings.find(l => l.token.slug === FEATURED_SLUG)?.market
   const rules = own?.rules
-  const inLine = own ? (own.counts?.qualify ?? own.ranked().filter(r => r.verdict.eligible).length) : 0
 
   return (
     <div className="grid gap-16">
@@ -67,19 +68,18 @@ export function Winners() {
                 To be paid you must have bought, held for {rules.minHoldMinutes} minutes, never sold, and be down at least {rules.minLossSol} SOL when the round ends.
               </p>
             )}
-            {inLine > 0 && (
-              <p className="mt-3 max-w-xl font-semibold text-mint">
-                {inLine === 1 ? '1 wallet qualifies' : `${inLine} wallets qualify`} right now. If that holds until 0:00, this round pays.
-              </p>
-            )}
+            {own && <InLineNow market={own} className="mt-3" />}
             <Link href={`/t/${FEATURED_SLUG}`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
               See if you qualify →
             </Link>
           </div>
           {own && (
-            <div>
-              <h3 className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">Every wallet that isn’t in line right now</h3>
-              <WhyNobody market={own} className="mt-3" />
+            <div className="grid content-start gap-9">
+              {nobodyPaidYet(own) && <CarriedPots market={own} />}
+              <div>
+                <h3 className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">Every wallet that isn’t in line right now</h3>
+                <WhyNobody market={own} className="mt-3" />
+              </div>
             </div>
           )}
         </div>

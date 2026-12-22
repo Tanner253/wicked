@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { FeaturedTokens, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
 import { HeroLive } from '@/components/home/HeroLive'
+import { NotPaidYet } from '@/components/home/NotPaidYet'
 import { Scenario } from '@/components/home/Scenario'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
@@ -74,6 +75,8 @@ export default async function Home() {
           </div>
           <Scenario />
         </section>
+
+        <NotPaidYet />
 
         <section aria-labelledby="how-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
           <div>

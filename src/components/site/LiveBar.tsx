@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useLiveUniverse } from '@/data/hooks'
+import { nobodyPaidYet, qualifying } from '@/lib/why'
 import { LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
 
 /**
@@ -55,6 +57,18 @@ export function LiveBar() {
       </>
     ) : (
       <>Round {stage.round} ended. Checking on chain who gets paid…</>
+    )
+  } else if (m && nobodyPaidYet(m)) {
+    const n = qualifying(m)
+    dot = 'bg-mint'
+    text = (
+      <>
+        <strong className="font-semibold text-ink">{n > 0 ? `Round ${m.round} could be the first payout:` : 'Why no payout yet?'}</strong>{' '}
+        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} right now, and that has to hold until 0:00.` : 'Nobody met every rule when a round ended, so the whole pot carries over and grows.'}{' '}
+        <Link href="/winners" className="whitespace-nowrap text-accent-text hover:underline">
+          {n > 0 ? 'Why none yet →' : 'See why →'}
+        </Link>
+      </>
     )
   } else if (m) {
     dot = 'bg-mint'

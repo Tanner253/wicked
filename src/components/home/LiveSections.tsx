@@ -124,6 +124,8 @@ export function RecentPayouts({ limit = 6 }: { limit?: number }) {
     .sort((a, b) => a.age - b.age)
     .slice(0, limit)
 
+  if (rows.length === 0) return <p className="border-y border-line py-6 text-ink-3">No payout yet. The first one shows up here as soon as it lands.</p>
+
   return (
     <ol className="divide-y divide-line border-y border-line">
       {rows.map(({ l, r, age }) => (

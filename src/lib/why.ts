@@ -1,3 +1,4 @@
+import type { MarketView } from '@/data/view'
 import type { CheckId, Rules, Verdict } from '@/engine/rules'
 
 /** How many wallets each rule keeps out, each counted once, at the first rule it doesn't meet. */
@@ -11,6 +12,17 @@ export function blockedBy(rows: readonly { verdict: Pick<Verdict, 'checks'> }[])
   }
   return out
 }
+
+/**
+ * True while rounds have ended and every one carried its pot over because
+ * nobody qualified. Not with payouts off, and not once a round went wrong:
+ * then something else is the reason.
+ */
+export const nobodyPaidYet = (m: Pick<MarketView, 'round' | 'paidOutSol' | 'results' | 'holdsBack'>): boolean =>
+  m.round > 1 && !m.holdsBack && m.paidOutSol === 0 && m.results.length > 0 && m.results.every(r => r.status === 'rollover')
+
+/** Wallets that would be in line if the round ended now. */
+export const qualifying = (m: Pick<MarketView, 'counts' | 'ranked'>): number => m.counts?.qualify ?? m.ranked().filter(r => r.verdict.eligible).length
 
 /** Those who can still get in line come first, those who are out for good last. */
 const LINES: [CheckId, (r: Rules) => string][] = [

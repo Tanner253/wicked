@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { judge, DEFAULT_RULES } from '@/engine/rules'
+import type { RoundResult } from '@/demo/market'
 import type { Holder } from '@/engine/types'
-import { blockedBy, whyNobody, whyShort } from './why'
+import { blockedBy, nobodyPaidYet, qualifying, whyNobody, whyShort } from './why'
 
 const MIN = 60_000
 const NOW = 1_800_000_000_000
@@ -25,6 +26,18 @@ describe('why nobody qualifies', () => {
     expect(blockedBy(rows(0.0000005, holder()))).toEqual({})
     expect(whyShort({}, DEFAULT_RULES)).toBeNull()
     expect(whyShort({ neverSold: 3 }, DEFAULT_RULES)).toBeNull()
+  })
+  it('says nobody has been paid yet only while every round carried over for want of a holder who qualifies', () => {
+    const round = (status: 'paid' | 'rollover' | 'failed' | 'missed') => ({ status }) as RoundResult
+    const m = { round: 4, paidOutSol: 0, results: [round('rollover'), round('rollover'), round('rollover')] }
+    expect(nobodyPaidYet(m)).toBe(true)
+    expect(nobodyPaidYet({ ...m, round: 1, results: [] })).toBe(false)
+    expect(nobodyPaidYet({ ...m, paidOutSol: 0.5 })).toBe(false)
+    expect(nobodyPaidYet({ ...m, holdsBack: 'off' })).toBe(false)
+    expect(nobodyPaidYet({ ...m, results: [round('failed'), round('rollover')] })).toBe(false)
+  })
+  it('counts who is in line from the whole board when it can', () => {
+    expect(qualifying({ counts: { qualify: 7, holding: 1, profit: 0 }, ranked: () => [] })).toBe(7)
   })
   it('says when a loss is too small to be paid', () => {
     expect(whyShort(blockedBy(rows(0.00000099, holder())), DEFAULT_RULES)).toBe('1 down under 0.05 SOL')
