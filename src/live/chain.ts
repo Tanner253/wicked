@@ -332,13 +332,20 @@ export class SolanaChain implements Chain {
     return this.sign(ixs, units * 1.3 + 5_000)
   }
 
-  /** What a transaction would do, and the payout wallet after it: its lamports, whether it is still a plain wallet, and what one of its token accounts holds. */
+  /**
+   * What a transaction would do, and the payout wallet after it: its lamports, whether it is still a plain wallet, and what one of its token accounts holds.
+   * It runs on a node that has caught up with the balance it is compared to: one that hasn't seen the latest claim
+   * would make it look as if the transaction took that SOL. Such a node may not know the newest blockhash either, so the node uses its own.
+   */
   private async simulate(tx: VersionedTransaction, tokenAccount?: PublicKey) {
-    const { value } = await this.conn.simulateTransaction(tx, {
-      sigVerify: false,
-      commitment: 'confirmed',
-      accounts: { encoding: 'base64', addresses: [this.payer, ...(tokenAccount ? [tokenAccount.toBase58()] : [])] },
-    })
+    const { value } = await this.notBefore(this.seenSlot, config =>
+      this.conn.simulateTransaction(tx, {
+        ...config,
+        sigVerify: false,
+        replaceRecentBlockhash: true,
+        accounts: { encoding: 'base64', addresses: [this.payer, ...(tokenAccount ? [tokenAccount.toBase58()] : [])] },
+      }),
+    )
     const [after, tokens] = value.accounts ?? []
     return {
       err: value.err,

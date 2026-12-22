@@ -137,6 +137,25 @@ describe('reading the chain', () => {
     expect(asked).toEqual([undefined, 100, 100, 100])
   })
 
+  it('tries a transaction out on a node that has seen the balance it is compared to', async () => {
+    const asked: unknown[] = []
+    const url = await rpc({
+      getBalance: () => ({ context: { slot: 100 }, value: 1e9 }),
+      getLatestBlockhash: () => ({ context: { slot: 100 }, value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 } }),
+      simulateTransaction: (params, n) => {
+        const { minContextSlot, replaceRecentBlockhash, sigVerify, commitment } = params[1] as Record<string, unknown>
+        asked.push({ minContextSlot, replaceRecentBlockhash, sigVerify, commitment })
+        if (n < 3) return new RpcError(-32016, 'Minimum context slot has not been reached')
+        return { context: { slot: 101 }, value: { err: null, logs: [], unitsConsumed: 150, accounts: [{ lamports: 9e8, owner: SystemProgram.programId.toBase58(), data: ['', 'base64'], executable: false, rentEpoch: 0 }] } }
+      },
+    })
+    const chain = chainAt(url)
+    await chain.walletSol()
+    const tx = await chain.buildPayout([{ to: Keypair.generate().publicKey.toBase58(), lamports: 1e8 }], 'memo')
+    expect(await chain.rehearse(tx)).toMatchObject({ err: null, lamports: 9e8, plain: true })
+    expect(asked).toEqual(Array(3).fill({ minContextSlot: 100, replaceRecentBlockhash: true, sigVerify: false, commitment: 'confirmed' }))
+  })
+
   it('lists the token accounts a wallet holds tokens in, from a node that has seen its last trade', async () => {
     const [mint, a, b] = [new PublicKey('So11111111111111111111111111111111111111112'), Keypair.generate().publicKey, Keypair.generate().publicKey]
     const held = (amount: bigint) => {
