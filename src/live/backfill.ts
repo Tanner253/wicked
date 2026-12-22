@@ -61,6 +61,8 @@ export interface SignatureSource {
   transaction(signature: string): Promise<RawTransaction | null>
   /** Listed rows of one address, many at a time, front to back until `stopAt`. Without it they are fetched one by one. */
   transactions?(address: string, rows: readonly SignatureInfo[], stopAt: number): Promise<Fetched>
+  /** The first few transactions that name an address, oldest first. Empty on an RPC that can't list from the start. */
+  oldest?(address: string, limit: number): Promise<RawTransaction[]>
 }
 
 export interface BackfillReport {
@@ -281,6 +283,13 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
         await store.setMeta({ historyShort: true, historyBefore: last.page.at(-1)?.signature ?? last.from })
       }
     }
+  }
+
+  // The history can be in without anybody having noted who launched the coin. No round is paid until that is known.
+  if (report.historyDone && !sawStart && !meta.launchers?.length) {
+    const first = (await rpc.oldest?.(mint, OVERLAP).catch(() => [])) ?? []
+    const start = first.find(tx => beganIn(tx, mint))
+    if (start) await noteStart(start)
   }
 
   // Everything the chain had when it was listed is stored. While a gap is being filled, trades are missing

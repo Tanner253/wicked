@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
-import type { MarketView, RoundResult, TradeMark } from '@/data/view'
+import type { MarketView, RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
@@ -31,7 +31,8 @@ interface Props {
   /** A finished round to look into, instead of what is going on now. */
   round: RoundResult | null
   onPick: (wallet: string) => void
-  onRound: (round: number | null) => void
+  /** Looks into a round, and one of its winners. */
+  onRound: (round: number | null, wallet?: string) => void
 }
 
 const MIN = 60_000
@@ -55,10 +56,11 @@ const minutes = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`)
 
 /**
  * The token's market as it happens, drawn like the example on the home page:
- * the price, every recent buy and sell, the average buy of each wallet under
- * water, the round ends, and one wallet's story in full (green where it bought,
- * red down to the price, amber where the pot pays). Tap a wallet, a trade or a
- * round to look into it.
+ * the price with its top, a bubble for every wallet a round paid, what the
+ * deepest wallets under water paid, and one wallet's story in full (green where
+ * it bought, red down to the price, amber where the pot pays). Tap a bubble, a
+ * wallet or a round to look into it.
+ * Single trades are in the list beside it: on the line they buried the story.
  */
 export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Props) {
   const box = useRef<HTMLDivElement>(null)
@@ -117,7 +119,7 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
     ? []
     : ranked
         .filter(r => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && r.verdict.entry != null && (r.verdict.drawdownPct ?? 0) < 0)
-        .slice(0, narrow ? 5 : 8)
+        .slice(0, narrow ? 4 : 5)
   const entries = waiting.map(r => r.verdict.entry!).concat(focus?.entry ? [focus.entry] : [])
   // One bag bought far above everything else would flatten the chart: past three times the price it is drawn at the top edge.
   const hi = Math.max(high, Math.min(high * 3, Math.max(0, ...entries)))
@@ -142,11 +144,31 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
       : null
   const buys = (focus?.buys ?? []).filter(b => b.at >= from && b.at <= end).map(b => ({ ...b, x: x(b.at), y: y(priceAt(line, b.at)) }))
   const chips = labelled(buys, narrow ? 1 : 3)
+  // The highest price in view.
+  const [tx, ty] = pts.reduce((best, p) => (p[1] < best[1] ? p : best), pts[0])
+  const traded = !round && market.trades[0] != null && now - market.trades[0].at < 4_000 ? market.trades[0] : null
 
-  const trades = market.trades.filter(t => t.at > from && t.at <= end).map(t => ({ t, x: x(t.at), y: y(priceAt(line, t.at)), r: Math.min(9, 3 + Math.sqrt(Math.max(0, t.sol)) * 2.6) }))
   const ends = market.results.filter(r => r.at > from && r.at < to)
   const gap = ends.length > 1 ? (roundMin * MIN * plotW) / (to - from) : plotW
   const roomy = gap > 96
+
+  // Everyone a round paid, on the price line where it ended: the winner that got the most on the line, the others stacked above it (below it near the top edge).
+  const most = Math.max(0, ...ends.flatMap(r => winnersOf(r).map(w => w.sol)))
+  const bubbles = ends.flatMap(r => {
+    const paid = winnersOf(r)
+    const [rx, ry] = [x(r.at), y(priceAt(line, r.at))]
+    const size = (sol: number) => (narrow ? 7 : 8) + 5 * Math.sqrt(most > 0 ? sol / most : 0)
+    const tall = paid.reduce((s, w) => s + 2 * size(w.sol) + 2, 0)
+    const way = ry - tall < TOP ? 1 : -1
+    let at = ry
+    return paid.map((w, i) => {
+      const r0 = size(w.sol)
+      if (i > 0) at += way * (r0 + 1)
+      const bubble = { round: r, w, x: rx, y: at, r: r0 }
+      at += way * (r0 + 1)
+      return bubble
+    })
+  })
 
   // Right-hand labels: the price, and each wallet's average buy, moved apart so none overlap.
   const labels = [
@@ -156,8 +178,9 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
   const placed = spread(labels.map(l => l.at), 23, TOP + 4, floor - 4)
   const labelY = new Map(labels.map((l, i) => [l.key, placed[i]]))
 
-  const near = hover ? nearest(trades, hover) : null
   const tip = hover && hover.x <= x(end) ? { ...hover, at: from + (hover.x / plotW) * (to - from) } : null
+
+  const over = tip && bubbles.find(b => Math.hypot(b.x - tip.x, b.y - tip.y) <= b.r + 3)
 
   const place = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -201,11 +224,10 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
             height={H}
             className="block touch-pan-y font-mono select-none"
             role="group"
-            aria-label="Price, trades and the average buys of wallets under water. The table below lists every wallet."
+            aria-label="Price, and what the deepest wallets under water paid. The table below lists every wallet."
             onPointerMove={place}
             onPointerDown={place}
             onPointerLeave={() => setHover(null)}
-            onClick={() => near?.t.wallet && onPick(near.t.wallet)}
           >
             {/* Scale: market cap, because that is the number people know a coin by. */}
             {niceTicks(yLo * TOKEN_SUPPLY, yHi * TOKEN_SUPPLY, narrow ? 3 : 5).map(v => (
@@ -260,18 +282,11 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
 
             <path d={path} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />
 
-            {/* Every recent trade: up for a buy, down for a sale, bigger for more SOL. */}
-            {trades.map(({ t, x: tx, y: ty, r }) => {
-              const mine = t.wallet != null && t.wallet === focus?.wallet
-              const s = mine ? r + 2 : r
-              const d = t.side === 'buy' ? `M${tx} ${ty - s}L${tx + s} ${ty + s * 0.75}H${tx - s}Z` : `M${tx} ${ty + s}L${tx + s} ${ty - s * 0.75}H${tx - s}Z`
-              return (
-                <g key={t.id} pointerEvents="none">
-                  {!round && now - t.at < 4_000 && <circle cx={tx} cy={ty} r={7} className={`svg-burst fill-none ${t.side === 'buy' ? 'stroke-mint' : 'stroke-red'}`} strokeWidth={2} />}
-                  <path d={d} className={`${t.buyback ? 'fill-accent-text' : t.side === 'buy' ? 'fill-mint' : 'fill-red'} stroke-abyss`} strokeWidth={1.5} opacity={focus && !mine ? 0.75 : 1} />
-                </g>
-              )
-            })}
+            {/* The top of the window. */}
+            <g pointerEvents="none">
+              <circle cx={tx} cy={ty} r={3.5} className="fill-ink stroke-abyss" strokeWidth={1.5} />
+              <Chip x={tx} y={Math.max(TOP - 26, ty - 28)} W={plotW} text={`TOP ${cap(high)}`} className="fill-ink" />
+            </g>
 
             {/* How far down the focus wallet is. */}
             {ey != null && focus?.drawdownPct != null && focus.drawdownPct < 0 && (
@@ -288,16 +303,37 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
                 })()}
               </g>
             )}
+            {/* The wallets each round paid. */}
+            {bubbles.map(b => {
+              const on = round ? round.round === b.round.round && focus?.wallet === b.w.wallet : focus?.wallet === b.w.wallet
+              const practice = PRACTICE_RUN || b.round.practice != null
+              return (
+                <Press
+                  key={`${b.round.round}-${b.w.wallet}`}
+                  label={`Round ${b.round.round}, #${b.w.place} ${shortAddress(b.w.wallet)}: ${pct(b.w.drawdownPct)}, ${practice ? 'would have got' : 'got'} ${money.fmt(b.w.sol)}`}
+                  onPress={() => onRound(b.round.round, b.w.wallet)}
+                >
+                  <rect x={b.x - Math.max(b.r, Math.min(22, gap / 2))} y={b.y - b.r - 1} width={2 * Math.max(b.r, Math.min(22, gap / 2))} height={2 * b.r + 2} className="fill-transparent" />
+                  {on && <circle cx={b.x} cy={b.y} r={b.r + 3.5} className="fill-none stroke-ink" strokeWidth={2} />}
+                  <circle cx={b.x} cy={b.y} r={b.r} className={`${practice ? 'fill-amber' : 'fill-mint'} stroke-abyss`} strokeWidth={1.5} />
+                  <text x={b.x} y={b.y + 4} textAnchor="middle" className="fill-abyss text-[11px] font-bold">
+                    {b.w.place}
+                  </text>
+                </Press>
+              )
+            })}
+
             {buys.map((b, i) => (
               <circle key={`${b.at}-${i}`} cx={b.x} cy={b.y} r={5} className="fill-mint stroke-abyss" strokeWidth={2} pointerEvents="none" />
             ))}
             {chips.map((b, i) => (
               <g key={`${b.at}-${i}`} pointerEvents="none">
-                <Chip x={b.x} y={Math.max(TOP - 26, b.y - 32)} W={plotW} text={`BUY ${money.fmt(b.sol)}`} className="fill-mint" />
+                <Chip x={b.x} y={Math.abs(b.x - tx) < 100 && b.y - ty < 32 ? b.y + 12 : b.y - 32} W={plotW} text={`BUY ${money.fmt(b.sol)}`} className="fill-mint" />
               </g>
             ))}
 
             {/* Now, or the payout being looked into. */}
+            {traded && <circle key={traded.id} cx={nx} cy={ny} r={7} className={`svg-burst fill-none ${traded.side === 'buy' ? 'stroke-mint' : 'stroke-red'}`} strokeWidth={2} pointerEvents="none" />}
             {!round && <circle cx={nx} cy={ny} r={4} className="fill-ink stroke-abyss" strokeWidth={2} pointerEvents="none" />}
             {focus?.getsSol != null && focus.getsSol > 0 && (
               <g pointerEvents="none">
@@ -354,12 +390,7 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
               </text>
             )}
 
-            {tip && (
-              <g pointerEvents="none">
-                <line x1={near ? near.x : tip.x} x2={near ? near.x : tip.x} y1={TOP} y2={floor} className="stroke-ink-3" strokeDasharray="2 3" />
-                {near && <circle cx={near.x} cy={near.y} r={near.r + 4} className="fill-none stroke-ink" strokeWidth={1.5} />}
-              </g>
-            )}
+            {tip && <line x1={tip.x} x2={tip.x} y1={TOP} y2={floor} className="stroke-ink-3" strokeDasharray="2 3" pointerEvents="none" />}
           </svg>
         )}
         {tip && (
@@ -367,8 +398,13 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
             className="pointer-events-none absolute z-10 rounded-md border border-line-strong bg-sea px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-ink-2"
             style={{ top: Math.max(0, Math.min(tip.y - 52, floor - 60)), ...(tip.x > plotW / 2 ? { right: W - tip.x + 12 } : { left: tip.x + 12 }) }}
           >
-            {near ? (
-              <TradeTip t={near.t} fmt={money.fmt} now={now} />
+            {over ? (
+              <>
+                <span className="block text-ink">
+                  Round {over.round.round}, #{over.w.place} {shortAddress(over.w.wallet)}
+                </span>
+                <span className="text-red-text">{pct(over.w.drawdownPct)}</span> {PRACTICE_RUN || over.round.practice ? 'would have got' : 'got'} {money.fmt(over.w.sol)}
+              </>
             ) : (
               <>
                 <span className="block text-ink">{cap(priceAt(line, tip.at))} market cap</span>
@@ -380,14 +416,16 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
       </div>
 
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-ink-3">
+        {bubbles.length > 0 && (
+          <li>
+            <span className={PRACTICE_RUN ? 'text-amber' : 'text-mint'}>①</span> a wallet a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it got more (tap it)
+          </li>
+        )}
         <li>
-          <span className="text-mint">▲</span> buy
+          <span className="text-mint">●</span> where the {bubbles.length > 0 ? 'chosen ' : ''}wallet bought
         </li>
         <li>
-          <span className="text-red">▼</span> sale
-        </li>
-        <li>
-          <span className="text-red">- -</span> the wallet&rsquo;s counted average buy
+          <span className="text-red">- -</span> its counted average buy
         </li>
         <li>
           <span className="text-amber">¦</span> a round ended{ends.length > 0 && ' (tap to look into it)'}
@@ -399,16 +437,6 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
 }
 
 const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
-
-function nearest<T extends { x: number; y: number }>(list: T[], to: { x: number; y: number }): T | null {
-  let best: T | null = null
-  let least = 18
-  for (const p of list) {
-    const d = Math.hypot(p.x - to.x, (p.y - to.y) * 0.6)
-    if (d < least) [best, least] = [p, d]
-  }
-  return best
-}
 
 /** The biggest buys, as many as fit side by side. */
 function labelled<T extends { x: number; sol: number }>(buys: T[], most: number): T[] {
@@ -464,19 +492,6 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
     >
       {children}
     </g>
-  )
-}
-
-function TradeTip({ t, fmt, now }: { t: TradeMark; fmt: (n: number) => string; now: number }) {
-  return (
-    <>
-      <span className={`block ${t.side === 'buy' ? 'text-mint' : 'text-red-text'}`}>
-        {t.buyback ? 'Buyback' : t.side === 'buy' ? 'Bought' : 'Sold'} {fmt(t.sol)}
-      </span>
-      <span>
-        {t.wallet ? shortAddress(t.wallet) : t.buyback ? 'to burn' : 'an early holder'} · {ago(now - t.at)}
-      </span>
-    </>
   )
 }
 

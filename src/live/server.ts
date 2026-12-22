@@ -185,7 +185,11 @@ async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
   if (config.practiceRun && (await store.eventCount()) > PRACTICE_EVENTS) throw new Error(`the practice run stopped at ${PRACTICE_EVENTS} stored trades`)
   // A real coin's fees are claimed. A practice run works them out from the trades themselves.
   const onNew = config.practiceRun ? (txs: RawTransaction[]) => creditTrades(store, txs, config.mint, config.rules, now) : undefined
-  return backfill(store, live.rpc!, config.mint, { maxFetch: MAX_FETCH, maxMs, now, prove, onNew, roundMinutes: config.rules.roundMinutes })
+  const before = live.rpc!.bulk
+  const report = await backfill(store, live.rpc!, config.mint, { maxFetch: MAX_FETCH, maxMs, now, prove, onNew, roundMinutes: config.rules.roundMinutes })
+  const after = live.rpc!.bulk
+  if (after.works != null && (after.works !== before.works || after.fault !== before.fault)) await store.setMeta({ reads: { bulk: after.works, fault: after.fault } })
+  return report
 }
 
 /**
@@ -330,7 +334,7 @@ export async function problems(live: Live, now = Date.now()): Promise<Problem[]>
     payoutsEnabled: config.payoutsEnabled,
     chainError: live.chainError,
     listingErrors: config.listingErrors,
-    webhook: config.webhookSecret != null || config.practiceRun || live.rpc?.bulk.works === true,
+    webhook: config.webhookSecret != null || config.practiceRun || (live.rpc?.bulk.works ?? meta.reads?.bulk) === true,
     launcherKnown: config.excludeWallets.length > 0,
     reserveSol: config.reserveSol,
     minBurnSol: config.minBurnSol,

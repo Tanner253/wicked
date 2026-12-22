@@ -7,9 +7,9 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-abyss/95">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-accent">
+        <Link href="/" aria-label="Wicked, home" className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-accent">
           <BrandMark size={30} />
-          <span className="display text-lg font-semibold">Wicked</span>
+          <span className="display hidden text-lg font-semibold min-[430px]:inline">Wicked</span>
         </Link>
         <nav aria-label="Main" className="-mx-1 flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] sm:ml-4">
           <Suspense fallback={<NavLinks />}>

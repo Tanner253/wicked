@@ -2,8 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { FEATURED_SLUG } from '@/data/tokens'
+
+const CHART = `/t/${FEATURED_SLUG}`
 
 const NAV = [
+  { href: CHART, label: 'Chart', short: 'Chart' },
   { href: '/tokens', label: 'Tokens', short: 'Tokens' },
   { href: '/winners', label: 'Winners', short: 'Winners' },
   { href: '/how-it-works', label: 'How it works', short: 'Rules' },
@@ -12,7 +16,7 @@ const NAV = [
 ]
 
 function isActive(path: string, href: string) {
-  return path === href || path.startsWith(`${href}/`) || (href === '/tokens' && path.startsWith('/t/'))
+  return path === href || path.startsWith(`${href}/`) || (href === '/tokens' && path.startsWith('/t/') && path !== CHART && !path.startsWith(`${CHART}/`))
 }
 
 /** The nav without an active state: what prerendering shows until the URL is known. */

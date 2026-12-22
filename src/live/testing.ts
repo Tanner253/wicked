@@ -100,6 +100,8 @@ export function fakeTx(o: { sig?: string; slot?: number; at?: number; mint: stri
 
 /** An RPC over a scripted chain. Its clock can lag, its calls can fail, and it can be slow to show a transaction. */
 export class FakeRpc implements SignatureSource {
+  /** Never fetches in bulk. */
+  readonly bulk = { works: null, fault: null }
   polls = 0
   lagMs = 1_000
   failing = 0
@@ -130,6 +132,9 @@ export class FakeRpc implements SignatureSource {
     // Like a real node: one that doesn't know `until` lists everything.
     const until = o.until ? list.findIndex(s => s.signature === o.until) : -1
     return list.slice(from, until < 0 ? undefined : until).slice(0, o.limit)
+  }
+  async oldest(address: string, limit: number) {
+    return (this.lists.get(address) ?? []).slice(-limit).reverse().map(s => this.txs.get(s.signature)!)
   }
   async transaction(signature: string) {
     this.fetched.push(signature)

@@ -94,8 +94,8 @@ function Board({ market, slug }: { market: MarketView; slug: string }) {
     setRoundNo(null)
     setPicked(address)
   }
-  const look = (n: number | null) => {
-    setPicked(null)
+  const look = (n: number | null, address: string | null = null) => {
+    setPicked(address)
     setRoundNo(n)
   }
 

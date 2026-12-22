@@ -1,3 +1,4 @@
+import { PublicKey } from '@solana/web3.js'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { splitPot } from '@/engine/payout'
 import { fingerprint, receiptMemo, recheck, type Receipt } from '@/engine/receipt'
@@ -169,6 +170,21 @@ describe(`settleDue (${name})`, () => {
     const paid = (await store.round(1))!.winners.map(w => w.wallet)
     expect(paid).not.toContain('A')
     expect(paid[0]).toBe('B')
+  })
+
+  it('never pays the wallet that launched the coin, and pays nobody while a fee split hides who that is', async () => {
+    const split = PublicKey.findProgramAddressSync([Buffer.from('a split')], PublicKey.default)[0].toBase58()
+    const store = await seeded()
+    const chain = Object.assign(new FakeChain(), { coinCreator: async () => split })
+    const held = await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    expect(held.notes.join(' ')).toMatch(/TOPBLAST_EXCLUDE/)
+    expect(chain.built).toHaveLength(0)
+
+    await store.setMeta({ launchers: ['A'] })
+    await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    const paid = (await store.round(1))!.winners.map(w => w.wallet)
+    expect(paid[0]).toBe('B')
+    expect(paid).not.toContain('A')
   })
 
   it('stops settling when the round length changes after rounds started', async () => {

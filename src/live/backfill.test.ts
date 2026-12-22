@@ -323,3 +323,42 @@ describe('backfill', () => {
     expect(chain.fetchedOnceEach()).toBe(true)
   })
 })
+
+describe('who launched the coin', () => {
+  /** The coin's start, signed by its launcher, after a transaction that only names its address. */
+  const launcher = newWallet()
+  const start = async (chain: FakeChain): Promise<RawTransaction[]> => {
+    const tx = (await chain.transaction(chain.sigs[0]))!
+    const early = { ...tx, meta: { ...tx.meta!, postTokenBalances: [] }, transaction: { signatures: ['early'], message: { accountKeys: [newWallet()] } } }
+    return [early, { ...tx, transaction: { signatures: tx.transaction.signatures, message: { accountKeys: [launcher, MINT], header: { numRequiredSignatures: 2 } } } }] as RawTransaction[]
+  }
+
+  it('looks it up when the history was imported before anybody noted it, and only once', async () => {
+    const store = new MemoryStore()
+    const chain = new FakeChain()
+    chain.add(30)
+    await runUntilDone(store, chain)
+    // As an earlier version left it: everything imported, no launcher.
+    await store.setMeta({ launchers: undefined })
+    let asked = 0
+    Object.assign(chain, { oldest: async () => (asked++, start(chain)) })
+    await backfill(store, chain, MINT)
+    await backfill(store, chain, MINT)
+    expect((await store.meta(0)).launchers).toEqual([launcher])
+    expect(asked).toBe(1)
+  })
+
+  it('goes on without it when the RPC fails or cannot list from the start', async () => {
+    for (const oldest of [undefined, async () => Promise.reject(new Error('no such method')), async () => []]) {
+      const store = new MemoryStore()
+      const chain = new FakeChain()
+      chain.add(5)
+      await runUntilDone(store, chain)
+      await store.setMeta({ launchers: undefined })
+      Object.assign(chain, { oldest })
+      chain.add(1)
+      expect((await backfill(store, chain, MINT)).caughtUp).toBe(true)
+      expect((await store.meta(0)).launchers?.length ?? 0).toBe(0)
+    }
+  })
+})

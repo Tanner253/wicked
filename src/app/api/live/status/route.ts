@@ -82,7 +82,9 @@ export async function GET() {
     lastTradeAt: meta.lastTradeAt ? new Date(meta.lastTradeAt).toISOString() : null,
   }
   // How transactions are being read. The bulk call needs a paid Helius plan; without it they are fetched one by one.
-  out.reading = live.rpc?.bulk.works === true ? 'in bulk (Helius getTransactionsForAddress)' : live.rpc?.bulk.fault ? `one by one: ${live.rpc.bulk.fault}` : 'not tried yet on this server instance'
+  // This server may not have read any itself, so it goes by what the last one that did found.
+  const bulk = live.rpc?.bulk.works != null ? live.rpc.bulk : { works: meta.reads?.bulk ?? null, fault: meta.reads?.fault ?? null }
+  out.reading = bulk.works ? 'in bulk (Helius getTransactionsForAddress)' : bulk.fault ? `one by one: ${bulk.fault}` : 'nothing to read in bulk yet'
   out.storedTrades = await live.store.eventCount()
   out.lastTick = meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null
   // Practice rounds: what payouts would have done so far, on the real coin.
@@ -99,7 +101,7 @@ export async function GET() {
       ...(holds != null && holds < config.reserveSol + 0.02 ? [`the payout wallet holds ${holds} SOL: send it about 0.05 for network fees`] : []),
       ...(config.platformWallet ? [] : ['PLATFORM_WALLET is not set: the platform share would stay in the payout wallet']),
       ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
-      ...(live.rpc?.bulk.fault ? [`SOLANA_RPC_URL can't read in bulk: ${live.rpc.bulk.fault}`] : []),
+      ...(bulk.fault ? [`SOLANA_RPC_URL can't read in bulk: ${bulk.fault}`] : []),
       ...config.listingErrors,
     ]
     out.launch = { payoutWallet: address, payoutWalletSol: holds, ready: missing.length === 0, missing, next: 'set NEXT_PUBLIC_TOKEN_MINT to our coin and redeploy: the practice run ends by itself' }
@@ -133,7 +135,7 @@ export async function GET() {
     // On the fee-split route the coin's on-chain creator is the split, so its launcher must be known: the import finds it, or it is named.
     ...(route?.kind === 'shared' && config.excludeWallets.length === 0 && meta.historyDone && !meta.launchers?.length ? ['TOPBLAST_EXCLUDE is empty: on the fee-split route, list the wallet that launched the coin'] : []),
     ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
-    ...(config.webhookSecret || live.rpc?.bulk.works ? [] : ['transactions are read one by one, so a busy or spammed coin can outrun the polls and rounds would wait: use a Helius Developer plan (or higher) for SOLANA_RPC_URL, or set up the webhook and HELIUS_WEBHOOK_SECRET']),
+    ...(config.webhookSecret || bulk.works !== false ? [] : ['transactions are read one by one, so a busy or spammed coin can outrun the polls and rounds would wait: use a Helius Developer plan (or higher) for SOLANA_RPC_URL, or set up the webhook and HELIUS_WEBHOOK_SECRET']),
     ...(meta.historyDone ? [] : [meta.historyShort ? 'SOLANA_RPC_URL points to an RPC that doesn\'t keep the coin\'s first transactions: use one with full history' : 'the coin\'s older trades are still being imported']),
     ...(meta.lastTickAt ? [] : ['the minute ping has not arrived yet: wait a minute, then check Settings > Cron Jobs in Vercel']),
     ...(typeof out.payoutWalletSol === 'number' && out.payoutWalletSol < config.reserveSol + 0.02 ? [`the payout wallet holds ${out.payoutWalletSol} SOL: send it about 0.05 for network fees`] : []),

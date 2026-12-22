@@ -648,12 +648,12 @@ export class RawRpc {
     }
   }
 
-  /** Solana's own clock on the node that answered: its slot, and that slot's time. */
   /** SOL a wallet holds. */
   async balance(address: string): Promise<number> {
     return (await this.call<{ value: number }>('getBalance', [address, { commitment: 'confirmed' }])).value / 1e9
   }
 
+  /** Solana's own clock on the node that answered: its slot, and that slot's time. */
   async tip() {
     const res = await this.call<{ context: { slot: number }; value: { data: [string, string] } | null }>('getAccountInfo', [
       SYSVAR_CLOCK_PUBKEY.toBase58(),
@@ -697,6 +697,16 @@ export class RawRpc {
     const rest = await run
     for (const [sig, tx] of rest.found) found.set(sig, tx)
     return { found, tried: rest.tried === left.length ? rows.length : rows.indexOf(left[rest.tried]) }
+  }
+
+  /** The first transactions that name an address, without walking back through all the later ones. */
+  async oldest(address: string, limit: number): Promise<RawTransaction[]> {
+    const res = await this.call<{ data: RawTransaction[] }>(
+      'getTransactionsForAddress',
+      [address, { transactionDetails: 'full', encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed', sortOrder: 'asc', limit, filters: { status: 'succeeded' } }],
+      BULK_TIMEOUT_MS,
+    )
+    return res.data.filter(tx => tx.meta)
   }
 
   private async inBulk(address: string, rows: readonly SignatureInfo[]): Promise<Map<string, RawTransaction>> {
