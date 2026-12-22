@@ -73,4 +73,5 @@ export const OUR_TOKEN = LAUNCHED ? LIVE_TOKEN : null
 export const solscanTx = (signature: string) => `https://solscan.io/tx/${signature}`
 export const solscanAccount = (address: string) => `https://solscan.io/account/${address}`
 export const pumpFunCoin = (mint: string) => `https://pump.fun/coin/${mint}`
+export const dexScreener = (mint: string) => `https://dexscreener.com/solana/${mint}`
 export const pumpFunProfile = (wallet: string) => `https://pump.fun/profile/${wallet}`

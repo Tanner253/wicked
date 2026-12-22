@@ -42,9 +42,9 @@ export function PayoutList({
                 <>Round {r.round}</>
               )}{' '}
               <span className="text-ink-3">· {ago(market.now - r.at)}</span>
-              {slug && r.winners.length > 0 && (
+              {slug && (
                 <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} className="-my-3 ml-1 inline-flex min-h-11 items-center px-1 normal-case tracking-normal text-accent-text hover:underline">
-                  {PRACTICE_RUN ? 'details' : 'share'} →
+                  {PRACTICE_RUN ? 'details' : r.winners.length ? 'share' : 'check'} →
                 </Link>
               )}
             </p>

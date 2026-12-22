@@ -1,0 +1,20 @@
+/* The poster's fuse under the clock. The rope is what is left of the round; the flame rides on its burning end. */
+.round-fuse { position: relative; height: 14px; margin-top: 18px; }
+.rf-lane { position: absolute; inset: 0 8px 0 0; }
+.rf-lane::before { content: ""; position: absolute; inset: 6.5px 0 auto; height: 1px; background: var(--color-line-strong); }
+.rf-clip { position: absolute; inset: 4px 0; overflow: hidden; }
+.rf-rope { display: block; height: 6px; background: repeating-linear-gradient(115deg, var(--color-ink) 0 6px, var(--color-red) 6px 10px); }
+.rf-rope, .rf-ride { transition: transform 1s linear; }
+.rf-ride { position: absolute; inset: 0; }
+.rf-flame { position: absolute; left: -11px; bottom: 5px; width: 22px; height: 28px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: rf-flicker 0.48s steps(1) infinite; }
+.late .rf-flame { left: -14px; width: 28px; height: 36px; animation-duration: 0.3s; }
+.rf-stick { position: absolute; right: 0; top: 0; width: 8px; height: 14px; background: linear-gradient(90deg, var(--color-red) 66%, var(--color-accent) 66%); }
+@keyframes rf-flicker {
+  0% { transform: scale(1); }
+  33% { transform: scale(0.94, 0.9); }
+  66% { transform: scale(1.04, 1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-rope, .rf-ride { transition: none; }
+  .rf-flame { animation: none; }
+}

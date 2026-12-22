@@ -13,6 +13,12 @@ export const BRAND = {
   cream: '#ebe0ca',
 } as const
 
+export const LINKS = {
+  /** What runs the site and the payouts, for anyone to read. */
+  code: 'https://github.com/Tanner253/wicked',
+  x: 'https://x.com/WickedPF',
+} as const
+
 export const ART = {
   /** The dynamite alone, square. Header, footer, favicon. */
   mark: '/brand/mark.png',

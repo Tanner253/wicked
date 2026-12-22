@@ -1,0 +1,10 @@
+.roll { --roll-h: 1.35em; display: inline-flex; line-height: var(--roll-h); font-variant-numeric: tabular-nums; }
+.roll-digit { display: inline-block; height: var(--roll-h); overflow: hidden; }
+.roll-digit > span { display: block; transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); animation: roll-in 1.3s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.roll-digit > span > span { display: block; height: var(--roll-h); }
+@keyframes roll-in {
+  from { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-digit > span { transition: none; animation: none; }
+}

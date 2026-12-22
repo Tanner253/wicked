@@ -6,6 +6,7 @@ import { TokenHeader } from '@/components/token/TokenHeader'
 import { LISTED, findListed } from '@/data/tokens'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { BRAND } from '@/lib/brand'
+import { SITE_URL } from '@/lib/site'
 
 /** The site-wide share card from app/opengraph-image.tsx. Round pages override it with their own. */
 
@@ -38,7 +39,7 @@ export async function generateMetadata({ params }: LayoutProps<'/t/[slug]'>): Pr
 export default function TokenLayout({ params, children }: LayoutProps<'/t/[slug]'>) {
   return (
     <>
-      <Suspense fallback={<div className="h-[596px] sm:h-[319px] border-b border-line" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-[707px] sm:h-[578px] md:h-[469px] lg:h-[417px] border-b border-line" aria-busy="true" />}>
         <Header params={params} />
       </Suspense>
       {children}
@@ -49,5 +50,5 @@ export default function TokenLayout({ params, children }: LayoutProps<'/t/[slug]
 async function Header({ params }: Pick<LayoutProps<'/t/[slug]'>, 'params'>) {
   const token = findListed((await params).slug)
   if (!token) notFound()
-  return <TokenHeader token={token} />
+  return <TokenHeader token={token} site={SITE_URL} />
 }

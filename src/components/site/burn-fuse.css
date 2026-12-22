@@ -25,15 +25,11 @@
   background: url("/brand/stick-side.webp") left center / 206px 44px no-repeat;
 }
 
-.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
-.roll-digit { display: inline-block; height: 26px; overflow: hidden; }
-.roll-digit > span { display: block; transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); animation: roll-in 1.3s cubic-bezier(0.2, 0.9, 0.2, 1); }
-.roll-digit > span > span { display: block; height: 26px; }
+.burn-total .roll { --roll-h: 26px; }
 
 @media (min-width: 640px) {
   .burn-total { font-size: 30px; line-height: 34px; }
-  .roll-digit,
-  .roll-digit > span > span { height: 34px; }
+  .burn-total .roll { --roll-h: 34px; }
   .stick,
   .stick.labelled { width: 206px; margin-right: 0; }
 }
@@ -93,9 +89,6 @@
 .burn-fuse[data-fuse="bang"] .stick-slip { animation: stick-slip 4s linear 0.1s both; }
 .burn-fuse[data-fuse="bang"] .burn-total { animation: total-jolt 0.55s linear; }
 
-@keyframes roll-in {
-  from { transform: none; }
-}
 @keyframes stick-burst {
   0% { transform: scale(0) rotate(-8deg); animation-timing-function: cubic-bezier(0.1, 0.8, 0.2, 1); }
   26% { transform: scale(1) rotate(0); }

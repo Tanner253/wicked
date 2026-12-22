@@ -4,11 +4,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CoinArt, mintOf } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
+import { PotAmount } from './PotAmount'
+import { RoundFuse } from './RoundFuse'
+import { TokenActions } from './TokenActions'
 import { TokenBanner } from './TokenBanner'
 import { useListing } from '@/data/hooks'
 import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
-import { PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
+import { PRACTICE_RUN, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
 import { paysOrEnds } from '@/lib/why'
 
@@ -21,13 +24,14 @@ const TABS = [
 const DemoTag = () => <span className="rounded bg-amber/15 px-1.5 py-0.5 font-mono text-[11px] text-amber">demo token</span>
 const PracticeTag = () => <span className="rounded bg-amber px-1.5 py-0.5 font-mono text-[11px] font-semibold text-abyss">not ours · do not buy</span>
 
-export function TokenHeader({ token }: { token: DemoToken }) {
+export function TokenHeader({ token, site }: { token: DemoToken; site: string }) {
   const listing = useListing(token.slug)
   const path = usePathname()
   const money = useMoney()
   const base = `/t/${token.slug}`
   const m = listing?.market
-  const progress = m ? 1 - m.displayMsLeft / (m.rules.roundMinutes * 60_000) : 0
+  const left = m ? m.displayMsLeft / (m.rules.roundMinutes * 60_000) : null
+  const late = m != null && m.displayMsLeft <= 60_000
   const holders = m ? (m.holderCount ?? m.ranked().filter(r => r.holder.balance > 0).length) : null
   const mint = mintOf(token)
 
@@ -55,11 +59,11 @@ export function TokenHeader({ token }: { token: DemoToken }) {
 
   const winners = m?.rules.shares.length ?? 3
   const every = m ? (m.rules.roundMinutes === 60 ? 'hour' : `${m.rules.roundMinutes} minutes`) : '15 minutes'
-  const stats: { label: string; value: string; note: string }[] = m
+  const stats: { label: string; value: React.ReactNode; note: string }[] = m
     ? [
         {
           label: 'Pot now',
-          value: money.fmt(m.pot),
+          value: <PotAmount sol={m.pot} round={m.round} />,
           note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : mint ? 'from trading fees' : 'demo, from trading fees',
         },
         { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${settledRounds(m)} ${settledRounds(m) === 1 ? 'round' : 'rounds'}` },
@@ -89,12 +93,6 @@ export function TokenHeader({ token }: { token: DemoToken }) {
                       <a href={solscanAccount(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
                         {shortAddress(mint)} ↗
                       </a>
-                      {/* No link to where it's sold while it isn't our coin. */}
-                      {!PRACTICE_RUN && (
-                        <a href={pumpFunCoin(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
-                          pump.fun ↗
-                        </a>
-                      )}
                     </>
                   ) : (
                     <DemoTag />
@@ -114,6 +112,8 @@ export function TokenHeader({ token }: { token: DemoToken }) {
                 </>
               )}
             </p>
+            {/* No link to where it's sold while it isn't our coin. */}
+            {mint && !PRACTICE_RUN && <TokenActions token={token} mint={mint} market={m ?? null} url={site + base} />}
           </div>
         </div>
 
@@ -121,9 +121,10 @@ export function TokenHeader({ token }: { token: DemoToken }) {
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[auto_repeat(4,minmax(0,1fr))] sm:gap-x-8">
             <div className="col-span-2 sm:col-span-1 sm:pr-4">
               <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {paysOrEnds(m)} in</dt>
-              <dd className="font-mono text-4xl text-amber tabular">{m ? clock(m.displayMsLeft) : '–:––'}</dd>
-              <dd className="mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
-                <span className="block h-full bg-amber transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
+              <dd className={`font-mono text-4xl tabular ${late ? 'text-red-text' : 'text-amber'}`}>{m ? clock(m.displayMsLeft) : '–:––'}</dd>
+              <dd>
+                {/* A new round is a new fuse: it starts whole, it doesn't grow back. */}
+                <RoundFuse key={m?.round ?? 0} left={left} late={late} />
               </dd>
             </div>
             {stats.map(x => (

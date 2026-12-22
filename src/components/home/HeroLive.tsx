@@ -91,7 +91,7 @@ export function HeroLive() {
           {deep && (
             <>
               <path d={`M${nx + side * 6} ${g.entryY}H${nx + side * 2}V${ny}H${nx + side * 6}`} fill="none" className="stroke-red" strokeWidth={1.5} />
-              <text x={nx + side * 10} y={(g.entryY! + ny) / 2 + 4} textAnchor={side < 0 ? 'end' : 'start'} className="fill-red text-[11px] font-semibold">
+              <text x={nx + side * 10} y={(g.entryY! + ny) / 2 + 4} textAnchor={side < 0 ? 'end' : 'start'} strokeWidth={4} paintOrder="stroke" className="fill-red-text stroke-deep text-[11px] font-semibold">
                 {pct(first!.verdict.drawdownPct)}
               </text>
             </>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { BRAND } from '@/lib/brand'
+import { BRAND, LINKS } from '@/lib/brand'
+import { OUR_TOKEN, pumpFunCoin } from '@/live/public'
 import { BrandMark } from './BrandMark'
 
 const COLUMNS = [
@@ -21,14 +22,23 @@ const COLUMNS = [
       { href: '/how-it-works#faq', label: 'FAQ' },
     ],
   },
+  {
+    title: 'Check us',
+    links: [
+      ...(OUR_TOKEN ? [{ href: `/t/${OUR_TOKEN.slug}/payouts`, label: 'Every round so far' }] : []),
+      { href: LINKS.code, label: 'Source code ↗' },
+      { href: LINKS.x, label: '@WickedPF on X ↗' },
+      ...(OUR_TOKEN ? [{ href: pumpFunCoin(OUR_TOKEN.mint), label: '$WICK on pump.fun ↗' }] : []),
+    ],
+  },
 ]
 
 export function SiteFooter() {
   return (
     // The poster's paper, full bleed: every page ends on cream, with a red rule like a print's registration mark.
     <footer className="on-cream mt-24 border-t-4 border-red bg-ink text-abyss">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr]">
-        <div>
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr_1fr] md:gap-x-10">
+        <div className="max-md:col-span-2">
           <p className="flex items-center gap-2 display text-2xl font-semibold">
             <BrandMark size={34} />
             Wicked
@@ -44,7 +54,7 @@ export function SiteFooter() {
             <ul className="mt-1 grid text-sm">
               {col.links.map(l => (
                 <li key={l.href}>
-                  <Link href={l.href} className="inline-flex min-h-11 items-center font-medium text-abyss underline-offset-4 hover:underline">
+                  <Link href={l.href} {...(l.href.startsWith('https:') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="inline-flex min-h-11 items-center font-medium text-abyss underline-offset-4 hover:underline">
                     {l.label}
                   </Link>
                 </li>

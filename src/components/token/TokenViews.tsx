@@ -118,6 +118,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
     el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     el.focus({ preventScroll: true })
   }
+  const biggestPot = Math.max(...market.results.slice(0, 6).map(r => r.potBefore), 1e-9)
   const pickAndShow = (address: string | null) => {
     pick(address)
     show()
@@ -209,22 +210,33 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
               <ol className="mt-2 divide-y divide-line border-y border-line">
                 {market.results.slice(0, 6).map(r => {
                   const got = winnersOf(r)
+                  const sum = got.reduce((s, w) => s + w.sol, 0)
+                  const amber = PRACTICE_RUN || r.practice
                   return (
-                    <li key={r.round}>
+                    <li key={r.round} className="flex items-stretch">
                       <button type="button" onClick={() => {
                           const open = round?.round !== r.round
                           look(open ? r.round : null)
                           if (open) show()
-                        }} aria-pressed={round?.round === r.round} className={ROW}>
-                        <span className="text-ink-2">
-                          <span className="font-mono">Round {r.round}</span> <span className="text-ink-3">{ago(market.now - r.at)}</span>
+                        }} aria-pressed={round?.round === r.round} className="grid min-h-11 min-w-0 flex-1 content-center gap-1 px-1 py-2 text-left text-sm hover:bg-ink/[0.04] aria-pressed:bg-ink/[0.07]">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="whitespace-nowrap text-ink-2">
+                            <span className="font-mono">Round {r.round}</span> <span className="text-xs text-ink-3">{ago(market.now - r.at)}</span>
+                          </span>
+                          {got.length ? (
+                            <span className={`font-mono text-[13px] tabular ${amber ? 'text-amber' : 'text-mint'}`}>{amber ? money.fmt(sum) : `+${money.fmt(sum)} paid`}</span>
+                          ) : (
+                            <span className="font-mono text-[13px] text-ink-3 tabular">{money.fmt(r.potBefore)} kept</span>
+                          )}
                         </span>
-                        {got.length ? (
-                          <span className={`font-mono tabular ${PRACTICE_RUN || r.practice ? 'text-amber' : 'text-mint'}`}>{money.fmt(got.reduce((s, w) => s + w.sol, 0))}</span>
-                        ) : (
-                          <span className="text-ink-3">carried over</span>
-                        )}
+                        {/* The pot, against the biggest one listed, and how much of it was paid. */}
+                        <span aria-hidden className="block h-1 bg-ink/25" style={{ width: `${Math.max(2, (r.potBefore / biggestPot) * 100)}%` }}>
+                          {sum > 0 && <span className={`block h-full min-w-0.5 ${amber ? 'bg-amber' : 'bg-mint'}`} style={{ width: `${Math.min(1, sum / Math.max(r.potBefore, 1e-9)) * 100}%` }} />}
+                        </span>
                       </button>
+                      <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} aria-label={`Check round ${r.round}`} className="inline-flex min-h-11 items-center pr-1 pl-3 font-mono text-xs whitespace-nowrap text-accent-text hover:underline">
+                        check →
+                      </Link>
                     </li>
                   )
                 })}

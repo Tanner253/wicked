@@ -7,27 +7,8 @@ import { burnTally, nextBurn } from '@/lib/burn'
 import { compact, shortAddress } from '@/lib/format'
 import { LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { FuseScene } from './fuse-scene'
+import { Roll } from './Roll'
 import './burn-fuse.css'
-
-const DIGITS = Array.from({ length: 10 }, (_, d) => <span key={d}>{d}</span>)
-
-/** A number whose digits roll over to their new value, like a counter's. */
-function Roll({ text }: { text: string }) {
-  return (
-    <span className="roll" aria-hidden>
-      {Array.from(text, (c, i) =>
-        // Counted from the right, so a digit stays itself when the number gets longer.
-        /\d/.test(c) ? (
-          <span key={text.length - i} className="roll-digit">
-            <span style={{ transform: `translateY(${-10 * Number(c)}%)` }}>{DIGITS}</span>
-          </span>
-        ) : (
-          <span key={text.length - i}>{c}</span>
-        ),
-      )}
-    </span>
-  )
-}
 
 /** Where the stick's pieces fly when it goes off: across, down and turning. Fixed, so server and browser draw the same. */
 const PIECES = [
@@ -44,8 +25,8 @@ function Address({ mint }: { mint: string }) {
     <button
       type="button"
       title={`Copy ${mint}`}
-      aria-label="Copy the coin’s address"
-      className="shrink-0 rounded-md border border-line-strong px-2 py-1 font-mono text-xs text-ink-2 hover:border-ink-3 hover:text-ink"
+      aria-label={copied ? 'Address copied' : 'Copy the coin’s address'}
+      className="relative shrink-0 before:absolute before:-inset-x-1 before:-inset-y-2.5 rounded-md border border-line-strong px-2 py-1 font-mono text-xs text-ink-2 hover:border-ink-3 hover:text-ink"
       onClick={() => {
         void navigator.clipboard?.writeText(mint).then(
           () => {
