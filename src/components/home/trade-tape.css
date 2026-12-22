@@ -7,6 +7,9 @@
 .tape-candle.buy { bottom: 76px; transform-origin: 50% 100%; background: var(--color-mint); }
 .tape-candle.sell { top: 89px; transform-origin: 50% 0; background: var(--color-red); }
 .tape-label { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; }
+/* The oldest have no room for a label: it would be cut off at the edge. */
+@media (max-width: 639px) { .tape-slot:nth-child(n + 31) > .tape-label { display: none; } }
+.tape-slot:nth-child(n + 59) > .tape-label { display: none; }
 .tape-man { position: absolute; left: 50%; bottom: 76px; width: 17px; height: 34px; translate: -50% 0; transition: transform 0.22s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .tape-man > svg { display: block; animation: tape-hop 0.36s linear; }
 @keyframes tape-grow { from { transform: scaleY(0); } }
