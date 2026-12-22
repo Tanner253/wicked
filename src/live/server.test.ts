@@ -4,7 +4,7 @@ import { rulesFor } from '@/engine/listing'
 import { PUMP_PROGRAM } from '@/engine/pump/events'
 import { firstRoundStart, roundEnd } from './clock'
 import type { StoredHolder } from './fold'
-import { settleIfDue, tick, type Live } from './server'
+import { settleIfDue, stayFor, tick, type Live } from './server'
 import { MemoryStore } from './store'
 import { accountOf, FakeChain, FakeRpc, fakeTx, newWallet } from './testing'
 
@@ -118,6 +118,41 @@ describe('tick', () => {
     expect(round.status).toBe('paid')
     expect(round.at - END).toBeLessThan(23_000)
     expect((await store.meta(START)).lastTickNotes?.join(' ')).toMatch(/round 1/)
+  })
+
+  it('called shortly before 0:00, stays and pays the round itself when nobody is watching', async () => {
+    const { live, store, chain } = await open()
+    vi.setSystemTime(END - 19_000)
+    const { ms } = await timed(tick(live))
+    const round = (await store.round(1))!
+    expect(round.status).toBe('paid')
+    expect(round.at - END).toBeLessThan(23_000)
+    expect(ms).toBeLessThan(45_000)
+    expect((await store.meta(START)).lastTickNotes?.join(' ')).toMatch(/round 1/)
+    // The next call and a page view find nothing left to do.
+    await timed(Promise.all([tick(live), settleIfDue(live)]))
+    expect(chain.sends).toHaveLength(1)
+  })
+
+  it('pays once when page views, the call that stayed and the next one all arrive together', async () => {
+    const { live, store, chain } = await open()
+    vi.setSystemTime(END - 19_000)
+    const later = (ms: number, run: () => Promise<unknown>) => new Promise(r => setTimeout(r, ms)).then(run)
+    await timed(Promise.all([tick(live), later(39_600, () => settleIfDue(live)), later(40_200, () => settleIfDue(live)), later(41_000, () => tick(live))]))
+    expect((await store.round(1))?.status).toBe('paid')
+    expect(chain.built).toHaveLength(1)
+  })
+
+  it('stays only when the next call would come too late', () => {
+    const at = (before: number) => stayFor(END - before, START, 15)
+    expect(at(19_000)).toBe(END + 20_500)
+    expect(at(1)).toBe(END + 20_500)
+    // The next one comes in time and waits by itself.
+    expect(at(50_000)).toBeNull()
+    expect(at(39_000)).toBeNull()
+    expect(at(5 * MIN)).toBeNull()
+    // Just ended: that is the start of the next round, a long way from its end.
+    expect(at(-300)).toBeNull()
   })
 
   it('keeps going past a failing step, and records why without the RPC address', async () => {

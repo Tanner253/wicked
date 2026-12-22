@@ -148,6 +148,9 @@ const RETRY_FOR_MS = 20_000
 const DUE_MS = 15_000
 const TICK_MS = 25_000
 const VIEW_MS = 8_000
+/** How often the scheduler calls (vercel.json), and how much sooner a payout must go out for a call to stay for it. */
+const SCHEDULE_MS = 60_000
+const WORTH_MS = 5_000
 const MAX_FETCH = 30_000
 /** A practice run stops storing trades at this many: it shares its database, and nobody asked it to keep a busy coin's for good. */
 const PRACTICE_EVENTS = 250_000
@@ -331,7 +334,23 @@ export async function tick(live: Live) {
     if (sent.length) notes.push(`alerted: ${sent.join(', ')}`)
   })
   await store.setMeta({ lastTickNotes: notes.slice(-20) })
+
+  // Page views pay a round too, but with nobody watching it would wait for the next call: the last one before 0:00 stays and pays it.
+  const stay = live.rpc ? stayFor(now, start, rules.roundMinutes) : null
+  if (stay != null) {
+    await sleep(stay - Date.now())
+    const before = notes.length
+    notes.push(...((await step('settle', () => settleIfDue(live)))?.notes ?? []))
+    if (notes.length > before) await store.setMeta({ lastTickNotes: notes.slice(-20) })
+  }
   return notes
+}
+
+/** When the round under way can be paid, if a call made now should stay for that because the next one comes too late. */
+export function stayFor(now: number, start: number, roundMinutes: number): number | null {
+  const end = roundEnd(lastEndedRound(now, start, roundMinutes) + 1, start, roundMinutes)
+  const ready = end + INGEST_MARGIN_MS + 500
+  return now + SCHEDULE_MS >= ready + WORTH_MS ? ready : null
 }
 
 /** What needs the operator's attention right now. */

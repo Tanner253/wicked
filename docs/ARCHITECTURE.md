@@ -19,6 +19,8 @@ There is no long-running process. Work starts from three places, and every step 
 | A page view, `/api/live/state` | After its answer is sent: pays a round that has ended, refreshes the fees shown in the pot, and polls for new trades |
 | A webhook delivery, `/api/live/webhook` | Stores the trades it brings, then pays a round that has ended |
 
+A round is paid by whichever comes first once its margin is over. The last scheduled call before 0:00 stays for it (`stayFor` in [`server.ts`](../src/live/server.ts)), so winners don't wait for the next minute when nobody has the site open.
+
 A round is paid by whichever comes first. The routes:
 
 | Route | What it is |

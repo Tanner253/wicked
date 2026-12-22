@@ -14,7 +14,8 @@ import { getLive, tick } from '@/live/server'
  * previous call did.
  */
 
-export const maxDuration = 60
+/** The last call before 0:00 stays until the round is paid (`stayFor` in live/server.ts). */
+export const maxDuration = 120
 
 async function handle(req: Request) {
   // The cron also runs on the demo, where there is nothing to do and nothing is wrong.
