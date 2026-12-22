@@ -22,6 +22,9 @@ export interface ListingSettings {
 
 export type SplitStyle = 'top' | 'balanced' | 'even'
 
+/** $WICK a project burns from its own wallet to list a coin, once. Nobody receives it. */
+export const LISTING_BURN_WICK = 10_000
+
 export const SETTING_OPTIONS = {
   winners: [1, 2, 3, 5, 10],
   split: ['top', 'balanced', 'even'],

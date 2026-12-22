@@ -3,6 +3,7 @@ import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { LaunchForm } from '@/components/launch/LaunchForm'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
+import { LISTING_BURN_WICK } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 
 export const metadata: Metadata = pageMeta(
@@ -14,7 +15,7 @@ export const metadata: Metadata = pageMeta(
 const WHY = [
   ['Your holders get a reason to stay', `${HOLDERS_PCT}% of each payout goes to holders who are down and never sold. One sale and they’re out of line.`],
   ['You pick how it pays', 'How many winners, how the pot is split and how often. The rules against cheating are the same for everyone.'],
-  ['You keep your keys', `You share your creator fees on pump.fun from your own wallet. It costs ${DEFAULT_RULES.burnPct + DEFAULT_RULES.platformPct}% of payouts: ${DEFAULT_RULES.burnPct}% buys and burns $WICK, ${DEFAULT_RULES.platformPct}% runs Wicked.`],
+  ['You keep your keys', `You share your creator fees on pump.fun from your own wallet. Listing will burn ${LISTING_BURN_WICK.toLocaleString('en-US')} $WICK, once. After that it costs ${DEFAULT_RULES.burnPct + DEFAULT_RULES.platformPct}% of payouts: ${DEFAULT_RULES.burnPct}% buys and burns $WICK, ${DEFAULT_RULES.platformPct}% runs Wicked.`],
 ]
 
 export default function LaunchPage() {

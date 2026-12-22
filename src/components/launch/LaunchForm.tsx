@@ -3,7 +3,7 @@
 import bs58 from 'bs58'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { CoinPicture } from '@/components/site/CoinArt'
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, rulesFor, sharesFor, splitLabel, type ListingSettings, type SplitStyle } from '@/engine/listing'
+import { DEFAULT_SETTINGS, LISTING_BURN_WICK, SETTING_OPTIONS, rulesFor, sharesFor, splitLabel, type ListingSettings, type SplitStyle } from '@/engine/listing'
 import { splitPot } from '@/engine/payout'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { lookupCoin, mintFrom, type CoinProfile, type Lookup } from '@/lib/coin-profile'
@@ -238,7 +238,7 @@ export function LaunchForm() {
             Preview listing
           </button>
           <p className="text-xs text-ink-3">
-            Planned: no listing fee. Each paying round pays out up to {R.payoutPct}% of the pot: {holdersPct}% of that to holders, {rules.burnPct}% buys and burns $WICK, and {rules.platformPct}%
+            Listing will burn {LISTING_BURN_WICK.toLocaleString('en-US')} $WICK, once. Each paying round pays out up to {R.payoutPct}% of the pot: {holdersPct}% of that to holders, {rules.burnPct}% buys and burns $WICK, and {rules.platformPct}%
             goes to the platform.
           </p>
         </div>
