@@ -5,9 +5,10 @@
 .rf-clip { position: absolute; inset: 4px 0; overflow: hidden; }
 .rf-rope { display: block; height: 6px; background: repeating-linear-gradient(115deg, var(--color-ink) 0 6px, var(--color-red) 6px 10px); }
 .rf-rope, .rf-ride { transition: transform 1s linear; }
-.rf-ride { position: absolute; inset: 0; }
-.rf-flame { position: absolute; left: -11px; bottom: 5px; width: 22px; height: 28px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: rf-flicker 0.48s steps(1) infinite; }
-.late .rf-flame { left: -14px; width: 28px; height: 36px; animation-duration: 0.3s; }
+/* As long as the lane but left of it, the flame at its right end: slid along, it never reaches past the page's edge. */
+.rf-ride { position: absolute; inset: 0 100% 0 -100%; }
+.rf-flame { position: absolute; right: -11px; bottom: 5px; width: 22px; height: 28px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: rf-flicker 0.48s steps(1) infinite; }
+.late .rf-flame { right: -14px; width: 28px; height: 36px; animation-duration: 0.3s; }
 .rf-stick { position: absolute; right: 0; top: 0; width: 8px; height: 14px; background: linear-gradient(90deg, var(--color-red) 66%, var(--color-accent) 66%); }
 @keyframes rf-flicker {
   0% { transform: scale(1); }
