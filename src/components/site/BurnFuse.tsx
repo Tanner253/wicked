@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useListings } from '@/data/hooks'
-import { burnTally } from '@/lib/burn'
+import { burnTally, nextBurn } from '@/lib/burn'
 import { compact, shortAddress } from '@/lib/format'
 import { LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { FuseScene } from './fuse-scene'
@@ -113,7 +113,9 @@ export function BurnFuse() {
     scene.current?.set(Math.min(0.97, fuse))
   }, [mark, sol, fuse])
 
-  const burned = tally != null && tally.tokens > 0
+  // Once $WICK is out, the number is what has really been burned, 0 included: what is only set aside goes under it.
+  const burned = tally != null && (LAUNCHED || tally.tokens > 0)
+  const next = LAUNCHED && tally ? nextBurn(tally, min) : null
   const amount = !tally ? null : burned ? Math.round(tally.tokens).toLocaleString('en-US') : (tally.burnedSol || tally.sol).toFixed(tally.burnedSol ? 2 : 3)
   const what = burned ? '$WICK burned' : tally && !tally.burnedSol ? 'SOL set to burn $WICK' : 'SOL of $WICK burned'
   const tag = PRACTICE_RUN ? 'practice' : LAUNCHED ? null : 'demo'
@@ -138,9 +140,11 @@ export function BurnFuse() {
             <span className="flex flex-col gap-0.5 text-[11px] leading-none sm:text-[13px]">
               <span className="font-semibold whitespace-nowrap text-ink-2 sm:text-ink">{what}</span>
               <span className="hidden whitespace-nowrap text-ink-3 sm:inline">
-                {tag && <span className="text-amber">{tag} · </span>}every listing adds to it
+                {tag && <span className="text-amber">{tag} · </span>}
+                {next ?? 'every listing adds to it'}
               </span>
               {tag && <span className="text-amber sm:hidden">{tag}</span>}
+              {next && <span className="whitespace-nowrap text-ink-3 sm:hidden">{next}</span>}
             </span>
           </span>
           <span ref={lane} className="fuse-lane" aria-hidden>

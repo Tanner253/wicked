@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { burnTally } from './burn'
+import { burnTally, nextBurn } from './burn'
 
 const market = (over: Partial<Parameters<typeof burnTally>[0][number]> = {}) => ({ burnedTokens: 0, burnSpentSol: 0, burnOwedSol: 0, minBurnSol: 0.2, ...over })
 
@@ -24,5 +24,15 @@ describe('burnTally', () => {
   })
   it('leaves out a market that never buys, but not what it set aside', () => {
     expect(burnTally([market({ burnOwedSol: 0.19, minBurnSol: undefined })], false)).toEqual({ tokens: 0, sol: 0.19, burnedSol: 0, fuse: 0, mark: 0 })
+  })
+})
+
+describe('nextBurn', () => {
+  it('says how much is set aside, and when it is on its way', () => {
+    const at = (over: Parameters<typeof market>[0]) => nextBurn(burnTally([market(over)], false), 0.2)
+    expect(at({ burnOwedSol: 0.0255164781 })).toBe('first burn: 0.026 of 0.2 SOL')
+    expect(at({ burnOwedSol: 0.05, burnedTokens: 9 })).toBe('next burn: 0.050 of 0.2 SOL')
+    expect(at({ burning: true })).toBe('buying it back now')
+    expect(nextBurn({ tokens: 0, fuse: 0 }, null)).toBeNull()
   })
 })

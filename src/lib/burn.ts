@@ -36,3 +36,10 @@ export function burnTally(markets: readonly Burning[], practice: boolean): BurnT
   }
   return { tokens, sol, burnedSol, fuse, mark: practice ? pretend : tokens }
 }
+
+/** The line under the total: how far off the next burn is. Null without one to wait for. */
+export function nextBurn({ tokens, fuse }: Pick<BurnTally, 'tokens' | 'fuse'>, minSol: number | null): string | null {
+  if (!minSol) return null
+  if (fuse >= 1) return 'buying it back now'
+  return `${tokens > 0 ? 'next' : 'first'} burn: ${(fuse * minSol).toFixed(3)} of ${minSol} SOL`
+}
