@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { MEMES, MEME_PARTS, memeFileName, memeFull, memeSmall } from './memes'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MEMES, MEME_PARTS, memeFileName, memeFull, memeSmall, memesToShow } from './memes'
 
 const PUBLIC = fileURLToPath(new URL('../../public', import.meta.url))
 const ALL = [...MEMES, ...MEME_PARTS]
@@ -31,5 +31,28 @@ describe('meme gallery', () => {
 
   it('marks every meme that says holders get paid', () => {
     for (const m of ALL) expect(m.paid ?? false, m.slug).toBe(/\bpaid\b|check your wallet/i.test(m.alt))
+  })
+
+  describe('shows the memes about getting paid', () => {
+    const COIN = '81LiD2GCMd8EeBP4EpYhqfmTaMrBqBakhoA3vzffpump'
+    const paidShown = async (vars: Record<string, string>) => {
+      vi.resetModules()
+      for (const [k, v] of Object.entries({ NEXT_PUBLIC_TOKEN_MINT: '', NEXT_PUBLIC_PRACTICE_MINT: '', PAYOUTS_ENABLED: '', ...vars })) vi.stubEnv(k, v)
+      const shown = memesToShow((await import('@/live/config')).liveConfig())
+      expect(shown.filter(m => !m.paid)).toEqual(MEMES.filter(m => !m.paid))
+      return shown.filter(m => m.paid).length
+    }
+    afterEach(() => void vi.unstubAllEnvs())
+
+    it('once our own coin really pays', async () => {
+      expect(await paidShown({ NEXT_PUBLIC_TOKEN_MINT: COIN, PAYOUTS_ENABLED: 'true' })).toBe(MEMES.filter(m => m.paid).length)
+    })
+
+    it('never in the demo, before payouts are on, or in a practice run', async () => {
+      expect(await paidShown({})).toBe(0)
+      expect(await paidShown({ NEXT_PUBLIC_TOKEN_MINT: COIN })).toBe(0)
+      expect(await paidShown({ NEXT_PUBLIC_PRACTICE_MINT: COIN, NEXT_PUBLIC_PRACTICE_TICKER: 'OTHER' })).toBe(0)
+      expect(await paidShown({ NEXT_PUBLIC_PRACTICE_MINT: COIN, PAYOUTS_ENABLED: 'true' })).toBe(0)
+    })
   })
 })

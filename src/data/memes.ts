@@ -14,7 +14,7 @@ export interface Meme {
   ext: 'png' | 'jpg'
   width: number
   height: number
-  /** Says holders get paid, so it stays off the page until payouts are on. */
+  /** Says holders get paid, so it stays off the page until real payouts are on. */
   paid?: true
 }
 
@@ -102,6 +102,10 @@ export const MEME_PARTS: Meme[] = [
   { slug: 'candle-moustache', title: 'Candle moustache', ext: 'png', width: 1600, height: 320, alt: 'A red chart candle lying on its side, with a clear background.' },
   { slug: 'logo', title: 'Wicked logo', ext: 'png', width: 1000, height: 1000, alt: 'The Wicked logo: a red stick of dynamite with a lit fuse.' },
 ]
+
+/** A practice run settles its rounds with a pretend pot, so its payouts count as off here. */
+export const memesToShow = (config: { payoutsEnabled: boolean; practiceRun: boolean } | null) =>
+  MEMES.filter(m => !m.paid || (config?.payoutsEnabled && !config.practiceRun))
 
 export const memeFileName = (m: Meme) => `${MEME_PARTS.some(p => p.slug === m.slug) ? 'wicked' : 'got-wicked'}-${m.slug}.${m.ext}`
 export const memeFull = (m: Meme) => `/memes/${memeFileName(m)}`
