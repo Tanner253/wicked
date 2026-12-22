@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { PlatformStats } from '@/components/home/LiveSections'
 import { CoinArt } from '@/components/site/CoinArt'
+import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
 import type { DemoToken } from '@/demo/tokens'
-import { ago, pct, shortAddress, sol } from '@/lib/format'
-import { GOT, got } from '@/lib/got'
+import { ago, pct, shortAddress } from '@/lib/format'
+import { GOT, PLUS } from '@/lib/got'
 import { PRACTICE_RUN } from '@/live/public'
 
 interface Paid {
@@ -23,6 +24,7 @@ interface Paid {
 /** Hall of fame across every listing: the biggest single blasts and the most-paid wallets. */
 export function Winners() {
   const listings = useListings()
+  const m = useMoney()
   if (!listings) return <div className="h-[600px] animate-pulse rounded-2xl bg-deep/60" />
 
   const all: Paid[] = listings.flatMap(({ token, market }) =>
@@ -42,10 +44,13 @@ export function Winners() {
 
   return (
     <div className="grid gap-16">
-      <PlatformStats />
+      <div>
+        <CurrencySwitch className="mb-6 justify-end" />
+        <PlatformStats />
+      </div>
       <div className="grid gap-12 lg:grid-cols-3">
-        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: got(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
-        <Board title={PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${sol(p.sol)} SOL · round ${p.round}`, red: true }))} />
+        <Board title="Biggest payouts" rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: PLUS + m.fmt(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
+        <Board title={PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${m.fmt(p.sol)} · round ${p.round}`, red: true }))} />
         <section aria-labelledby="most-heading">
           <h2 id="most-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
             {PRACTICE_RUN ? 'Wallets it would have paid most' : 'Most paid wallets'}
@@ -61,7 +66,7 @@ export function Winners() {
                     {w.wins} {w.wins === 1 ? 'win' : 'wins'} on ${w.token.ticker}
                   </span>
                 </span>
-                <span className={`font-mono text-sm tabular ${GOT}`}>{got(w.sol)}</span>
+                <span className={`font-mono text-sm tabular ${GOT}`}>{PLUS + m.fmt(w.sol)}</span>
               </li>
             ))}
           </ol>

@@ -133,6 +133,12 @@ export class FakeRpc implements SignatureSource {
     const until = o.until ? list.findIndex(s => s.signature === o.until) : -1
     return list.slice(from, until < 0 ? undefined : until).slice(0, o.limit)
   }
+  /** Tokens that exist; null answers like an RPC that can't say. */
+  tokens: number | null = 1_000_000_000
+  async supply() {
+    if (this.tokens == null) throw new Error('rpc.example answered 503')
+    return this.tokens
+  }
   async oldest(address: string, limit: number) {
     return (this.lists.get(address) ?? []).slice(-limit).reverse().map(s => this.txs.get(s.signature)!)
   }

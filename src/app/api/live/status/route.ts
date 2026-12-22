@@ -89,7 +89,7 @@ export async function GET() {
   out.lastTick = meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null
   // Practice rounds: what payouts would have done so far, on the real coin.
   const rounds = await live.store.rounds(10)
-  out.practiceRounds = rounds.filter(r => r.practice).map(r => ({ round: r.round, wouldPay: r.practice!.winners.length, potSol: r.potBefore }))
+  out.practiceRounds = rounds.filter(r => r.practice || (config.practiceRun && r.status === 'paid')).map(r => ({ round: r.round, wouldPay: (r.practice?.winners ?? r.winners).length, potSol: r.potBefore }))
   if (config.practiceRun) {
     // Everything our own launch will need that can be checked before there is a coin.
     const { address, error } = payoutAddress()

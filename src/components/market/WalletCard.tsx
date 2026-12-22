@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
-import type { MarketView } from '@/data/view'
-import { TOKEN_SUPPLY } from '@/demo/tokens'
+import { marketCap, type MarketView } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { judge, type Verdict } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
@@ -125,7 +124,7 @@ export function WalletFacts({ stand, market }: { stand: Stand; market: MarketVie
   // What a practice run "paid" never arrived, so it can't count toward how the wallet is doing.
   const p = pnlOf(PRACTICE_RUN ? { ...h, paidSol: 0 } : h, market.price)
   const average = h.bought > 0 ? h.spent / h.bought : null
-  const cap = (price: number) => m.fmt(price * TOKEN_SUPPLY)
+  const cap = (price: number) => m.fmt(marketCap(market, price))
   const counted = v.entry != null && average != null && Math.abs(v.entry / average - 1) > 0.01 ? v.entry : null
   const facts: [string, string, string?][] = [
     ['Put in', m.fmt(p.putIn)],

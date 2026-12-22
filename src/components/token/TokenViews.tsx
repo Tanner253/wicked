@@ -9,15 +9,14 @@ import { Sparkline } from '@/components/market/Sparkline'
 import { useWallet, WalletCard } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
 import { useFastFeed, useListing } from '@/data/hooks'
-import type { MarketView, RoundResult } from '@/data/view'
+import { marketCap, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
-import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { describeRules } from '@/engine/listing'
 import { splitPot } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
 import { winners, type Ranked } from '@/engine/ranking'
 import { priceAt } from '@/lib/chart'
-import { ago, pct, shortAddress, sol } from '@/lib/format'
+import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT } from '@/lib/got'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
@@ -294,6 +293,7 @@ export function TokenPayouts({ slug }: { slug: string }) {
 
 export function TokenStats({ slug }: { slug: string }) {
   const listing = useListing(slug)
+  const money = useMoney()
   if (!listing) return <Loading />
   const { market } = listing
   const ranked = market.ranked().filter(r => r.holder.balance > 0)
@@ -317,7 +317,7 @@ export function TokenStats({ slug }: { slug: string }) {
 
   const paidRounds = market.results.filter(r => r.winners.length).length
   const hero: [string, string, string][] = [
-    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', `${sol(market.paidOutSol, 2)} SOL`, `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`],
+    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', money.fmt(market.paidOutSol), `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`],
     ['Rounds settled', String(market.round - 1), `${paidRounds} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
     ['Avg winner vs its buy', pct(avgDrawdown), 'how far down winners were when paid'],
   ]
@@ -328,10 +328,10 @@ export function TokenStats({ slug }: { slug: string }) {
     ['Winner payouts', String(paid.length)],
   ]
   const marketTiles: [string, string][] = [
-    ['Volume', `${sol(market.volumeSol, 1)} SOL`],
-    [PRACTICE_RUN ? 'To buy and burn' : 'To burn $WICK', `${sol(market.burnSpentSol + market.burnOwedSol, 2)} SOL`],
+    ['Volume', money.fmt(market.volumeSol)],
+    [PRACTICE_RUN ? 'To buy and burn' : 'To burn $WICK', money.fmt(market.burnSpentSol + market.burnOwedSol)],
     ['Since launch', pct(change)],
-    ['Market cap', `${sol(market.price * TOKEN_SUPPLY, 1)} SOL`],
+    ['Market cap', money.fmt(marketCap(market))],
     ['Holders', String(market.holderCount ?? ranked.length)],
   ]
   const label = 'font-mono text-[11px] tracking-wider text-ink-3 uppercase'

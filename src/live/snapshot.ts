@@ -70,6 +70,8 @@ export interface LiveSnapshot {
    */
   closePrice: number
   startPrice: number
+  /** Tokens that exist now. Missing until the chain has been asked. */
+  supply?: number
   /** Trade prices, oldest first: every few seconds over the last hour, every few minutes for the five hours before it. */
   prices: { at: number; price: number }[]
   /** Newest first. */
@@ -280,6 +282,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     price,
     closePrice,
     startPrice: meta.firstPrice ?? price,
+    ...(meta.supply ? { supply: sig(meta.supply.tokens) } : {}),
     prices,
     results,
     stage,

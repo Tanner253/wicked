@@ -63,6 +63,8 @@ export interface SignatureSource {
   transactions?(address: string, rows: readonly SignatureInfo[], stopAt: number): Promise<Fetched>
   /** The first few transactions that name an address, oldest first. Empty on an RPC that can't list from the start. */
   oldest?(address: string, limit: number): Promise<RawTransaction[]>
+  /** How many of the token exist, in whole tokens. */
+  supply?(mint: string): Promise<number>
 }
 
 export interface BackfillReport {
@@ -75,6 +77,8 @@ export interface BackfillReport {
 }
 
 const PAGE = 1000
+/** Burns are rare and only move the market cap a little, so the supply is read this often. */
+const SUPPLY_EVERY_MS = 10 * 60_000
 /** How far back the forward walker lists before handing the rest to the history walker. */
 const FORWARD_PAGES = 20
 /** A listed transaction still missing after this long was dropped by the chain, not delayed by the RPC. */
@@ -286,6 +290,11 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
   }
 
   // The history can be in without anybody having noted who launched the coin. No round is paid until that is known.
+  if (rpc.supply && now - (meta.supply?.at ?? 0) > SUPPLY_EVERY_MS) {
+    // Only shown, never used to pay: an RPC that won't say must not stop anything.
+    const tokens = await rpc.supply(mint).catch(() => 0)
+    if (tokens > 0) await store.setMeta({ supply: { tokens, at: now } })
+  }
   if (report.historyDone && !sawStart && !meta.launchers?.length) {
     const first = (await rpc.oldest?.(mint, OVERLAP).catch(() => [])) ?? []
     const start = first.find(tx => beganIn(tx, mint))

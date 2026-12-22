@@ -111,6 +111,8 @@ export interface LiveMeta {
   testPay?: TestPay | null
   /** Who signed the transaction the coin began in: its launcher, never shown in line or paid. Missing until the import reaches it. */
   launchers?: string[]
+  /** Tokens that exist, as last read from the chain: burning makes it less than the billion every coin starts with. */
+  supply?: { tokens: number; at: number }
   /** How the last poll that had enough to fetch read its transactions, for the status page: any server may be asked. */
   reads?: { bulk: boolean; fault: string | null }
   /** The last check of the leaders' token accounts (audit.ts) ran out of time, so the next tick goes on with it. */

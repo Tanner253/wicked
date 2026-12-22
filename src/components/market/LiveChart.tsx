@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
-import type { MarketView, RoundResult } from '@/data/view'
+import { supplyOf, type MarketView, type RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
-import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
 import { PRACTICE_RUN } from '@/live/public'
@@ -112,7 +111,8 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
   const endPrice = round ? priceAt(prices.length ? prices : [{ at: now, price }], end) : price
   line.push({ at: end, price: endPrice })
 
-  const cap = (p: number) => money.fmt(p * TOKEN_SUPPLY)
+  const supply = supplyOf(market)
+  const cap = (p: number) => money.fmt(p * supply)
   const high = Math.max(...line.map(p => p.price))
   const low = Math.min(...line.map(p => p.price))
 
@@ -232,10 +232,10 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
             onPointerLeave={() => setHover(null)}
           >
             {/* Scale: market cap, because that is the number people know a coin by. */}
-            {niceTicks(yLo * TOKEN_SUPPLY, yHi * TOKEN_SUPPLY, narrow ? 3 : 5).map(v => (
+            {niceTicks(yLo * supply, yHi * supply, narrow ? 3 : 5).map(v => (
               <g key={v}>
-                <line x1={0} x2={plotW} y1={y(v / TOKEN_SUPPLY)} y2={y(v / TOKEN_SUPPLY)} className="stroke-line" />
-                <text x={4} y={y(v / TOKEN_SUPPLY) - 5} className="fill-ink-3 text-[11px]">
+                <line x1={0} x2={plotW} y1={y(v / supply)} y2={y(v / supply)} className="stroke-line" />
+                <text x={4} y={y(v / supply) - 5} className="fill-ink-3 text-[11px]">
                   {money.fmt(v)}
                 </text>
               </g>

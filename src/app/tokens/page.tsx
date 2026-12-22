@@ -5,8 +5,8 @@ import { TokenTable } from '@/components/token/TokenTable'
 export const metadata: Metadata = {
   title: 'Tokens',
   description: IS_LIVE
-    ? 'Every token with a Wicked pot: when it pays next, how big the pot is and how far down first place is.'
-    : 'Demo: simulated tokens running the real Wicked rules. When each pays next, its pot, and how far down first place is.',
+    ? 'Every token with a Wicked pot: what is in its pot, what it has paid its holders, its market cap and when it pays next.'
+    : 'Demo: simulated tokens running the real Wicked rules. What is in each pot, what it has paid its holders, and when it pays next.',
 }
 
 export default function TokensPage() {

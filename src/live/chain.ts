@@ -699,6 +699,11 @@ export class RawRpc {
     return { found, tried: rest.tried === left.length ? rows.length : rows.indexOf(left[rest.tried]) }
   }
 
+  async supply(mint: string): Promise<number> {
+    const res = await this.call<{ value: { amount: string; decimals: number } }>('getTokenSupply', [mint, { commitment: 'confirmed' }])
+    return Number(res.value.amount) / 10 ** res.value.decimals
+  }
+
   /** The first transactions that name an address, without walking back through all the later ones. */
   async oldest(address: string, limit: number): Promise<RawTransaction[]> {
     const res = await this.call<{ data: RawTransaction[] }>(

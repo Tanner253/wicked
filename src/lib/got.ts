@@ -7,4 +7,5 @@ import { sol } from './format'
  * is plain amber and every sentence says "would have".
  */
 export const GOT = PRACTICE_RUN ? 'text-amber' : 'text-mint'
-export const got = (n: number, digits?: number) => `${PRACTICE_RUN ? '' : '+'}${sol(n, digits)} SOL`
+export const PLUS = PRACTICE_RUN ? '' : '+'
+export const got = (n: number, digits?: number) => `${PLUS}${sol(n, digits)} SOL`

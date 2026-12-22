@@ -1,3 +1,4 @@
+import { TOKEN_SUPPLY } from '@/demo/tokens'
 import type { FeedItem, PersonaKey, RoundResult } from '@/demo/market'
 import type { Ranked } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
@@ -40,6 +41,8 @@ export interface MarketView {
    */
   readonly closePrice?: number
   readonly startPrice: number
+  /** Tokens that exist, when it isn't the billion every pump.fun coin starts with (some have been burned). */
+  readonly supply?: number
   readonly prices: readonly { at: number; price: number }[]
   /** Newest first. */
   readonly results: readonly RoundResult[]
@@ -66,3 +69,8 @@ export interface MarketView {
   /** Board counts over every holder, when ranked() returns only the top of the board. */
   readonly counts?: { qualify: number; holding: number; profit: number }
 }
+
+/** Tokens that exist now. */
+export const supplyOf = (m: Pick<MarketView, 'supply'>): number => m.supply ?? TOKEN_SUPPLY
+/** What the whole supply is worth at a price, in SOL. */
+export const marketCap = (m: Pick<MarketView, 'supply' | 'price'>, price = m.price): number => price * supplyOf(m)

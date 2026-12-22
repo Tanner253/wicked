@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Money } from '@/components/site/Money'
 import type { MarketView, PaidWinner, RoundResult } from '@/data/view'
 import type { Rules } from '@/engine/rules'
 import { PRACTICE_RUN, solscanTx } from '@/live/public'
@@ -6,7 +7,6 @@ import { capOf } from '@/lib/cap'
 import { ago, ordinal, pct, sol } from '@/lib/format'
 import { GOT } from '@/lib/got'
 import { nameOf, type NameMode } from './names'
-
 
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
 export function PayoutList({
@@ -46,7 +46,7 @@ export function PayoutList({
                 </Link>
               )}
             </p>
-            <p className="font-mono text-xs text-ink-3">pot {sol(r.potBefore)} SOL</p>
+            <p className="font-mono text-xs text-ink-3">pot <Money sol={r.potBefore} /></p>
           </div>
           {r.winners.length === 0 || (r.status && r.status !== 'paid') ? (
             <>
@@ -71,7 +71,7 @@ export function PayoutList({
                       </span>
                     )}
                     {PRACTICE_RUN ? 'would get ' : '+'}
-                    {sol(w.sol)} <span className="text-ink-3">SOL</span>
+                    <Money sol={w.sol} />
                   </span>
                 </li>
               ))}
@@ -108,7 +108,7 @@ function WouldPay({ market, winners, names }: { market: MarketView; winners: rea
             <span className="font-mono text-ink-3">{nameOf(market, w.wallet, names).name}</span>
             <span className="ml-2 font-mono text-xs text-ink-3">{pct(w.drawdownPct)}</span>
           </span>
-          <span className="shrink-0 font-mono text-xs text-amber tabular">would get {sol(w.sol)} SOL</span>
+          <span className="shrink-0 font-mono text-xs text-amber tabular">would get <Money sol={w.sol} /></span>
         </li>
       ))}
     </ul>

@@ -324,6 +324,28 @@ describe('backfill', () => {
   })
 })
 
+describe('how many tokens exist', () => {
+  it('is read from the chain, not again for a while, and a node that will not say changes nothing', async () => {
+    const store = new MemoryStore()
+    const chain = new FakeChain()
+    chain.add(5)
+    await runUntilDone(store, chain)
+    expect((await store.meta(0)).supply).toBeUndefined()
+    let asked = 0
+    Object.assign(chain, { supply: async () => (asked++, 927_964_808.5) })
+    await backfill(store, chain, MINT)
+    await backfill(store, chain, MINT)
+    expect(asked).toBe(1)
+    expect((await store.meta(0)).supply?.tokens).toBe(927_964_808.5)
+    await store.setMeta({ supply: { tokens: 5, at: 0 } })
+    Object.assign(chain, { supply: async () => Promise.reject(new Error('rpc.example answered 503')) })
+    chain.add(1)
+    const report = await backfill(store, chain, MINT)
+    expect(report.caughtUp).toBe(true)
+    expect((await store.meta(0)).supply?.tokens).toBe(5)
+  })
+})
+
 describe('who launched the coin', () => {
   /** The coin's start, signed by its launcher, after a transaction that only names its address. */
   const launcher = newWallet()

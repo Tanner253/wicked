@@ -36,6 +36,7 @@ export class LiveMarket implements MarketView {
   readonly pot
   readonly price
   readonly startPrice
+  readonly supply
   readonly prices
   readonly results: readonly LiveResult[]
   readonly feed = []
@@ -61,6 +62,7 @@ export class LiveMarket implements MarketView {
     this.pot = snap.pot
     this.price = snap.price
     this.startPrice = snap.startPrice
+    this.supply = snap.supply
     this.prices = snap.prices
     this.results = snap.results
     this.trades = snap.trades

@@ -2,13 +2,14 @@
 
 import Link from 'next/link'
 import { CoinArt } from '@/components/site/CoinArt'
+import { Money, useMoney } from '@/components/site/Money'
 import { Sparkline } from '@/components/market/Sparkline'
 import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
-import { ago, clock, pct, shortAddress, sol } from '@/lib/format'
-import { GOT, got } from '@/lib/got'
+import { ago, clock, pct, shortAddress } from '@/lib/format'
+import { GOT, PLUS } from '@/lib/got'
 import { PRACTICE_RUN } from '@/live/public'
 
 /** Three live listings: the platform token, then whichever pay out soonest. */
@@ -55,7 +56,7 @@ function TokenTile({ listing }: { listing: Listing }) {
         <div className="text-right">
           <p className="text-[11px] tracking-wider text-ink-3 uppercase">Pot</p>
           <p className="text-xl tabular">
-            {sol(market.pot)} <span className="text-sm text-ink-3">SOL</span>
+            <Money sol={market.pot} />
           </p>
         </div>
       </div>
@@ -79,12 +80,13 @@ function TokenTile({ listing }: { listing: Listing }) {
 /** Platform totals across every listing. */
 export function PlatformStats() {
   const listings = useListings()
+  const m = useMoney()
   const stats = listings ? totals(listings) : null
   const items: [string, string][] = [
-    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', stats ? `${sol(stats.paid, 2)} SOL` : '—'],
+    [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', stats ? m.fmt(stats.paid) : '—'],
     ['Rounds settled', stats ? String(stats.rounds) : '—'],
     [PRACTICE_RUN ? 'Wallets picked' : 'Wallets paid', stats ? String(stats.winners) : '—'],
-    ['To burn $WICK', stats ? `${sol(stats.toBurn, 2)} SOL` : '—'],
+    ['To burn $WICK', stats ? m.fmt(stats.toBurn) : '—'],
   ]
   return (
     <dl className="grid grid-cols-2 gap-y-6 md:grid-cols-4">
@@ -138,7 +140,7 @@ export function RecentPayouts({ limit = 6 }: { limit?: number }) {
               </span>
             </span>
             <span className="shrink-0 text-right">
-              <span className={`block font-mono text-sm tabular ${GOT}`}>{got(r.winners.reduce((s, w) => s + w.sol, 0))}</span>
+              <span className={`block font-mono text-sm tabular ${GOT}`}>{PLUS}<Money sol={r.winners.reduce((s, w) => s + w.sol, 0)} /></span>
               <span className="block font-mono text-[11px] text-ink-3">
                 {r.winners.length > 1 ? 'total · ' : ''}
                 {ago(age)}
