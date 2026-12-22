@@ -574,11 +574,12 @@ describe(`settleDue (${name})`, () => {
   })
 
   it('rolls a pot over until it holds what the rules ask, then pays all of it at once', async () => {
-    const store = await seeded(0.2499)
+    // Four in line for three places: the round and its receipt both have to say four.
+    const store = await seeded(0.2499, [holder('A', 30), holder('B', 20), holder('C', 15), holder('D', 12)])
     const chain = new FakeChain()
     await settleDue(deps(store, chain, AFTER_ROUND(1)))
     const first = (await store.round(1))!
-    expect(first).toMatchObject({ status: 'rollover', winners: [], small: { inLine: 3, min: 0.25 } })
+    expect(first).toMatchObject({ status: 'rollover', winners: [], small: { inLine: 4, min: 0.25 } })
     expect(first.potBefore).toBe(0.2499)
     expect(chain.built).toHaveLength(0)
     expect((await store.meta(START)).potSol).toBe(0.2499)
@@ -586,7 +587,7 @@ describe(`settleDue (${name})`, () => {
     expect(receipt.minPot).toBe(0.25)
     expect(recheck(receipt).filter(c => !c.ok)).toEqual([])
     // Somebody who was in line can see it wasn't paid because of the pot; and a pot that was full can't be passed off as short.
-    expect(recheck(receipt).find(c => c.id === 'winners')!.detail).toContain('0.25 SOL')
+    expect(recheck(receipt).find(c => c.id === 'winners')!.detail).toMatch(/^4 wallets in line, .*0\.25 SOL/)
     expect(recheck({ ...receipt, pot: 0.3 }).find(c => c.id === 'winners')!.ok).toBe(false)
 
     await store.setMeta({ potSol: 0.25 })
