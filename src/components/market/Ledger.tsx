@@ -5,9 +5,10 @@ import type { MarketView } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { IS_LIVE } from '@/live/public'
 import { compact, pct, sol } from '@/lib/format'
-import { Checklist, StatusChip } from './Checklist'
+import { StatusChip } from './Checklist'
 import { nameOf, type NameMode } from './names'
 import { LOOKS_LIKE_ADDRESS, WalletLookup } from './WalletLookup'
+import { standOfRow, WalletFacts, WalletLinks } from './WalletCard'
 
 type Filter = 'all' | 'qualify' | 'waiting' | 'out'
 
@@ -37,7 +38,7 @@ interface Props {
 
 /**
  * Every holder in payout order, with a filter, a search and each wallet's
- * full checklist a tap away. The accessible twin of the depth stage.
+ * numbers and checklist a tap away. The readable twin of the chart.
  */
 export function Ledger({ market, ranked, names = 'address', picked, onPick, limit = 15 }: Props) {
   const [open, setOpen] = useState<string | null>(null)
@@ -66,7 +67,7 @@ export function Ledger({ market, ranked, names = 'address', picked, onPick, limi
           <h2 id="ledger-heading" className="display text-2xl font-semibold">
             Holders, in payout order
           </h2>
-          <p className="mt-1 text-sm text-ink-3">Deepest below their average buy first. Tap a wallet for its checklist.</p>
+          <p className="mt-1 text-sm text-ink-3">Furthest below their average buy first. Tap a wallet for its profit or loss and its checklist.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Filter holders" className="flex rounded-lg border border-line p-0.5 text-xs">
@@ -136,8 +137,11 @@ export function Ledger({ market, ranked, names = 'address', picked, onPick, limi
                 </button>
                 {isOpen && (
                   <div className="rise-in border-t border-line px-2 py-4 @2xl:pl-[3.25rem]">
-                    <p className="mb-3 font-mono text-[11px] break-all text-ink-3">{row.holder.wallet}</p>
-                    <Checklist verdict={row.verdict} columns={2} />
+                    <div className="mb-2 flex flex-wrap items-center gap-x-4">
+                      <p className="font-mono text-[11px] break-all text-ink-3">{row.holder.wallet}</p>
+                      <WalletLinks address={row.holder.wallet} />
+                    </div>
+                    <WalletFacts stand={standOfRow(row, market)} market={market} />
                   </div>
                 )}
               </li>

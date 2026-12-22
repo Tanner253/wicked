@@ -2,10 +2,11 @@ import { connection } from 'next/server'
 import { describeRules } from '@/engine/listing'
 import { firstRoundStart } from '@/live/clock'
 import { alertsConfigured } from '@/live/alerts'
-import { liveConfig } from '@/live/config'
+import { liveConfig, payoutAddress } from '@/live/config'
 import { getLive, problems } from '@/live/server'
 import { roundLengthChanged } from '@/live/settle'
 import { MINT_SET, PAYOUT_WALLET } from '@/live/public'
+import { TEST_SOL } from '@/live/testpay'
 
 /**
  * Setup check. Says which settings live mode found and what is missing.
@@ -58,7 +59,7 @@ export async function GET() {
   }
   out.database = 'ok'
   out.payoutWallet = live.wallet?.payer ?? null
-  if (config.practiceRun) out.practiceRun = 'Following another project’s coin with no payout wallet. Nothing can be sent.'
+  if (config.practiceRun) out.practiceRun = 'Following another project’s coin with no payout wallet. No round can pay.'
   // The address the site publishes must be the wallet that actually pays.
   out.publishedWalletMatches = PAYOUT_WALLET == null ? null : PAYOUT_WALLET === out.payoutWallet
   out.chainError = live.chainError
@@ -77,6 +78,7 @@ export async function GET() {
     burnOwedSol: meta.burnOwedSol,
     historyImported: meta.historyDone,
     completeTo: meta.ingestedUntil ? new Date(meta.ingestedUntil).toISOString() : null,
+    neverPaid: { launchedBy: meta.launchers ?? null, alsoExcluded: config.excludeWallets },
     lastTradeAt: meta.lastTradeAt ? new Date(meta.lastTradeAt).toISOString() : null,
   }
   // How transactions are being read. The bulk call needs a paid Helius plan; without it they are fetched one by one.
@@ -86,6 +88,28 @@ export async function GET() {
   // Practice rounds: what payouts would have done so far, on the real coin.
   const rounds = await live.store.rounds(10)
   out.practiceRounds = rounds.filter(r => r.practice).map(r => ({ round: r.round, wouldPay: r.practice!.winners.length, potSol: r.potBefore }))
+  if (config.practiceRun) {
+    // Everything our own launch will need that can be checked before there is a coin.
+    const { address, error } = payoutAddress()
+    const holds = address && live.rpc ? await live.rpc.balance(address).catch(() => null) : null
+    const published = process.env.NEXT_PUBLIC_PAYOUT_WALLET?.trim() || null
+    const missing = [
+      ...(error ? [error] : []),
+      ...(address && published !== address ? [`NEXT_PUBLIC_PAYOUT_WALLET ${published ? 'is a different wallet from' : 'is not set, it should be'} the address of PAYOUT_WALLET_PRIVATE_KEY (${address})`] : []),
+      ...(holds != null && holds < config.reserveSol + 0.02 ? [`the payout wallet holds ${holds} SOL: send it about 0.05 for network fees`] : []),
+      ...(config.platformWallet ? [] : ['PLATFORM_WALLET is not set: the platform share would stay in the payout wallet']),
+      ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
+      ...(live.rpc?.bulk.fault ? [`SOLANA_RPC_URL can't read in bulk: ${live.rpc.bulk.fault}`] : []),
+      ...config.listingErrors,
+    ]
+    out.launch = { payoutWallet: address, payoutWalletSol: holds, ready: missing.length === 0, missing, next: 'set NEXT_PUBLIC_TOKEN_MINT to our coin and redeploy: the practice run ends by itself' }
+    out.testPayout = {
+      switchedOn: live.testWallet != null,
+      totalSol: TEST_SOL,
+      from: live.testWallet?.payer ?? null,
+      done: meta.testPay ? { round: meta.testPay.round, state: meta.testPay.state, tx: meta.testPay.tx.sig, wallets: meta.testPay.winners.length } : null,
+    }
+  }
   if (live.wallet) {
     const [route, sol] = await Promise.allSettled([live.wallet.feeRoute(), live.wallet.walletSol()])
     out.feeRoute =
@@ -106,8 +130,8 @@ export async function GET() {
     ...(config.practiceRun ? ['this is a practice run: it has no payout wallet'] : live.chain ? [] : [live.chainError ?? 'SOLANA_RPC_URL or PAYOUT_WALLET_PRIVATE_KEY is not set']),
     ...(out.publishedWalletMatches === false ? ['NEXT_PUBLIC_PAYOUT_WALLET is not the address of PAYOUT_WALLET_PRIVATE_KEY'] : []),
     ...(route?.kind === 'none' ? [`fee route: ${route.reason}`] : route?.kind === 'unknown' ? ['fee route: RPC error, try again'] : []),
-    // On the fee-split route the coin's on-chain creator is the split, so the launch wallet must be named.
-    ...(route?.kind === 'shared' && config.excludeWallets.length === 0 ? ['TOPBLAST_EXCLUDE is empty: on the fee-split route, list the wallet that launched the coin'] : []),
+    // On the fee-split route the coin's on-chain creator is the split, so its launcher must be known: the import finds it, or it is named.
+    ...(route?.kind === 'shared' && config.excludeWallets.length === 0 && meta.historyDone && !meta.launchers?.length ? ['TOPBLAST_EXCLUDE is empty: on the fee-split route, list the wallet that launched the coin'] : []),
     ...(config.cronSecret ? [] : ['CRON_SECRET is not set']),
     ...(config.webhookSecret || live.rpc?.bulk.works ? [] : ['transactions are read one by one, so a busy or spammed coin can outrun the polls and rounds would wait: use a Helius Developer plan (or higher) for SOLANA_RPC_URL, or set up the webhook and HELIUS_WEBHOOK_SECRET']),
     ...(meta.historyDone ? [] : [meta.historyShort ? 'SOLANA_RPC_URL points to an RPC that doesn\'t keep the coin\'s first transactions: use one with full history' : 'the coin\'s older trades are still being imported']),

@@ -1,7 +1,7 @@
 import { DEFAULT_RULES } from '@/engine/rules'
 import { firstRoundStart } from './clock'
 import { ingest } from './ingest'
-import { beganIn, type RawTransaction } from './parse'
+import { beganIn, signersOf, type RawTransaction } from './parse'
 import { fetchEach, type Fetched } from './pool'
 import type { LiveStore } from './store'
 
@@ -132,6 +132,11 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
 
   /** The transaction the coin began in was among those just fetched. */
   let sawStart = false
+  /** Keeps who launched the coin: with a fee split its on-chain creator is the split, so nothing else says. */
+  const noteStart = async (tx: RawTransaction) => {
+    sawStart = true
+    await store.setMeta({ launchers: signersOf(tx).filter(w => w !== mint) })
+  }
 
   const fetchRows = (rows: readonly SignatureInfo[]) =>
     rpc.transactions ? rpc.transactions(mint, rows, stopAt) : fetchEach(rows, sig => rpc.transaction(sig), concurrency, stopAt)
@@ -167,7 +172,8 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
       const asked = head.take.slice(0, tried)
       const txs = asked.map(s => found.get(s.signature)).filter((t): t is RawTransaction => t != null)
       report.fetched += txs.length
-      sawStart ||= txs.some(t => beganIn(t, mint))
+      const start = sawStart ? undefined : txs.find(t => beganIn(t, mint))
+      if (start) await noteStart(start)
       if (txs.length > 0) {
         const { events, changed } = await ingest(store, txs, mint, now, minutes)
         report.events += events
@@ -199,7 +205,10 @@ export async function backfill(store: LiveStore, rpc: SignatureSource, mint: str
     let unread = false
     for (const s of oldest.slice(0, OVERLAP)) {
       const tx = await rpc.transaction(s)
-      if (tx && beganIn(tx, mint)) return true
+      if (tx && beganIn(tx, mint)) {
+        await noteStart(tx)
+        return true
+      }
       unread ||= !tx
     }
     return unread ? null : false

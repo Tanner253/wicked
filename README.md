@@ -57,7 +57,7 @@ node -e "const k=require('@solana/web3.js').Keypair.generate(); require('fs').wr
 ### 1. Launch the coin
 
 - Launch on pump.fun **quoted in SOL**, with cashback and holder rewards **off**: those modes send creator fees somewhere Wicked can't claim from.
-- Launch from a throwaway wallet that will never buy the coin. Its address goes in `TOPBLAST_EXCLUDE` (step 2), so it is never shown in line or paid.
+- Launch from a throwaway wallet that will never buy the coin. It is found in the coin's first transaction, and never shown in line or paid. Any other wallet of yours that buys goes in `TOPBLAST_EXCLUDE` (step 2).
 - Decide how fees reach the payout wallet:
 
 | Route | How | Who holds what |
@@ -65,7 +65,7 @@ node -e "const k=require('@solana/web3.js').Keypair.generate(); require('fs').wr
 | Fee split (recommended) | In pump.fun's creator fee sharing, give the payout wallet 100% (or your chosen share). To make it permanent, revoke the split's admin, so nobody can change it. | You keep the creator key. Wicked only holds the payout wallet's key. |
 | Creator wallet | Launch from the payout wallet itself. A creator's fees pool across all of its coins, so use it for this coin only. | The payout key is also the creator key: creator control sits behind a hot key. Only for a throwaway launch. |
 
-On the fee-split route the coin's on-chain creator is the split's account, not the wallet you launched from, so `TOPBLAST_EXCLUDE` is the only thing that keeps the launch wallet out. `/api/live/status` lists it as a blocker until it is set, and no round is paid without it. It shows which route it found (`feeRoute`), and whether the split is locked.
+On the fee-split route the coin's on-chain creator is the split's account, not the wallet you launched from, so the launch wallet is read from the coin's first transaction (`neverPaid` in `/api/live/status`). If it can't be, naming it in `TOPBLAST_EXCLUDE` becomes a blocker, and no round is paid without it. The status page shows which route it found (`feeRoute`), and whether the split is locked.
 
 ### 2. Set the variables
 
@@ -78,13 +78,14 @@ On the fee-split route the coin's on-chain creator is the split's account, not t
 | `SOLANA_RPC_URL` | Backfill, fee claims, on-chain checks, payouts. Use a paid RPC that keeps Solana's full history (many free ones keep a few days). Best: Helius on its Developer plan or higher, whose `getTransactionsForAddress` returns up to a thousand transactions per call (step 3). Paste the whole address, starting with `https://`: anything else turns payouts off. Without it no round can settle: only a poll shows that no trade is missing. |
 | `HELIUS_WEBHOOK_SECRET` | Accepting trades from a Helius webhook. Only needed if the RPC can't fetch in bulk (step 3). |
 | `SOLANA_HISTORY_RPC_URL`, `RPC_CONCURRENCY` | Optional. Reading transactions from another RPC than the rest, and how many are fetched at once where bulk fetching isn't available (default 12). |
-| `NEXT_PUBLIC_PRACTICE_RUN=true` | Following somebody else's coin without a wallet, to rehearse (see "Practice run" below). |
+| `NEXT_PUBLIC_PRACTICE_MINT`, `_NAME`, `_TICKER` | Following somebody else's coin without a wallet, to rehearse (see "Practice run" below). Ignored as soon as `NEXT_PUBLIC_TOKEN_MINT` is set. |
+| `PRACTICE_TEST_PAYOUT=true` | One real payout of 0.01 SOL during a practice run (see "Practice run" below). |
 | `PAYOUT_WALLET_PRIVATE_KEY` | Claiming fees and paying winners. Base58 or a JSON byte array. |
 | `CRON_SECRET` | Any long random value. Vercel's cron sends it to `/api/live/tick` every minute (step 4). |
 | `PAYOUTS_ENABLED=true` | Actually sending payouts. Until then every round is a practice round (step 5). Leave it off until `/api/live/status` shows `readyToEnable: true` (step 5). |
 | `PLATFORM_WALLET` | Optional. Where the platform's 4% of each payout goes: a public address, never a key. Unset, it stays in the payout wallet. Anything that isn't a Solana address turns payouts off. |
 | `ALERT_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | Telling you when something fails (step 6). A Discord or Slack incoming webhook, or a Telegram bot and the chat it writes to. |
-| `TOPBLAST_EXCLUDE` | Wallets never shown in line or paid: the launch wallet, plus any team wallets. Addresses separated by commas. Required on the fee-split route. |
+| `TOPBLAST_EXCLUDE` | Wallets never shown in line or paid, such as team wallets. Addresses separated by commas. The wallet that launched the coin is found in the coin's first transaction and left out by itself. |
 | `TOPBLAST_LISTING` | Optional. How the token rewards holders, as JSON, e.g. `{"winners":5,"split":"balanced"}`. Keys and allowed values: `winners` 1, 2, 3, 5 · `split` "top", "balanced", "even" · `roundMinutes` 15, 30, 60 · `holdMinutes` 15, 30, 60 · `minBalance` 1000, 100000, 1000000. Values are plain numbers except `split`. Unset means the defaults (3 winners, top-heavy 60/25/15, 15-minute rounds, 15-minute hold, 1,000-token minimum bag). Anything off that list turns payouts off, and `/api/live/status` shows why under `listingErrors`. |
 
 **Set `TOPBLAST_LISTING` in the same deploy as `NEXT_PUBLIC_TOKEN_MINT`**, and check `listingErrors` in `/api/live/status` before sharing the site. The first live request fixes the round length, even from an invalid listing (which falls back to 15 minutes). Changing `roundMinutes` after that stops payouts until it is put back. Before any round has paid, a wrong length can be reset by deleting this mint's `v2_meta` document and its `v2_rounds` documents, then redeploying.
@@ -127,11 +128,12 @@ Open `https://<site>/api/live/status`. It lists which settings were found, the p
 
 ### Practice run on another coin
 
-To watch the rules work on real trades before launching, point a deployment at any busy pump.fun coin with `NEXT_PUBLIC_PRACTICE_RUN=true` next to `NEXT_PUBLIC_TOKEN_MINT`, `_NAME` and `_TICKER`:
+To watch the rules work on real trades before launching, leave `NEXT_PUBLIC_TOKEN_MINT` empty and point `NEXT_PUBLIC_PRACTICE_MINT` (with `_NAME` and `_TICKER`) at any busy pump.fun coin. Setting `NEXT_PUBLIC_TOKEN_MINT` later ends the practice run by itself. Until then `launch` in `/api/live/status` checks what the real launch will need:
 
-- Rounds settle through the same code as real ones, with a stand-in for the payout wallet (`src/live/practice.ts`). The payout key is never read, and nothing can be sent.
+- Rounds settle through the same code as real ones, with a stand-in for the payout wallet (`src/live/practice.ts`). Settlement never gets the payout key, so no round can pay.
+- `PRACTICE_TEST_PAYOUT=true` allows one exception, to prove the last step on mainnet (`src/live/testpay.ts`): after the next round with winners, the payout wallet really sends them 0.01 SOL in total. It happens once, whatever the setting says afterwards. The wallet needs about 0.0115 SOL. The site then links to the transaction.
 - The pot is what the coin's trades would have brought in: the creator fee each trade paid, split the way $WICK's would be.
-- Every page carries a banner: whose coin it is, that no payouts are sent, and not to buy it. Its pages ask search engines not to list them.
+- Every page carries a banner: whose coin it is, that the pot is pretend, and not to buy it. Its pages ask search engines not to list them.
 - Its records are marked as pretend. If the same coin is later set up for real, payouts stay off until those records are cleared.
 
 ### 6. Hear about it when something breaks

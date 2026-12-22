@@ -19,9 +19,12 @@ function read(name: string, value: string | undefined, fallback: string): string
 }
 
 // Each variable is spelled out in full so Next can inline it.
-const mint = process.env.NEXT_PUBLIC_TOKEN_MINT?.trim() ?? ''
+const ours = process.env.NEXT_PUBLIC_TOKEN_MINT?.trim() ?? ''
+const practice = process.env.NEXT_PUBLIC_PRACTICE_MINT?.trim() ?? ''
+// Our own coin always wins: setting it ends a practice run, whatever else is still set.
+const mint = ours || practice
 
-/** True when NEXT_PUBLIC_TOKEN_MINT is set at all, valid or not. */
+/** True when a mint is set at all, valid or not. */
 export const MINT_SET = mint !== ''
 
 /** The live token's mint, or null when the site runs the demo. */
@@ -30,11 +33,12 @@ export const LIVE_MINT: string | null = BASE58.test(mint) ? mint : null
 export const IS_LIVE = LIVE_MINT !== null
 
 /**
- * A practice run: the site follows somebody else's coin under $WICK's rules, to
+ * A practice run: NEXT_PUBLIC_PRACTICE_MINT is set and NEXT_PUBLIC_TOKEN_MINT
+ * isn't. The site follows somebody else's coin under $WICK's rules, to
  * watch the payouts work on real trades. Nothing is ever sent (practice.ts), and
  * every page says so and not to buy.
  */
-export const PRACTICE_RUN = IS_LIVE && process.env.NEXT_PUBLIC_PRACTICE_RUN?.trim().toLowerCase() === 'true'
+export const PRACTICE_RUN = IS_LIVE && ours === ''
 
 const payoutWallet = process.env.NEXT_PUBLIC_PAYOUT_WALLET?.trim() ?? ''
 
@@ -49,14 +53,12 @@ export const LIVE_TOKEN: (DemoToken & { mint: string }) | null = LIVE_MINT
   ? {
       mint: LIVE_MINT,
       // Somebody else's coin never carries our name, whatever is or isn't set.
-      slug: read('slug', process.env.NEXT_PUBLIC_TOKEN_SLUG, PRACTICE_RUN ? 'practice' : 'wick'),
-      name: read('name', process.env.NEXT_PUBLIC_TOKEN_NAME, PRACTICE_RUN ? 'Practice coin' : 'Wicked'),
-      ticker: read('ticker', process.env.NEXT_PUBLIC_TOKEN_TICKER, PRACTICE_RUN ? 'PRACTICE' : 'WICK'),
-      tagline: read(
-        'tagline',
-        process.env.NEXT_PUBLIC_TOKEN_TAGLINE,
-        PRACTICE_RUN ? 'Another project’s coin, used to practise payouts on real trades. Not ours. Do not buy.' : 'The platform token. Its pot pays its own deepest holders.',
-      ),
+      slug: PRACTICE_RUN ? 'practice' : read('slug', process.env.NEXT_PUBLIC_TOKEN_SLUG, 'wick'),
+      name: PRACTICE_RUN ? read('name', process.env.NEXT_PUBLIC_PRACTICE_NAME, 'Practice coin') : read('name', process.env.NEXT_PUBLIC_TOKEN_NAME, 'Wicked'),
+      ticker: PRACTICE_RUN ? read('ticker', process.env.NEXT_PUBLIC_PRACTICE_TICKER, 'PRACTICE') : read('ticker', process.env.NEXT_PUBLIC_TOKEN_TICKER, 'WICK'),
+      tagline: PRACTICE_RUN
+        ? 'Another project’s coin, used to practise payouts on real trades. Not ours. Do not buy.'
+        : read('tagline', process.env.NEXT_PUBLIC_TOKEN_TAGLINE, 'The platform token. Its pot pays its own deepest holders.'),
       seed: 0,
       ageMinutes: 0,
       hue: PRACTICE_RUN ? 40 : 268,

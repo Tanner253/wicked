@@ -7,7 +7,7 @@ export function PracticeStrip() {
       <p className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 py-1.5 text-sm leading-snug font-semibold sm:px-6">
         <strong className="display text-base font-extrabold tracking-tight uppercase">Practice run: do not buy</strong>
         <span>
-          ${LIVE_TOKEN?.ticker} is another project&rsquo;s coin, not $WICK. No payouts are sent.
+          ${LIVE_TOKEN?.ticker} is another project&rsquo;s coin, not $WICK. The pot is pretend.
         </span>
       </p>
     </div>

@@ -19,6 +19,7 @@ import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type S
 import type { RawTransaction } from './parse'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
 import { FINAL_STATUSES } from './store'
+import { runTestPayout } from './testpay'
 
 /**
  * Live mode's services for route handlers: the store, the chain, and the
@@ -33,6 +34,8 @@ export interface Live {
   chainError: string | null
   /** The payout wallet itself. Null in a practice run, which has none. */
   wallet: SolanaChain | null
+  /** That wallet in a practice run, for its one test payout and nothing else (testpay.ts). Null unless that is switched on. */
+  testWallet?: SolanaChain | null
   rpc: RawRpc | null
   deps: SettleDeps
 }
@@ -52,7 +55,7 @@ export async function getLive(): Promise<Live | null> {
 
 async function open(config: LiveConfig): Promise<Live> {
   hideSecrets([
-    config.payoutKey, config.mongoUri, config.webhookSecret, config.cronSecret, config.jupiterKey, config.alerts.telegramToken,
+    config.payoutKey, config.testPayoutKey, config.mongoUri, config.webhookSecret, config.cronSecret, config.jupiterKey, config.alerts.telegramToken,
     // An address can carry a key: hide it whole, and each part that could be the key.
     ...[config.rpcUrl, config.historyRpcUrl, config.jupiterUrl, config.alerts.webhookUrl].filter(u => u != null).flatMap(u => {
       const { searchParams, pathname, username, password } = new URL(u)
@@ -85,6 +88,14 @@ async function open(config: LiveConfig): Promise<Live> {
       chainError = err instanceof Error && /64-byte/.test(err.message) ? err.message : 'PAYOUT_WALLET_PRIVATE_KEY could not be read'
     }
   }
+  let testWallet: SolanaChain | null = null
+  if (config.testPayoutKey && config.rpcUrl && !chainError) {
+    try {
+      testWallet = solana(config.testPayoutKey)
+    } catch {
+      chainError = 'PAYOUT_WALLET_PRIVATE_KEY could not be read, so there will be no test payout'
+    }
+  }
   const rpc = config.historyRpcUrl ? new RawRpc(config.historyRpcUrl, config.rpcConcurrency) : null
   return {
     config,
@@ -92,6 +103,7 @@ async function open(config: LiveConfig): Promise<Live> {
     chain,
     chainError,
     wallet,
+    testWallet,
     rpc,
     deps: {
       mint: config.mint,
@@ -291,6 +303,7 @@ export async function tick(live: Live) {
   if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
   notes.push(...(released ?? []))
   notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null)))?.notes ?? []))
+  if (live.testWallet) notes.push(...((await step('test payout', () => runTestPayout(store, live.testWallet!, meta.start))) ?? []))
   notes.push(...((await step('claim', () => finishClaim(live.deps))) ?? []))
   notes.push(...((await step('burn', () => runBurn(live.deps))) ?? []))
   notes.push(...((await step('audit', () => auditLeaders(live, now + 50_000))) ?? []))

@@ -2,6 +2,7 @@ import { parseSettings, wickRules } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { isAddress } from './address'
 import type { AlertConfig } from './alerts'
+import { parseSecretKey } from './chain'
 import { LIVE_MINT, LIVE_TOKEN, PRACTICE_RUN } from './public'
 
 /**
@@ -15,7 +16,8 @@ import { LIVE_MINT, LIVE_TOKEN, PRACTICE_RUN } from './public'
  * | SOLANA_RPC_URL | backfill, pot, on-chain checks, payouts |
  * | SOLANA_HISTORY_RPC_URL | reading transactions from another RPC than the rest; SOLANA_RPC_URL when unset |
  * | RPC_CONCURRENCY | how many transactions are fetched at once where the bulk call isn't available; 12 when unset |
- * | NEXT_PUBLIC_PRACTICE_RUN=true | following somebody else's coin without a wallet: nothing can be paid (practice.ts) |
+ * | NEXT_PUBLIC_PRACTICE_MINT (+ _NAME, _TICKER) | following somebody else's coin without a wallet (practice.ts); ignored once NEXT_PUBLIC_TOKEN_MINT is set |
+ * | PRACTICE_TEST_PAYOUT=true | one real payout of 0.01 SOL in a practice run (testpay.ts) |
  * | HELIUS_WEBHOOK_SECRET | accepting trades pushed by a Helius raw webhook |
  * | PAYOUT_WALLET_PRIVATE_KEY | claiming creator fees and paying winners (a wallet in the coin's pump.fun fee split, or its creator) |
  * | PAYOUTS_ENABLED=true | actually sending payouts; off by default |
@@ -40,6 +42,8 @@ export interface LiveConfig {
   practiceRun: boolean
   webhookSecret: string | null
   payoutKey: string | null
+  /** The payout wallet's key in a practice run that may make its one test payout (testpay.ts). Null in every other case. */
+  testPayoutKey: string | null
   payoutsEnabled: boolean
   platformWallet: string | null
   cronSecret: string | null
@@ -125,8 +129,9 @@ export function liveConfig(): LiveConfig | null {
     practiceRun: PRACTICE_RUN,
     // The webhook delivers our own coin's trades. A practice run polls instead.
     webhookSecret: PRACTICE_RUN ? null : env('HELIUS_WEBHOOK_SECRET'),
-    // Never even read in a practice run: without it nothing can be sent, whatever else goes wrong.
+    // Settlement never gets the key in a practice run: without it no round can pay, whatever else goes wrong.
     payoutKey: PRACTICE_RUN ? null : env('PAYOUT_WALLET_PRIVATE_KEY'),
+    testPayoutKey: PRACTICE_RUN && env('PRACTICE_TEST_PAYOUT')?.toLowerCase() === 'true' ? env('PAYOUT_WALLET_PRIVATE_KEY') : null,
     // A practice run settles its rounds like real ones, with a wallet that sends nothing.
     payoutsEnabled: (PRACTICE_RUN || env('PAYOUTS_ENABLED')?.toLowerCase() === 'true') && listingErrors.length === 0,
     platformWallet: platform && isAddress(platform) ? platform : null,
@@ -139,6 +144,17 @@ export function liveConfig(): LiveConfig | null {
     jupiterUrl: secureUrl('JUPITER_API_URL') ?? 'https://lite-api.jup.ag/swap/v1',
     jupiterKey: env('JUPITER_API_KEY'),
     alerts: { webhookUrl: secureUrl('ALERT_WEBHOOK_URL'), telegramToken: env('TELEGRAM_BOT_TOKEN'), telegramChat: env('TELEGRAM_CHAT_ID') },
+  }
+}
+
+/** Which wallet PAYOUT_WALLET_PRIVATE_KEY is, for the status page: its public address, or why it can't be read. Never the key. */
+export function payoutAddress(): { address: string | null; error: string | null } {
+  const key = env('PAYOUT_WALLET_PRIVATE_KEY')
+  if (!key) return { address: null, error: 'PAYOUT_WALLET_PRIVATE_KEY is not set' }
+  try {
+    return { address: parseSecretKey(key).publicKey.toBase58(), error: null }
+  } catch {
+    return { address: null, error: 'PAYOUT_WALLET_PRIVATE_KEY is not a 64-byte secret key (base58 or a JSON array)' }
   }
 }
 

@@ -649,6 +649,11 @@ export class RawRpc {
   }
 
   /** Solana's own clock on the node that answered: its slot, and that slot's time. */
+  /** SOL a wallet holds. */
+  async balance(address: string): Promise<number> {
+    return (await this.call<{ value: number }>('getBalance', [address, { commitment: 'confirmed' }])).value / 1e9
+  }
+
   async tip() {
     const res = await this.call<{ context: { slot: number }; value: { data: [string, string] } | null }>('getAccountInfo', [
       SYSVAR_CLOCK_PUBKEY.toBase58(),

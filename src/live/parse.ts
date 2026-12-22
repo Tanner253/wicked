@@ -185,6 +185,11 @@ export function beganIn(tx: RawTransaction, mint: string): boolean | null {
   return held(tx.meta?.postTokenBalances) ? true : null
 }
 
+/** The wallets that signed a transaction, the one that paid for it first. */
+export function signersOf(tx: RawTransaction): string[] {
+  return accountKeys(tx).slice(0, tx.transaction.message.header?.numRequiredSignatures ?? 1)
+}
+
 interface Trade {
   wallet: string
   side: 'buy' | 'sell'

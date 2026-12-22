@@ -17,7 +17,7 @@ const securityHeaders = [
 const OLD_HOSTS = ['gotwicked.vercel.app', 'topblast-v2.vercel.app']
 
 /** In a practice run (src/live/public.ts) the coin on the site isn't $WICK, so $WICK's page points at the practice one. */
-const PRACTICE = process.env.NEXT_PUBLIC_PRACTICE_RUN?.trim().toLowerCase() === 'true'
+const PRACTICE = !process.env.NEXT_PUBLIC_TOKEN_MINT?.trim() && !!process.env.NEXT_PUBLIC_PRACTICE_MINT?.trim()
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: LayoutProps<'/t/[slug]'>): Pr
 export default function TokenLayout({ params, children }: LayoutProps<'/t/[slug]'>) {
   return (
     <>
-      <Suspense fallback={<div className="h-[318px] border-b border-line" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-[543px] sm:h-[305px] border-b border-line" aria-busy="true" />}>
         <Header params={params} />
       </Suspense>
       {children}

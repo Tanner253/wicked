@@ -25,6 +25,15 @@ export function LiveBar() {
         <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> real ${LIVE_TOKEN?.ticker} trades run through $WICK&rsquo;s payout rules, to test them before we launch. We didn&rsquo;t make this coin. The pot is pretend and
         the winners are who we would have paid.
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades: rounds start once that&rsquo;s done.</span>}
+        {m.snap.testPay && (
+          <>
+            {' '}
+            One real test payout went out: {m.snap.testPay.sol} SOL to round {m.snap.testPay.round}&rsquo;s {m.snap.testPay.wallets} {m.snap.testPay.wallets === 1 ? 'winner' : 'winners'}.{' '}
+            <a href={solscanTx(m.snap.testPay.sig)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+              See it on Solscan ↗
+            </a>
+          </>
+        )}
       </>
     )
   } else if (m && m.snap.payouts === 'paused') {

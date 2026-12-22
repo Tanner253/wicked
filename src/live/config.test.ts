@@ -1,3 +1,4 @@
+import { Keypair } from '@solana/web3.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const MINT = '4BBnPCMP5Jd76sUreNEEQVCRq1VtseX3YVKXfoJTpump'
@@ -43,5 +44,36 @@ describe('liveConfig', () => {
 
   it('says nothing about one that isn’t set yet', async () => {
     expect((await read({})).listingErrors).toEqual([])
+  })
+
+  describe('a practice run', () => {
+    const OTHER = '81LiD2GCMd8EeBP4EpYhqfmTaMrBqBakhoA3vzffpump'
+    const KEY = JSON.stringify([...Keypair.generate().secretKey])
+    const practice = { NEXT_PUBLIC_TOKEN_MINT: '', NEXT_PUBLIC_PRACTICE_MINT: OTHER, NEXT_PUBLIC_PRACTICE_TICKER: 'OTHER', PAYOUT_WALLET_PRIVATE_KEY: KEY, HELIUS_WEBHOOK_SECRET: 's' }
+
+    it('follows the practice coin and keeps the key away from settlement', async () => {
+      expect(await read(practice)).toMatchObject({ mint: OTHER, slug: 'practice', practiceRun: true, payoutKey: null, testPayoutKey: null, webhookSecret: null })
+    })
+
+    it('ends by itself once our own coin is set, with nothing of it left over', async () => {
+      const config = await read({ ...practice, NEXT_PUBLIC_TOKEN_MINT: MINT, PRACTICE_TEST_PAYOUT: 'true', PAYOUTS_ENABLED: '' })
+      expect(config).toMatchObject({ mint: MINT, slug: 'wick', practiceRun: false, payoutKey: KEY, testPayoutKey: null, payoutsEnabled: false })
+      const { LIVE_TOKEN, LAUNCHED } = await import('./public')
+      expect(LAUNCHED).toBe(true)
+      expect(LIVE_TOKEN).toMatchObject({ name: 'Wicked', ticker: 'WICK', platform: true })
+    })
+
+    it('hands the key to the one test payout only when that is switched on', async () => {
+      expect(await read({ ...practice, PRACTICE_TEST_PAYOUT: 'yes' })).toMatchObject({ testPayoutKey: null })
+      expect(await read({ ...practice, PRACTICE_TEST_PAYOUT: 'true' })).toMatchObject({ payoutKey: null, testPayoutKey: KEY })
+    })
+
+    it('says which wallet the key is, never the key', async () => {
+      await read(practice)
+      const { payoutAddress } = await import('./config')
+      expect(payoutAddress()).toEqual({ address: Keypair.fromSecretKey(Uint8Array.from(JSON.parse(KEY))).publicKey.toBase58(), error: null })
+      vi.stubEnv('PAYOUT_WALLET_PRIVATE_KEY', 'TOPSECRET')
+      expect(JSON.stringify(payoutAddress())).not.toContain('TOPSECRET')
+    })
   })
 })

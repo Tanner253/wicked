@@ -94,6 +94,8 @@ export interface LiveSnapshot {
   buys: Record<string, BuyMark[]>
   payouts: 'on' | 'paused'
   historyDone: boolean
+  /** A practice run's one real payout, once the chain confirmed it. */
+  testPay?: { round: number; sol: number; sig: string; wallets: number }
 }
 
 const BOARD = 100
@@ -237,7 +239,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   // Fees not claimed yet are split the way they will be when they are.
   const pending = splitFees(meta.pendingFeesSol, rules)
   const pot = Math.max(0, meta.potSol + pending.pot)
-  const exclude = new Set(input.exclude)
+  const exclude = new Set([...input.exclude, ...(meta.launchers ?? [])])
   const holderCount = stored.filter(h => h.balance > 0 && !exclude.has(h.wallet)).length
   const everyone = rank(
     stored.filter(h => !exclude.has(h.wallet)),
@@ -295,6 +297,9 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     buys,
     payouts: input.payoutsOn ? 'on' : 'paused',
     historyDone: meta.historyDone,
+    ...(meta.testPay?.state === 'paid'
+      ? { testPay: { round: meta.testPay.round, sol: sig(meta.testPay.winners.reduce((t, w) => t + w.lamports, 0) / 1e9), sig: meta.testPay.tx.sig, wallets: meta.testPay.winners.length } }
+      : {}),
   }
   return { snapshot, rows: new Map(everyone.map(r => [r.holder.wallet, r])), stored: byWallet, excluded: exclude, freshFrom }
 }

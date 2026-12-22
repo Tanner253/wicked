@@ -1,27 +1,34 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
-import { DepthStage, StageLegend } from '@/components/market/DepthStage'
 import { Ledger } from '@/components/market/Ledger'
+import { LiveChart, type Focus } from '@/components/market/LiveChart'
 import { PayoutList } from '@/components/market/PayoutList'
 import { Sparkline } from '@/components/market/Sparkline'
-import { useListing } from '@/data/hooks'
+import { useWallet, WalletCard } from '@/components/market/WalletCard'
+import { useMoney } from '@/components/site/Money'
+import { useFastFeed, useListing } from '@/data/hooks'
+import type { MarketView, RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
+import { describeRules } from '@/engine/listing'
 import { splitPot } from '@/engine/payout'
-import { winners } from '@/engine/ranking'
-import { pct, sol } from '@/lib/format'
-import { GOT, got } from '@/lib/got'
+import { closeWindow, twap } from '@/engine/price'
+import { winners, type Ranked } from '@/engine/ranking'
+import { priceAt } from '@/lib/chart'
+import { ago, pct, shortAddress, sol } from '@/lib/format'
+import { GOT } from '@/lib/got'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
   return <div className={`${h} animate-pulse rounded-2xl bg-deep/60`} aria-busy="true" aria-label="Loading market" />
 }
 
-/** Placeholder while a token page's slug resolves; `tall` matches the board's stage. */
+/** Placeholder while a token page's slug resolves; `tall` matches the board. */
 export function Skeleton({ tall = false }: { tall?: boolean }) {
   return tall ? (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <Loading h="h-[560px]" />
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <Loading h="h-[620px]" />
     </div>
   ) : (
     <Loading />
@@ -30,74 +37,216 @@ export function Skeleton({ tall = false }: { tall?: boolean }) {
 
 export function TokenBoard({ slug }: { slug: string }) {
   const listing = useListing(slug)
-  const [picked, setPicked] = useState<string | null>(null)
+  useFastFeed()
   if (!listing) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <Loading h="h-[560px]" />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        <Loading h="h-[620px]" />
       </div>
     )
   }
-  const { market } = listing
+  return <Board market={listing.market} slug={slug} />
+}
+
+const stillWaiting = (r: Ranked) => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && (r.verdict.drawdownPct ?? 0) < 0
+
+const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
+
+function Board({ market, slug }: { market: MarketView; slug: string }) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const [roundNo, setRoundNo] = useState<number | null>(null)
+  const money = useMoney()
   const ranked = market.ranked()
   const inLine = winners(ranked, market.rules)
   const pay = splitPot(market.pot, inLine.length, market.rules, inLine.map(r => r.verdict.lossSol)).winners
 
+  // A finished round to look into, and which of its winners; otherwise the wallet picked, yours, the first in line, or the deepest one still waiting.
+  const round = roundNo == null ? null : (market.results.find(r => r.round === roundNo) ?? null)
+  const paid = round ? winnersOf(round) : []
+  const winner = paid.find(w => w.wallet === picked) ?? paid[0]
+  const wallet = round ? (winner?.wallet ?? null) : (picked ?? market.youAddress ?? inLine[0]?.holder.wallet ?? ranked.find(stillWaiting)?.holder.wallet ?? null)
+  const stand = useWallet(wallet, market, ranked)
+
+  let focus: Focus | null = null
+  if (round && winner) {
+    const close = round.price ?? twap(market.prices, ...closeWindow(round.at, market.rules)) ?? priceAt(market.prices, round.at)
+    focus = {
+      wallet: winner.wallet,
+      entry: close / (1 + winner.drawdownPct / 100),
+      drawdownPct: winner.drawdownPct,
+      buys: stand.buys.filter(b => b.at <= round.at),
+      place: winner.place,
+      getsSol: winner.sol,
+    }
+  } else if (!round && wallet) {
+    focus = {
+      wallet,
+      entry: stand.verdict?.entry ?? null,
+      drawdownPct: stand.verdict?.drawdownPct ?? null,
+      buys: stand.buys,
+      place: stand.place,
+      getsSol: stand.place != null ? (pay[stand.place - 1] ?? null) : null,
+      waitsFor: stand.verdict?.blocker ?? null,
+    }
+  }
+
+  const pick = (address: string | null) => {
+    setRoundNo(null)
+    setPicked(address)
+  }
+  const look = (n: number | null) => {
+    setPicked(null)
+    setRoundNo(n)
+  }
+
   return (
-    <>
-      <div className="mx-auto max-w-7xl px-4 pt-8 pb-4 sm:px-6">
-        <h2 className="display text-2xl font-semibold sm:text-3xl">Who gets paid at 0:00</h2>
-        <p className="mt-2 max-w-3xl text-ink-2">
-          Each dot is a wallet. The lower it sits, the further the price is below its counted average buy. Numbered dots get paid if the round ends now,
-          each at most what it&rsquo;s down. Tap any dot for its checklist.
-        </p>
-      </div>
-      <div className="border-y border-line">
-        <div className="mx-auto max-w-[1600px]">
-          <DepthStage market={market} ranked={ranked} picked={picked} onPick={setPicked} />
+    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 content-start gap-5">
+          <LiveChart market={market} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
+          {paid.length > 1 && (
+            <div role="group" aria-label={`Wallets picked in round ${round!.round}`} className="flex flex-wrap gap-2">
+              {paid.map(w => (
+                <button
+                  key={w.wallet}
+                  type="button"
+                  aria-pressed={w.wallet === winner?.wallet}
+                  onClick={() => setPicked(w.wallet)}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 font-mono text-xs sm:min-h-9 ${w.wallet === winner?.wallet ? 'border-amber bg-amber/10 text-ink' : 'border-line text-ink-2 hover:text-ink'}`}
+                >
+                  #{w.place} {shortAddress(w.wallet)} <span className="text-amber">{money.fmt(w.sol)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {wallet && <WalletCard key={wallet} address={wallet} stand={stand} market={market} />}
         </div>
-      </div>
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="py-4">
-          <StageLegend rules={market.rules} />
-        </div>
-        <div className="grid gap-12 pt-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <Ledger market={market} ranked={ranked} picked={picked} onPick={setPicked} />
-          <aside className="grid content-start gap-10">
-            <section aria-labelledby="inline-heading">
-              <h2 id="inline-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
-                If the round ended now
-              </h2>
-              {inLine.length === 0 ? (
-                <p className="mt-3 text-sm text-ink-3">Nobody qualifies yet. The pot rolls over unless someone does by 0:00.</p>
-              ) : (
-                <ol className="mt-3 grid gap-2">
-                  {inLine.map((r, i) => (
-                    <li key={r.holder.wallet} className="flex items-center justify-between gap-3 border-b border-line pb-2 text-sm">
+
+        <aside className="grid content-start gap-9 lg:row-span-2">
+          <section aria-labelledby="inline-heading">
+            <h2 id="inline-heading" className={HEAD}>
+              If the round ended now
+            </h2>
+            {inLine.length === 0 ? (
+              <p className="mt-2 text-sm text-ink-3">Nobody qualifies yet. The pot rolls over unless someone does by 0:00.</p>
+            ) : (
+              <ol className="mt-2 divide-y divide-line border-y border-line">
+                {inLine.map((r, i) => (
+                  <li key={r.holder.wallet}>
+                    <button type="button" onClick={() => pick(r.holder.wallet)} aria-pressed={!round && wallet === r.holder.wallet} className={ROW}>
                       <span className="font-mono text-ink-2">
-                        <span className="text-mint">#{r.place}</span> {r.holder.wallet.slice(0, 4)}…{r.holder.wallet.slice(-4)}
+                        <span className="text-mint">#{r.place}</span> {r.holder.wallet === market.youAddress ? 'You' : shortAddress(r.holder.wallet)}
                       </span>
-                      <span className="flex gap-3 font-mono">
-                        <span className="text-red">{pct(r.verdict.drawdownPct)}</span>
-                        <span className={`tabular ${GOT}`}>{got(pay[i] ?? 0)}</span>
+                      <span className="flex gap-3 font-mono tabular">
+                        <span className="text-red-text">{pct(r.verdict.drawdownPct)}</span>
+                        <span className={GOT}>{money.fmt(pay[i] ?? 0)}</span>
                       </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-            <section aria-labelledby="last-heading">
-              <h2 id="last-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
-                Last payouts
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <PotRules market={market} />
+          </section>
+
+          <section aria-labelledby="last-heading">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="last-heading" className={HEAD}>
+                Past rounds
               </h2>
-              <div className="mt-3">
-                <PayoutList market={market} limit={3} slug={slug} />
-              </div>
-            </section>
-          </aside>
+              <Link href={`/t/${slug}/payouts`} className="inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline sm:min-h-0">
+                all payouts →
+              </Link>
+            </div>
+            {market.results.length === 0 ? (
+              <p className="mt-2 text-sm text-ink-3">No round has ended yet. Each one shows up here, with who it {PRACTICE_RUN ? 'would have paid' : 'paid'}.</p>
+            ) : (
+              <ol className="mt-2 divide-y divide-line border-y border-line">
+                {market.results.slice(0, 6).map(r => {
+                  const got = winnersOf(r)
+                  return (
+                    <li key={r.round}>
+                      <button type="button" onClick={() => look(round?.round === r.round ? null : r.round)} aria-pressed={round?.round === r.round} className={ROW}>
+                        <span className="text-ink-2">
+                          <span className="font-mono">Round {r.round}</span> <span className="text-ink-3">{ago(market.now - r.at)}</span>
+                        </span>
+                        {got.length ? (
+                          <span className={`font-mono tabular ${PRACTICE_RUN || r.practice ? 'text-amber' : 'text-mint'}`}>{money.fmt(got.reduce((s, w) => s + w.sol, 0))}</span>
+                        ) : (
+                          <span className="text-ink-3">carried over</span>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </section>
+
+          <section aria-labelledby="trades-heading">
+            <h2 id="trades-heading" className={HEAD}>
+              Live trades
+            </h2>
+            <TradeFeed market={market} onPick={pick} picked={round ? null : wallet} />
+          </section>
+        </aside>
+
+        <div className="min-w-0">
+          <Ledger market={market} ranked={ranked} picked={round ? null : wallet} onPick={pick} />
         </div>
       </div>
-    </>
+    </div>
+  )
+}
+
+const HEAD = 'display text-xl font-semibold'
+const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-1 text-left text-sm hover:bg-ink/[0.04] aria-pressed:bg-ink/[0.07]'
+
+/** The rules this pot pays by, folded away: they matter once, not every visit. */
+function PotRules({ market }: { market: MarketView }) {
+  return (
+    <details className="group mt-1">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-1 text-sm text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+        How this pot pays
+        <span aria-hidden className="font-mono text-accent-text transition-transform group-open:rotate-45">
+          +
+        </span>
+      </summary>
+      <ul className="grid gap-1.5 px-1 pb-2 text-sm text-ink-2">
+        {describeRules(market.rules).map(label => (
+          <li key={label}>{label}</li>
+        ))}
+        <li>
+          <Link href="/how-it-works" className="text-accent-text hover:underline">
+            All the rules →
+          </Link>
+        </li>
+      </ul>
+    </details>
+  )
+}
+
+function TradeFeed({ market, onPick, picked }: { market: MarketView; onPick: (wallet: string) => void; picked: string | null }) {
+  const money = useMoney()
+  const trades = market.trades.slice(0, 10)
+  if (trades.length === 0) return <p className="mt-2 text-sm text-ink-3">No trades yet.</p>
+  return (
+    <ol className="mt-2 divide-y divide-line border-y border-line">
+      {trades.map(t => (
+        <li key={t.id} className="rise-in">
+          <button type="button" disabled={!t.wallet} onClick={() => t.wallet && onPick(t.wallet)} aria-pressed={t.wallet != null && t.wallet === picked} className={`${ROW} disabled:hover:bg-transparent`}>
+            <span className="min-w-0 truncate">
+              <span className={`mr-2 font-mono text-xs ${t.side === 'buy' ? 'text-mint' : 'text-red-text'}`}>{t.buyback ? 'burn' : t.side === 'buy' ? '▲ buy' : '▼ sale'}</span>
+              <span className="font-mono text-ink-2">{t.wallet ? (t.wallet === market.youAddress ? 'You' : shortAddress(t.wallet)) : t.buyback ? 'buyback' : 'early holder'}</span>
+            </span>
+            <span className="flex shrink-0 items-baseline gap-2.5">
+              <span className="text-[11px] text-ink-3">{ago(market.now - t.at)}</span>
+              <span className="font-mono text-ink tabular">{money.fmt(t.sol)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
   )
 }
 

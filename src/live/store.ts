@@ -4,6 +4,7 @@ import type { PricePoint } from '@/engine/price'
 import type { AuditMark, Held } from './audit'
 import type { StoredHolder } from './fold'
 import type { LedgerEvent } from './parse'
+import type { TestPay } from './testpay'
 
 /**
  * Where live mode keeps its state. MongoStore (mongo.ts) in production,
@@ -106,6 +107,10 @@ export interface LiveMeta {
   feeWalkAt: number
   /** These books are pretend: kept by a practice run (practice.ts), so nothing may ever be paid from them. */
   practiceRun?: boolean
+  /** The one real payout a practice run may make (testpay.ts). Written before it is sent, and never removed. */
+  testPay?: TestPay | null
+  /** Who signed the transaction the coin began in: its launcher, never shown in line or paid. Missing until the import reaches it. */
+  launchers?: string[]
   /** The last check of the leaders' token accounts (audit.ts) ran out of time, so the next tick goes on with it. */
   auditBehind: boolean
 }
@@ -135,6 +140,10 @@ export interface MetaGuard {
   notClaimed?: string
   /** Only while no burn is pending. */
   noBurn?: boolean
+  /** Only while no test payout was ever started. */
+  noTestPay?: boolean
+  /** Only while the test payout is this transaction. */
+  testPaySig?: string
   /** Only while at least this much SOL is set aside for a buyback. */
   burnOwedAtLeast?: number
   /** Only while at least this many bought tokens wait to be burned. */
@@ -334,6 +343,8 @@ export function metaGuardHolds(meta: LiveMeta, guard: MetaGuard): boolean {
   if (guard.noClaim && meta.claim != null) return false
   if (guard.notClaimed != null && meta.claimedSigs?.includes(guard.notClaimed)) return false
   if (guard.noBurn && meta.burn != null) return false
+  if (guard.noTestPay && meta.testPay != null) return false
+  if (guard.testPaySig != null && meta.testPay?.tx.sig !== guard.testPaySig) return false
   if (guard.burnOwedAtLeast != null && !(meta.burnOwedSol >= guard.burnOwedAtLeast)) return false
   if (guard.unburnedAtLeast != null && !(meta.unburnedTokens >= guard.unburnedAtLeast)) return false
   if (guard.syncedBefore != null && !(meta.lastSyncAt < guard.syncedBefore)) return false

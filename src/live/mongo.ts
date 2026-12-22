@@ -116,6 +116,8 @@ export class MongoStore implements LiveStore {
     if (guard.noClaim) filter.claim = null
     if (guard.notClaimed != null) filter.claimedSigs = { $ne: guard.notClaimed }
     if (guard.noBurn) filter.burn = null
+    if (guard.noTestPay) filter.testPay = null
+    if (guard.testPaySig != null) filter['testPay.tx.sig'] = guard.testPaySig
     if (guard.burnOwedAtLeast != null) filter.burnOwedSol = { $gte: guard.burnOwedAtLeast }
     if (guard.unburnedAtLeast != null) filter.unburnedTokens = { $gte: guard.unburnedAtLeast }
     if (guard.syncedBefore != null) filter.lastSyncAt = { $lt: guard.syncedBefore }

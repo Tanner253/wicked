@@ -282,10 +282,10 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     // If the creator can't be read this throws, and the round is tried again: never pay without knowing who it is.
     const creator = chain ? await chain.coinCreator() : null
     // With a fee split the coin's creator is the split's own account, so nothing else says who launched it.
-    if (paying && creator && isProgram(creator) && !d.config.excludeWallets?.length) {
+    if (paying && creator && isProgram(creator) && !d.config.excludeWallets?.length && !m.launchers?.length) {
       throw new Error('TOPBLAST_EXCLUDE is empty, so the wallet that launched the coin could be paid. Set it to that wallet')
     }
-    const exclude = new Set([chain?.payer, d.config.platformWallet, creator, ...(d.config.excludeWallets ?? [])].filter(Boolean))
+    const exclude = new Set([chain?.payer, d.config.platformWallet, creator, ...(m.launchers ?? []), ...(d.config.excludeWallets ?? [])].filter(Boolean))
     // Cap every lot that matured, then read the holders. They are read after 0:00, but
     // judging them at endsAt leaves later buys fresh, so those can't deepen a loss.
     await matureAll(store, d.rules, now, m.ingestedUntil)
