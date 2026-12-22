@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { splitPot } from '@/engine/payout'
@@ -9,10 +10,11 @@ import { rulesInForce, tokenRules } from '@/data/token-rules'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, OUR_TOKEN, PAYOUT_WALLET, PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { shortAddress, sol } from '@/lib/format'
 
-export const metadata: Metadata = {
-  title: 'How it works',
-  description: 'The rules: who qualifies for a Wicked payout, how the line is ranked, where the pot goes, who holds it, and what you can check on-chain.',
-}
+export const metadata: Metadata = pageMeta(
+  'How it works',
+  'The rules: who qualifies for a Wicked payout, how the line is ranked, where the pot goes, who holds it, and what you can check on-chain.',
+  '/how-it-works',
+)
 
 /** The rules this page describes: the live token's listing in live mode, the defaults on the demo. What $WICK's holders can vote on is asked for in the page. */
 const r = LIVE_TOKEN ? tokenRules(LIVE_TOKEN) : DEFAULT_RULES
@@ -101,7 +103,7 @@ const faq = (winners: number) => [
   },
   {
     q: 'How fast does a payout arrive?',
-    a: 'The line is kept current as trades happen, so the likely winners are known before the round ends. At 0:00 Wicked takes the closing price, checks on-chain that the leaders still hold their tokens and never sent any away, and sends one transaction that pays all of them in SOL, with a priority fee. It is built to land within a minute of 0:00 (no live payout has run yet) and shows as paid with the transaction linked. If somebody floods a leader’s wallet with junk transactions, the round waits up to 6 minutes while they are checked. A leader who still can’t be checked keeps their place and their share stays in the pot, so nobody moves up. If a send fails, it is retried with the same transaction, so a round can never pay twice; after 10 minutes it shows as failed and the pot carries over. Failed and rolled-over rounds are listed too.',
+    a: 'The line is kept current as trades happen, so the likely winners are known before the round ends. At 0:00 Wicked takes the closing price, checks on-chain that the leaders still hold their tokens and never sent any away, and sends one transaction that pays all of them in SOL, with a priority fee. It is built to land within a minute of 0:00 and shows as paid with the transaction linked. If somebody floods a leader’s wallet with junk transactions, the round waits up to 6 minutes while they are checked. A leader who still can’t be checked keeps their place and their share stays in the pot, so nobody moves up. If a send fails, it is retried with the same transaction, so a round can never pay twice; after 10 minutes it shows as failed and the pot carries over. Failed and rolled-over rounds are listed too.',
   },
   {
     q: 'Can the team or insiders win?',
@@ -324,8 +326,8 @@ export default async function HowItWorksPage() {
             Who holds the money
           </h2>
           <p className="mt-4 max-w-sm text-ink-2">
-            When a token goes live, its pot will sit in the Wicked payout wallet, a hot wallet whose key lives on the Wicked server. That is
-            custody: you will be trusting Wicked with the pot until it is paid.
+            {LAUNCHED ? 'The pot sits' : 'When a token goes live, its pot will sit'} in the Wicked payout wallet, a hot wallet whose key lives on the Wicked server. That is
+            custody: you {LAUNCHED ? 'are' : 'will be'} trusting Wicked with the pot until it is paid.
           </p>
         </div>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">

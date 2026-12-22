@@ -1,3 +1,4 @@
+import { SITE_CARD } from '@/lib/page-meta'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
@@ -7,7 +8,6 @@ import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { BRAND } from '@/lib/brand'
 
 /** The site-wide share card from app/opengraph-image.tsx. Round pages override it with their own. */
-const SITE_CARD = { url: '/opengraph-image', width: 1200, height: 630, alt: 'Wicked: a giant lit stick of dynamite and a tiny bagholder standing firm in its shadow.' }
 
 export function generateStaticParams() {
   return LISTED.map(t => ({ slug: t.slug }))

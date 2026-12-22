@@ -272,7 +272,8 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     profit: holding.filter(r => (r.verdict.drawdownPct ?? 0) > 0).length,
   }
   const blocked = blockedBy(everyone)
-  const board = everyone.slice(0, BOARD)
+  // Whoever still holds comes first: those who sold everything would crowd holders off the list.
+  const board = [...holding, ...everyone.filter(r => r.holder.balance <= 0)].slice(0, BOARD)
   const byWallet = new Map(stored.map(h => [h.wallet, h]))
   const buys: Record<string, BuyMark[]> = {}
   for (const row of board.slice(0, WITH_BUYS)) buys[row.holder.wallet] = marksOf(byWallet.get(row.holder.wallet))

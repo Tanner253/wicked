@@ -5,7 +5,7 @@ import { useMoney } from '@/components/site/Money'
 import { WhyNobody } from '@/components/token/WhyNobody'
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
-import type { MarketView } from '@/data/view'
+import { settledRounds, type MarketView } from '@/data/view'
 import { clock } from '@/lib/format'
 import { nobodyPaidYet, qualifying } from '@/lib/why'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
@@ -16,7 +16,7 @@ const HEAD = 'font-mono text-[11px] tracking-wider text-ink-3 uppercase'
 export function NotPaidYet() {
   const m = useListing(FEATURED_SLUG)?.market
   if (!IS_LIVE || PRACTICE_RUN || !m || !nobodyPaidYet(m)) return null
-  const done = m.round - 1
+  const done = settledRounds(m)
   const inLine = qualifying(m)
   return (
     <section aria-labelledby="not-paid-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
@@ -58,6 +58,8 @@ export function InLineNow({ market, className = '' }: { market: MarketView; clas
 export function CarriedPots({ market, className = '' }: { market: MarketView; className?: string }) {
   const money = useMoney()
   const rounds = market.results.slice(0, 5).reverse()
+  // The round that just ended keeps the pot until it is known who gets paid.
+  const checking = settledRounds(market) < market.round - 1
   const most = Math.max(market.pot, ...rounds.map(r => r.potBefore)) || 1
   const row = 'grid grid-cols-[4.75rem_minmax(0,1fr)_7.5rem] items-center gap-3 font-mono text-xs sm:grid-cols-[6rem_minmax(0,1fr)_11rem]'
   return (
@@ -76,10 +78,18 @@ export function CarriedPots({ market, className = '' }: { market: MarketView; cl
           </li>
         ))}
         <li className={row}>
-          <span className="text-amber">Round {market.round}</span>
+          <span className="text-amber">Round {checking ? market.round - 1 : market.round}</span>
           <span className="h-4 bg-amber" style={{ width: `${Math.max(1, (market.pot / most) * 100)}%` }} />
           <span className="text-right text-ink-3">
-            <span className="text-amber tabular">{money.fmt(market.pot)}</span> in <span className="tabular">{clock(market.displayMsLeft)}</span>
+            <span className="text-amber tabular">{money.fmt(market.pot)}</span>
+            {checking ? (
+              ' checking…'
+            ) : (
+              <>
+                {' '}
+                in <span className="tabular">{clock(market.displayMsLeft)}</span>
+              </>
+            )}
           </span>
         </li>
       </ol>

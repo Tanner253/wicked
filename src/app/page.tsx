@@ -65,11 +65,17 @@ export default async function Home() {
                 href={`/t/${FEATURED_SLUG}`}
                 className="rounded-lg bg-accent px-4 py-3 text-center font-semibold whitespace-nowrap text-white hover:bg-accent-2 sm:px-5"
               >
-                <span className="sm:hidden">See it play out</span>
-                <span className="hidden sm:inline">Watch a round play out</span>
+                {LAUNCHED ? (
+                  'See the live round'
+                ) : (
+                  <>
+                    <span className="sm:hidden">See it play out</span>
+                    <span className="hidden sm:inline">Watch a round play out</span>
+                  </>
+                )}
               </Link>
-              <Link href="/tokens" className="rounded-lg border border-line-strong px-4 py-3 text-center whitespace-nowrap text-ink hover:border-ink-3 sm:px-5">
-                {PRACTICE_RUN ? 'The practice run' : IS_LIVE ? 'Live tokens' : 'Browse tokens'}
+              <Link href={LAUNCHED ? `/t/${FEATURED_SLUG}#qualify` : '/tokens'} className="rounded-lg border border-line-strong px-4 py-3 text-center whitespace-nowrap text-ink hover:border-ink-3 sm:px-5">
+                {PRACTICE_RUN ? 'The practice run' : LAUNCHED ? 'Do I qualify?' : 'Browse tokens'}
               </Link>
             </div>
           </div>

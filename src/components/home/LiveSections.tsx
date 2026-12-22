@@ -6,6 +6,7 @@ import { Money, useMoney } from '@/components/site/Money'
 import { Sparkline } from '@/components/market/Sparkline'
 import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
+import { settledRounds } from '@/data/view'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
@@ -107,7 +108,7 @@ export function totals(listings: Listing[]) {
   let toBurn = 0
   for (const { market } of listings) {
     paid += market.paidOutSol
-    rounds += market.round - 1
+    rounds += settledRounds(market)
     toBurn += market.burnSpentSol + market.burnOwedSol
     for (const r of market.results) for (const w of r.winners) paidWallets.add(w.wallet)
   }

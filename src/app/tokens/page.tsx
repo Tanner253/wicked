@@ -1,13 +1,15 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { TokenTable } from '@/components/token/TokenTable'
 
-export const metadata: Metadata = {
-  title: 'Tokens',
-  description: IS_LIVE
+export const metadata: Metadata = pageMeta(
+  'Tokens',
+  IS_LIVE
     ? 'Every token with a Wicked pot: what is in its pot, what it has paid its holders, its market cap and when it pays next.'
     : 'Demo: simulated tokens running the real Wicked rules. What is in each pot, what it has paid its holders, and when it pays next.',
-}
+  '/tokens',
+)
 
 export default function TokensPage() {
   return (

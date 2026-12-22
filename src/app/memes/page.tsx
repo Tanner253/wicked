@@ -1,14 +1,16 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import { MemeGallery } from '@/components/memes/MemeGallery'
 import { MEME_PARTS, memesToShow } from '@/data/memes'
 import { xIntent } from '@/lib/share'
 import { SITE_URL } from '@/lib/site'
 import { liveConfig } from '@/live/config'
 
-export const metadata: Metadata = {
-  title: 'Memes',
-  description: 'Got wicked? Copy, save or share the memes, on your phone or computer.',
-}
+export const metadata: Metadata = pageMeta(
+  'Memes',
+  'Got wicked? Copy, save or share the memes, on your phone or computer.',
+  '/memes',
+)
 
 export default function MemesPage() {
   // Read when the site is built, like every setting: turning payouts on takes a redeploy, which brings in the memes about them.

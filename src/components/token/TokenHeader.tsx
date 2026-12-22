@@ -6,7 +6,7 @@ import { CoinArt, mintOf } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { TokenBanner } from './TokenBanner'
 import { useListing } from '@/data/hooks'
-import { marketCap } from '@/data/view'
+import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
@@ -61,7 +61,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
           value: money.fmt(m.pot),
           note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : mint ? 'from trading fees' : 'demo, from trading fees',
         },
-        { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${m.round - 1} ${m.round === 2 ? 'round' : 'rounds'}` },
+        { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${settledRounds(m)} ${settledRounds(m) === 1 ? 'round' : 'rounds'}` },
         { label: 'Market cap', value: money.fmt(marketCap(m)), note: money.other(marketCap(m)) ?? '' },
         { label: 'Holders', value: String(holders), note: 'wallets with a bag' },
       ]

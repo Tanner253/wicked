@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
+import { Who } from '@/components/token/Who'
 import { notFound } from 'next/navigation'
 import { connection } from 'next/server'
 import { Suspense } from 'react'
@@ -151,7 +152,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
               <li key={w.wallet} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-4">
                 <span className="font-mono text-sm text-mint">{ordinal(w.place)}</span>
                 <span className="min-w-0">
-                  <span className="block truncate font-mono text-ink-2">{shortAddress(w.wallet)}</span>
+                  <span className="block truncate font-mono text-ink-2"><Who wallet={w.wallet} /></span>
                   <span className="block font-mono text-xs text-red">{depth(w.drawdownPct)} below counted avg buy</span>
                 </span>
                 <span className="text-right font-mono">

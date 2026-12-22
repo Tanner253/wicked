@@ -1,13 +1,15 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { LaunchForm } from '@/components/launch/LaunchForm'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
 import { DEFAULT_RULES } from '@/engine/rules'
 
-export const metadata: Metadata = {
-  title: 'List a token',
-  description: 'How listing will work: share your pump.fun creator fees with a Wicked pot that pays your deepest holders every round. Listings are not open yet.',
-}
+export const metadata: Metadata = pageMeta(
+  'List a token',
+  'How listing will work: share your pump.fun creator fees with a Wicked pot that pays your deepest holders every round. Listings are not open yet.',
+  '/launch',
+)
 
 const WHY = [
   ['Your holders get a reason to stay', `${HOLDERS_PCT}% of each payout goes to holders who are down and never sold. One sale and they’re out of line.`],

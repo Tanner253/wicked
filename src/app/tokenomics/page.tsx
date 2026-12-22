@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { BurnTotals } from '@/components/tokenomics/BurnTotals'
 import { FeeFlow } from '@/components/tokenomics/FeeFlow'
@@ -11,11 +12,11 @@ import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 const { burnPct, platformPct } = DEFAULT_RULES
 
-export const metadata: Metadata = {
-  title: 'Tokenomics',
-  description: `Where every fee goes: ${HOLDERS_PCT}% of each payout to holders, ${burnPct}% buys $WICK and burns it, ${platformPct}% runs Wicked. ${WICK_FEE_BURN_PCT}% of $WICK’s own fees are burned first.`,
-  alternates: { canonical: '/tokenomics' },
-}
+export const metadata: Metadata = pageMeta(
+  'Tokenomics',
+  `Where every fee goes: ${HOLDERS_PCT}% of each payout to holders, ${burnPct}% buys $WICK and burns it, ${platformPct}% runs Wicked. ${WICK_FEE_BURN_PCT}% of $WICK’s own fees are burned first.`,
+  '/tokenomics',
+)
 
 const BURN: { q: string; a: string }[] = [
   {

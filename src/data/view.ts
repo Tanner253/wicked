@@ -81,6 +81,8 @@ export interface MarketView {
   readonly blocked?: Blocked
 }
 
+/** Rounds with a result. The one that just ended isn't among them until it is known who gets paid. */
+export const settledRounds = (m: Pick<MarketView, 'results'>): number => m.results[0]?.round ?? 0
 /** Tokens that exist now. */
 export const supplyOf = (m: Pick<MarketView, 'supply'>): number => m.supply ?? TOKEN_SUPPLY
 /** What the whole supply is worth at a price, in SOL. */

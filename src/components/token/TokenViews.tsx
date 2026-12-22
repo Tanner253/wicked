@@ -12,7 +12,7 @@ import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
-import { marketCap, type MarketView, type RoundResult } from '@/data/view'
+import { marketCap, settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
@@ -135,7 +135,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                   onClick={() => setPicked(w.wallet)}
                   className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 font-mono text-xs sm:min-h-9 ${w.wallet === winner?.wallet ? 'border-amber bg-amber/10 text-ink' : 'border-line text-ink-2 hover:text-ink'}`}
                 >
-                  #{w.place} {shortAddress(w.wallet)} <span className="text-amber">{money.fmt(w.sol)}</span>
+                  #{w.place} {w.wallet === me ? 'You' : shortAddress(w.wallet)} <span className="text-amber">{money.fmt(w.sol)}</span>
                 </button>
               ))}
             </div>
@@ -337,6 +337,8 @@ export function TokenStats({ slug }: { slug: string }) {
     holding: ranked.filter(r => r.verdict.checks.find(c => !c.ok)?.id === 'held').length,
     profit: ranked.filter(r => (r.verdict.drawdownPct ?? 0) > 0).length,
   }
+  // The counts cover every holder, and the list only the top of the board. One can be both in the hold and in profit.
+  const standing = Math.max(1, market.holderCount ?? ranked.length, counts.qualify + counts.holding + counts.profit)
   const paid = market.results.flatMap(r => r.winners)
   const avgDrawdown = paid.length ? paid.reduce((s, w) => s + w.drawdownPct, 0) / paid.length : null
   const change = market.startPrice > 0 ? ((market.price - market.startPrice) / market.startPrice) * 100 : 0
@@ -353,7 +355,7 @@ export function TokenStats({ slug }: { slug: string }) {
   const paidRounds = market.results.filter(r => r.winners.length).length
   const hero: [string, string, string][] = [
     [PRACTICE_RUN ? 'Would have paid holders' : 'Paid to holders', money.fmt(market.paidOutSol), `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`],
-    ['Rounds settled', String(market.round - 1), `${paidRounds} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
+    ['Rounds settled', String(settledRounds(market)), `${paidRounds} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
     ['Avg winner vs its buy', pct(avgDrawdown), 'how far down winners were when paid'],
   ]
   const spread: [string, string, string?][] = [
@@ -420,9 +422,9 @@ export function TokenStats({ slug }: { slug: string }) {
           Where holders stand right now
         </h2>
         <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-line">
-          <span className="bg-mint" style={{ width: `${(counts.qualify / ranked.length) * 100}%` }} />
-          <span className="bg-amber" style={{ width: `${(counts.holding / ranked.length) * 100}%` }} />
-          <span className="bg-ink-3/50" style={{ width: `${(counts.profit / ranked.length) * 100}%` }} />
+          <span className="bg-mint" style={{ width: `${(counts.qualify / standing) * 100}%` }} />
+          <span className="bg-amber" style={{ width: `${(counts.holding / standing) * 100}%` }} />
+          <span className="bg-ink-3/50" style={{ width: `${(counts.profit / standing) * 100}%` }} />
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-3">
           <li>

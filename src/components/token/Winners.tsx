@@ -6,10 +6,11 @@ import { CarriedPots, InLineNow } from '@/components/home/NotPaidYet'
 import { CoinArt } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
+import { Who } from './Who'
 import { WhyNobody } from './WhyNobody'
 import { FEATURED_SLUG } from '@/data/tokens'
 import type { DemoToken } from '@/demo/tokens'
-import { ago, pct, shortAddress } from '@/lib/format'
+import { ago, pct } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
 import { nobodyPaidYet } from '@/lib/why'
 import { PRACTICE_RUN } from '@/live/public'
@@ -65,7 +66,7 @@ export function Winners() {
             </p>
             {rules && (
               <p className="mt-3 max-w-xl text-ink-2">
-                To be paid you must have bought, held for {rules.minHoldMinutes} minutes, never sold, and be down at least {rules.minLossSol} SOL when the round ends.
+                To be paid you must have bought, held for {rules.minHoldMinutes} minutes, never sold or sent tokens away, and be down at least {rules.minLossSol} SOL when the round ends.
               </p>
             )}
             {own && <InLineNow market={own} className="mt-3" />}
@@ -97,7 +98,7 @@ export function Winners() {
                 <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
                 <CoinArt token={w.token} size={24} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-sm text-ink-2">{shortAddress(w.wallet)}</span>
+                  <span className="block truncate font-mono text-sm text-ink-2"><Who wallet={w.wallet} /></span>
                   <span className="block font-mono text-[11px] text-ink-3">
                     {w.wins} {w.wins === 1 ? 'win' : 'wins'} on ${w.token.ticker}
                   </span>
@@ -124,7 +125,7 @@ function Board({ title, rows }: { title: string; rows: { key: string; p: Paid; v
               <CoinArt token={p.token} size={24} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-sm text-ink-2">
-                  {shortAddress(p.wallet)} <span className="text-ink-3">${p.token.ticker}</span>
+                  <Who wallet={p.wallet} /> <span className="text-ink-3">${p.token.ticker}</span>
                 </span>
                 <span className="block font-mono text-[11px] text-ink-3">{sub}</span>
               </span>

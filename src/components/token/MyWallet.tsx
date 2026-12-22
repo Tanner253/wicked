@@ -36,7 +36,8 @@ export function MyWallet({ address, stand, market, ticker, gets, holds, shown, o
   if (!address) {
     return (
       <form
-        className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-line bg-deep px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
+        id="qualify"
+        className="scroll-mt-32 grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-line bg-deep px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
         onSubmit={e => {
           e.preventDefault()
           const found = addressIn(text)
@@ -56,7 +57,7 @@ export function MyWallet({ address, stand, market, ticker, gets, holds, shown, o
                 setText(e.target.value)
                 setBad(false)
               }}
-              placeholder="Paste your wallet address"
+              placeholder="Wallet address"
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -85,7 +86,7 @@ export function MyWallet({ address, stand, market, ticker, gets, holds, shown, o
   const a = nothing || !stand.holder || !stand.verdict ? null : answerFor({ holder: stand.holder, verdict: stand.verdict, place: stand.place, gets, holds, rules: market.rules, practice: PRACTICE_RUN })
   const down = stand.verdict?.drawdownPct
   return (
-    <section aria-label="Do I qualify?" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
+    <section id="qualify" aria-label="Do I qualify?" className="scroll-mt-32 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
       <p className="font-mono text-sm text-ink-2">
         <span className="font-sans font-semibold text-ink">You</span> {shortAddress(address)}
       </p>

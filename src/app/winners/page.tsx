@@ -1,13 +1,15 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 import { Winners } from '@/components/token/Winners'
 
-export const metadata: Metadata = {
-  title: 'Winners',
-  description: IS_LIVE
+export const metadata: Metadata = pageMeta(
+  'Winners',
+  IS_LIVE
     ? 'The biggest Wicked payouts, the deepest holders ever paid, and the wallets paid the most.'
     : 'Demo: the biggest simulated Wicked payouts, the deepest holders paid, and the wallets paid the most.',
-}
+  '/winners',
+)
 
 export default function WinnersPage() {
   return (

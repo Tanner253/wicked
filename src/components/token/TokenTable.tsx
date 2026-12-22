@@ -7,7 +7,7 @@ import { CoinArt } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney, type MoneyFormat } from '@/components/site/Money'
 import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
-import { marketCap } from '@/data/view'
+import { marketCap, settledRounds } from '@/data/view'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
 import { clock, pct } from '@/lib/format'
@@ -127,7 +127,7 @@ function Row({ listing, m }: { listing: Listing; m: MoneyFormat }) {
   const { token, market } = listing
   const lead = winners(market.ranked(), market.rules)[0]
   const cap = marketCap(market)
-  const rounds = market.round - 1
+  const rounds = settledRounds(market)
   const paidTone = market.paidOutSol > 0 ? (PRACTICE_RUN ? 'text-amber' : 'text-mint') : 'text-ink-3'
   return (
     <Link href={`/t/${token.slug}`} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-2 py-4 hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-accent ${COLUMNS}`}>
