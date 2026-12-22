@@ -116,8 +116,12 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
               'Nobody in line. It carries over unless that changes.'
             ) : (
               <>
-                {n} in line: {inLine.map(shortAddress).join(', ')}
-                {more > 0 && ` and ${more} more`}
+                {/* No room for addresses on a phone. */}
+                <span className="sm:hidden">{more > 0 ? `${n} in line, the first ${inLine.length} get paid` : `${n} in line to get paid`}</span>
+                <span className="max-sm:hidden">
+                  {n} in line: {inLine.map(shortAddress).join(', ')}
+                  {more > 0 && ` and ${more} more`}
+                </span>
               </>
             )}
           </span>

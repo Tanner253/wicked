@@ -146,6 +146,7 @@ export function WalletFacts({ stand, market }: { stand: Stand; market: MarketVie
     ...((h.paidSol ?? 0) > 0 ? ([[PRACTICE_RUN ? 'Pot would have paid' : 'Paid by the pot', m.fmt(h.paidSol!)]] as [string, string][]) : []),
     ...(average != null ? ([['Bought at', cap(average), 'average market cap']] as [string, string, string][]) : []),
     ...(counted != null ? ([['Counted at', cap(counted), 'what lasted after its buys']] as [string, string, string][]) : []),
+    ...(!v.eligible && !stand.excluded && v.qualifyAt && !h.sold && !h.movedOut ? ([['Down enough at', cap(v.qualifyAt), 'or lower']] as [string, string, string][]) : []),
     ...(h.firstBuyAt != null ? ([['First bought', ago(market.now - h.firstBuyAt)]] as [string, string][]) : []),
   ]
   const missing = v.checks.filter(c => !c.ok).length

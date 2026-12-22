@@ -8,6 +8,7 @@ import { SETTING_OPTIONS, WICK_FEE_BURN_PCT } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { rulesInForce, tokenRules } from '@/data/token-rules'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, OUR_TOKEN, PAYOUT_WALLET, PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
+import { LINKS } from '@/lib/brand'
 import { shortAddress, sol } from '@/lib/format'
 
 export const metadata: Metadata = pageMeta(
@@ -160,6 +161,14 @@ export default async function HowItWorksPage() {
         </Link>
       ) : (
         <span className="text-amber">{PRACTICE_RUN ? 'Practice' : 'Demo'} rounds only, with no transactions</span>
+      ),
+    },
+    {
+      label: 'The code that decides who is paid',
+      value: (
+        <a href={LINKS.code} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+          Read it on GitHub ↗
+        </a>
       ),
     },
   ]

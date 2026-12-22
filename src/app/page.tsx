@@ -207,7 +207,8 @@ export default async function Home() {
           <h2 id="creators-heading" className="display mt-3 max-w-5xl text-4xl leading-[0.95] font-semibold text-ink sm:text-6xl lg:text-7xl">
             Give your holders a reason to stay through the dip.
           </h2>
-          <ol className="mt-12 grid gap-10 sm:grid-cols-3 sm:gap-8">
+          <p className="mt-5 max-w-md text-lg sm:hidden">Share your pump.fun creator fees with a Wicked pot, from your own wallet. Every round it pays your deepest holders in SOL.</p>
+          <ol className="mt-12 grid gap-10 max-sm:hidden sm:grid-cols-3 sm:gap-8">
             {[
               'Launch on pump.fun as usual.',
               'Share your creator fees with your Wicked pot, from your own wallet. No keys change hands.',
@@ -221,7 +222,7 @@ export default async function Home() {
               </li>
             ))}
           </ol>
-          <div className="mt-12 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-4 sm:mt-12">
             <Link href="/launch" className="rounded-lg bg-ink px-6 py-3 font-semibold text-abyss hover:bg-white">
               List a token
             </Link>

@@ -460,3 +460,34 @@ describe('pot split', () => {
     expect(DEFAULT_RULES).not.toHaveProperty('minLossPctOfPot')
   })
 })
+
+describe('the price a wallet qualifies at', () => {
+  const MINUTE = 60_000
+  const then = 1_000 * MINUTE
+  const base: Holder = { ...newHolder('Q'), balance: 1e6, bought: 1e6, spent: 0.2, firstBuyAt: then - 60 * MINUTE }
+  const at = (h: Holder, price: number) => judge(h, { price, pot: 1, now: then, round: 5 }, DEFAULT_RULES)
+
+  it('is the exact edge the rules judge by, whatever the wallet did', () => {
+    const cases: Partial<Holder>[] = [
+      {},
+      { paidSol: 0.06 },
+      { balance: 1.5e6 },
+      { recent: [{ at: then - 5 * MINUTE, tokens: 4e5, sol: 0.09 }] },
+      { recent: [{ at: then - 40 * MINUTE, tokens: 5e5, sol: 0.12, cap: 1.9e-7 }] },
+    ]
+    for (const over of cases) {
+      const h = { ...base, ...over }
+      const edge = at(h, 1e-6).qualifyAt!
+      expect(edge).toBeGreaterThan(0)
+      expect(at(h, 1e-9).qualifyAt).toBe(edge)
+      expect(at(h, edge * 0.9999).eligible).toBe(true)
+      expect(at(h, edge * 1.0001).eligible).toBe(false)
+    }
+  })
+  it('is 0 for buys too small to ever be down enough, and unknown with none counted', () => {
+    const small = { ...base, bought: 1e5, balance: 1e5, spent: 0.05 }
+    expect(at(small, 1e-6).qualifyAt).toBe(0)
+    expect(at(small, 1e-12).eligible).toBe(false)
+    expect(at({ ...base, recent: [{ at: then - MINUTE, tokens: 1e6, sol: 0.2 }] }, 1e-6).qualifyAt).toBeNull()
+  })
+})

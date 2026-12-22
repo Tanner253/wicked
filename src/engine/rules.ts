@@ -89,6 +89,12 @@ export interface Verdict {
   lossSol: number
   /** Minutes still to hold, if the hold rule is the problem. */
   holdMinutesLeft: number
+  /**
+   * The highest price, SOL per token, at which this wallet is down enough to
+   * qualify: what it already was paid counted, every other rule aside. 0 if its
+   * counted buys are too small to ever be down that much, null with none counted.
+   */
+  qualifyAt: number | null
 }
 
 /** Rules a holder can never recover from in this wallet. */
@@ -162,6 +168,8 @@ export function judge(h: Holder, ctx: RoundContext, rules: Rules = DEFAULT_RULES
   const heldMin = h.firstBuyAt == null ? 0 : minutes(ctx.now - h.firstBuyAt)
   const holdMinutesLeft = h.firstBuyAt == null ? rules.minHoldMinutes : Math.max(0, rules.minHoldMinutes - heldMin)
   const minLoss = rules.minLossSol
+  const countedTokens = Math.min(h.balance, counted.bought)
+  const qualifyAt = entry && countedTokens > 0 ? Math.max(0, entry - (minLoss + paidSol) / countedTokens) : null
   const onCooldown = h.lastWinRound != null && h.lastWinRound >= ctx.round - 1
 
   const checks: Check[] = [
@@ -238,6 +246,7 @@ export function judge(h: Holder, ctx: RoundContext, rules: Rules = DEFAULT_RULES
     countedLossSol,
     lossSol,
     holdMinutesLeft,
+    qualifyAt,
   }
 }
 

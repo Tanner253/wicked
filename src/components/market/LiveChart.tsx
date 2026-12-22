@@ -23,6 +23,8 @@ export interface Focus {
   getsSol: number | null
   /** The first rule it doesn't meet, if it isn't in line. */
   waitsFor?: string | null
+  /** The price from which down it would be in line, if the price is all that keeps it out. */
+  qualifyAt?: number | null
 }
 
 interface Props {
@@ -118,7 +120,10 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const supply = supplyOf(market)
   const cap = (p: number) => money.fmt(p * supply)
   const high = Math.max(...line.map(p => p.price))
-  const low = Math.min(...line.map(p => p.price))
+  const lowest = Math.min(...line.map(p => p.price))
+  // Where the focus wallet starts to qualify. Far below everything else it would flatten the chart: then only the sentence says it.
+  const target = !round && focus?.qualifyAt && focus.qualifyAt > lowest * 0.5 ? focus.qualifyAt : null
+  const low = Math.min(lowest, target ?? lowest)
 
   // Wallets under water: the ones in line first, then the deepest still waiting.
   const waiting = round
@@ -288,6 +293,14 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               </g>
             )}
 
+            {/* Where the price has to be at 0:00 for the focus wallet to be in line. */}
+            {target != null && (
+              <g pointerEvents="none">
+                <rect x={nx} y={y(target)} width={Math.max(0, plotW - nx)} height={Math.max(0, floor - y(target))} className="fill-mint/20" />
+                <line x1={story.length ? story[0][0] : 0} x2={plotW} y1={y(target)} y2={y(target)} className="stroke-mint" strokeWidth={1.5} strokeDasharray="2 5" />
+              </g>
+            )}
+
             <path d={path} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />
 
             {/* The top of the window. */}
@@ -339,6 +352,12 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
                 <Chip x={b.x} y={Math.abs(b.x - tx) < 100 && b.y - ty < 32 ? b.y + 12 : b.y - 32} W={plotW} text={`BUY ${money.fmt(b.sol)}`} className="fill-mint" />
               </g>
             ))}
+
+            {target != null && (
+              <g pointerEvents="none">
+                <Chip x={plotW} y={y(target) + CHIP_H + 6 > floor ? y(target) - CHIP_H - 4 : y(target) + 5} W={plotW - 6} text={`IN LINE UNDER ${cap(target)}`} className="fill-mint" />
+              </g>
+            )}
 
             {/* Now, or the payout being looked into. */}
             {!round && <TradePops market={market} x={nx} y={ny} up={ny - 4} down={floor - ny} fmt={money.fmt} />}
@@ -532,6 +551,13 @@ function Caption({ focus, round, me, cap, fmt, from, why }: { focus: Focus | nul
         <> has no counted buys.</>
       )}
       {focus.waitsFor && <> Not in line: {focus.waitsFor.toLowerCase()}.</>}
+      {/* The box above the chart has already told the visitor's own. */}
+      {focus.qualifyAt && focus.wallet !== me ? (
+        <>
+          {' '}
+          In line from <strong className="font-semibold text-mint">{cap(focus.qualifyAt)}</strong> down.
+        </>
+      ) : null}
       {focus.getsSol != null && focus.getsSol > 0 && (
         <>
           {' '}

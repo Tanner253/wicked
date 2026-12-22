@@ -18,6 +18,7 @@ import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
 import { winners, type Ranked } from '@/engine/ranking'
+import type { Verdict } from '@/engine/rules'
 import { priceAt } from '@/lib/chart'
 import type { Holds } from '@/lib/answer'
 import { ago, pct, shortAddress } from '@/lib/format'
@@ -53,6 +54,9 @@ export function TokenBoard({ slug }: { slug: string }) {
 }
 
 const stillWaiting = (r: Ranked) => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && (r.verdict.drawdownPct ?? 0) < 0
+
+/** Whether the price is all that keeps a wallet out of the line. */
+const onlyPrice = (v: Verdict | null) => v != null && !v.eligible && v.checks.every(c => c.ok || c.id === 'inLoss' || c.id === 'lossSize')
 
 const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
 
@@ -98,6 +102,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
       place: stand.place,
       getsSol: getsAt(stand.place),
       waitsFor: stand.verdict?.blocker ?? null,
+      qualifyAt: onlyPrice(stand.verdict) ? stand.verdict!.qualifyAt : null,
     }
   }
 
@@ -132,6 +137,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             address={mine}
             stand={myStand}
             market={market}
+            slug={slug}
             ticker={ticker}
             gets={getsAt(myStand.place) ? money.fmt(getsAt(myStand.place)!) : null}
             holds={holds}
@@ -221,10 +227,10 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                         }} aria-pressed={round?.round === r.round} className="grid min-h-11 min-w-0 flex-1 content-center gap-1 px-1 py-2 text-left text-sm hover:bg-ink/[0.04] aria-pressed:bg-ink/[0.07]">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="whitespace-nowrap text-ink-2">
-                            <span className="font-mono">Round {r.round}</span> <span className="text-xs text-ink-3">{ago(market.now - r.at)}</span>
+                            <span className="font-mono">Round {r.round}</span> <span className="text-xs text-ink-3">{ago(market.now - r.at).replace(/ h .*min/, ' h')}</span>
                           </span>
                           {got.length ? (
-                            <span className={`font-mono text-[13px] tabular ${amber ? 'text-amber' : 'text-mint'}`}>{amber ? money.fmt(sum) : `+${money.fmt(sum)} paid`}</span>
+                            <span className={`font-mono text-[13px] whitespace-nowrap tabular ${amber ? 'text-amber' : 'text-mint'}`}>{amber ? money.fmt(sum) : `+${money.fmt(sum)} paid`}</span>
                           ) : (
                             <span className="font-mono text-[13px] text-ink-3 tabular">{money.fmt(r.potBefore)} kept</span>
                           )}

@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Stand } from '@/components/market/WalletCard'
-import type { MarketView } from '@/data/view'
+import { useMoney } from '@/components/site/Money'
+import { marketCap, type MarketView } from '@/data/view'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
-import { pct, shortAddress } from '@/lib/format'
+import { pct, shortAddress, sol } from '@/lib/format'
 import { addressIn, setMyWallet } from '@/lib/my-wallet'
+import { xIntent } from '@/lib/share'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 
 const CHIP: Record<Answer['tone'], string> = {
@@ -32,7 +34,8 @@ function noAnswer(stand: Stand, ticker: string): string | null {
 }
 
 /** "Do I qualify?": an address to follow, and where it stands as the round goes on. */
-export function MyWallet({ address, stand, market, ticker, gets, holds, shown, onShow }: { address: string | null; stand: Stand; market: MarketView; ticker: string; gets: string | null; holds: Holds; shown: boolean; onShow: () => void }) {
+export function MyWallet({ address, stand, market, slug, ticker, gets, holds, shown, onShow }: { address: string | null; stand: Stand; market: MarketView; slug: string; ticker: string; gets: string | null; holds: Holds; shown: boolean; onShow: () => void }) {
+  const money = useMoney()
   const [text, setText] = useState('')
   const [bad, setBad] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -102,8 +105,10 @@ export function MyWallet({ address, stand, market, ticker, gets, holds, shown, o
   }
 
   const nothing = noAnswer(stand, ticker)
-  const a = nothing || !stand.holder || !stand.verdict ? null : answerFor({ holder: stand.holder, verdict: stand.verdict, place: stand.place, gets, holds, rules: market.rules, practice: PRACTICE_RUN })
+  const a = nothing || !stand.holder || !stand.verdict ? null : answerFor({ holder: stand.holder, verdict: stand.verdict, place: stand.place, gets, holds, rules: market.rules, practice: PRACTICE_RUN, cap: price => money.fmt(marketCap(market, price)) })
   const down = stand.verdict?.drawdownPct
+  const won = IS_LIVE && !PRACTICE_RUN && !nothing ? (stand.holder?.paidSol ?? 0) : 0
+  const lastWin = stand.holder?.lastWinRound
   return (
     <section id="qualify" aria-label="Do I qualify?" className="scroll-mt-40 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
       <p className="font-mono text-sm text-ink-2">
@@ -135,6 +140,19 @@ export function MyWallet({ address, stand, market, ticker, gets, holds, shown, o
           Change
         </button>
       </span>
+      {won > 0 && lastWin != null && (
+        <p className="flex basis-full flex-wrap items-center gap-x-4 border-t border-line text-sm">
+          <span className="font-semibold text-mint tabular">The pot has paid you {money.fmt(won)}.</span>
+          <a
+            href={xIntent(`Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot.`, `${location.origin}/t/${slug}/payouts/${lastWin}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={LINK}
+          >
+            Share it on X ↗
+          </a>
+        </p>
+      )}
     </section>
   )
 }
