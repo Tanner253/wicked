@@ -16,6 +16,8 @@ const NO_WINS: Wins = { lastWinRound: null, paidSol: 0 }
 export interface StoredHolder extends Holder {
   /** Latest market buys, oldest first, at most 8. For charts; the rules use `recent`. */
   buys: BuyMark[]
+  /** Tokens it ever sold or sent away. Votes count only what it bought beyond that (vote.ts). Missing means none, or a holder folded before this was kept. */
+  gone?: number
   /** Slot of the newest event folded in. */
   slot: number
   /** How many events were folded. With `slot`, lets a store refuse a write from a staler fold. */
@@ -57,6 +59,7 @@ export function foldWallet(wallet: string, events: readonly LedgerEvent[], wins:
     movedOut: false,
     gotTransfer: false,
     lastWinRound: wins.lastWinRound,
+    gone: 0,
     recent: [],
     capCutSol: 0,
     paidSol: wins.paidSol ?? 0,
@@ -78,10 +81,14 @@ export function foldWallet(wallet: string, events: readonly LedgerEvent[], wins:
       case 'sell':
         h.sold = true
         h.soldSol = (h.soldSol ?? 0) + e.sol
+        h.gone! += e.tokens
         break
       case 'out':
         if (e.own) ownMoves += e.tokens
-        else h.movedOut = true
+        else {
+          h.movedOut = true
+          h.gone! += e.tokens
+        }
         break
       case 'in':
         h.gotTransfer = true

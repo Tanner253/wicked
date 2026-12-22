@@ -10,7 +10,8 @@ import { RoundCheck } from '@/components/market/RoundCheck'
 import { capOf } from '@/lib/cap'
 import { findListed } from '@/data/tokens'
 import { MAX_DEMO_ROUND, demoRound } from '@/demo/rounds'
-import { tokenRules } from '@/data/token-rules'
+import { rulesToday, tokenRules } from '@/data/token-rules'
+import { rulesWith } from '@/engine/ballot'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN, solscanTx } from '@/live/public'
 import { liveRound } from '@/live/server'
 import { ART, BRAND } from '@/lib/brand'
@@ -64,7 +65,9 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
   if (!token || !r) notFound()
 
   const status = r.status ?? (r.winners.length ? 'paid' : 'rollover')
-  const rules = tokenRules(token)
+  const rules = rulesWith(tokenRules(token), r.ran)
+  // Votes may have changed them since that round.
+  const today = await rulesToday(token)
   const cap = capOf(r.potBefore, r.winners, rules)
   const top = status === 'paid' ? r.winners[0] : undefined
   const where = IS_LIVE ? 'on Wicked' : 'in the Wicked demo'
@@ -224,9 +227,9 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         {(!IS_LIVE || r.receipt) && <RoundCheck href={`/t/${slug}/payouts/${r.round}/receipt`} sig={r.sig ?? null} demo={!IS_LIVE} />}
 
         <p className="mt-10 max-w-xl text-sm text-ink-3">
-          Wicked pays the holders who are down the most: every {rules.roundMinutes} minutes, ${token.ticker}&rsquo;s trading fees pay up to{' '}
-          {rules.shares.length === 1 ? 'one qualifying wallet, the one' : `${rules.shares.length} qualifying wallets, the ones`} furthest below{' '}
-          {rules.shares.length === 1 ? 'its' : 'their'} counted average buy.{' '}
+          Wicked pays the holders who are down the most: every {today.roundMinutes} minutes, ${token.ticker}&rsquo;s trading fees pay up to{' '}
+          {today.shares.length === 1 ? 'one qualifying wallet, the one' : `${today.shares.length} qualifying wallets, the ones`} furthest below{' '}
+          {today.shares.length === 1 ? 'its' : 'their'} counted average buy.{' '}
           <Link href="/how-it-works" className="text-accent-text hover:underline">
             How it works →
           </Link>

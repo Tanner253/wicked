@@ -254,7 +254,7 @@ export function LaunchForm() {
         )}
       </form>
 
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+      <aside className="lg:sticky lg:top-36 lg:self-start">
         <p className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">Preview</p>
         <div className="mt-3 overflow-hidden rounded-2xl border border-line-strong bg-deep p-6">
           {profile?.banner && <Banner key={profile.banner} src={profile.banner} />}

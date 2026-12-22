@@ -79,8 +79,8 @@ export class PracticeChain implements Chain {
 
 /** Adds the creator fees these trades paid to the pretend books. Trades from before round 1 don't count: the pot starts empty. */
 export async function creditTrades(store: LiveStore, txs: readonly RawTransaction[], mint: string, rules: Rules, now = Date.now()) {
-  const { start } = await store.meta(firstRoundStart(now, rules.roundMinutes), rules.roundMinutes)
-  const sol = txs.reduce((sum, tx) => sum + ((tx.blockTime ?? 0) * 1000 >= start ? creatorFeesIn(tx, mint) : 0), 0)
+  const { start, began = start } = await store.meta(firstRoundStart(now, rules.roundMinutes), rules.roundMinutes)
+  const sol = txs.reduce((sum, tx) => sum + ((tx.blockTime ?? 0) * 1000 >= began ? creatorFeesIn(tx, mint) : 0), 0)
   if (sol > 0) await store.incMeta(creditOf(sol, rules))
 }
 

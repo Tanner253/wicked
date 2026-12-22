@@ -7,16 +7,14 @@ import { Scenario } from '@/components/home/Scenario'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { WICK_FEE_BURN_PCT } from '@/engine/listing'
-import { DEFAULT_RULES } from '@/engine/rules'
-import { tokenRules } from '@/data/token-rules'
+import type { Rules } from '@/engine/rules'
+import { rulesInForce } from '@/data/token-rules'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { ART } from '@/lib/brand'
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
-const rules = LIVE_TOKEN ? tokenRules(LIVE_TOKEN) : DEFAULT_RULES
-
-const STEPS = [
+const steps = (rules: Rules) => [
   {
     n: '1',
     title: 'Fees fill a pot',
@@ -31,16 +29,17 @@ const STEPS = [
   {
     n: '3',
     title: 'The wick burns down',
-    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} every ${rules.roundMinutes} minutes${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. If nobody qualifies, it carries over.`,
+    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} every ${rules.roundMinutes} minutes${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. If nobody qualifies, it carries over. $WICK’s holders vote on how many and how often.`,
   },
 ]
 
-export default function Home() {
+export default async function Home() {
+  const rules = await rulesInForce()
   return (
     <div className="-mb-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <section className="grid grid-cols-1 items-start gap-x-12 gap-y-10 pt-6 pb-14 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:sticky lg:top-24 lg:items-start lg:gap-x-6 lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 [grid-template-areas:'k_a'_'h_h'_'p_p'_'c_c'] lg:sticky lg:top-36 lg:items-start lg:gap-x-6 lg:[grid-template-areas:'k_k'_'h_h'_'p_a'_'c_a']">
             <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase [grid-area:k]">
               Solana · pump.fun · pays every {rules.roundMinutes} min
             </p>
@@ -57,7 +56,7 @@ export default function Home() {
               The holders who are down the most get paid.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-ink-2 [grid-area:p]">
-              Trading fees fill a pot. Every {rules.roundMinutes} minutes it pays SOL to up to {rules.shares.length} holders furthest below their
+              Trading fees fill a pot. Every {rules.roundMinutes} minutes it pays SOL to {rules.shares.length === 1 ? 'the holder' : `up to ${rules.shares.length} holders`} furthest below their
               average buy, as long as they never sold or sent tokens away. No sign-up, no claim: it lands in your wallet.
             </p>
             <div className="mt-7 grid grid-cols-2 gap-2 self-start [grid-area:c] sm:flex sm:flex-wrap sm:gap-3">
@@ -88,7 +87,7 @@ export default function Home() {
             </p>
           </div>
           <ol className="grid gap-10 sm:grid-cols-3 sm:gap-8">
-            {STEPS.map(s => (
+            {steps(rules).map(s => (
               <li key={s.n} className="border-t-2 border-accent pt-4">
                 <span aria-hidden className="display block text-6xl leading-none font-semibold text-accent">
                   {s.n}

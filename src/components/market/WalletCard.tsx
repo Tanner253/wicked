@@ -7,6 +7,7 @@ import type { Ranked } from '@/engine/ranking'
 import { judge, type Verdict } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { ago, compact, pct, shortAddress } from '@/lib/format'
+import { useMyWallet } from '@/lib/my-wallet'
 import { pnlOf } from '@/lib/pnl'
 import { IS_LIVE, PRACTICE_RUN, pumpFunProfile, solscanAccount } from '@/live/public'
 import type { WalletAnswer } from '@/live/snapshot'
@@ -30,27 +31,39 @@ export function standOfRow(row: Ranked, market: MarketView): Stand {
   return { ...NOTHING, holder: row.holder, verdict: row.verdict, place: row.place, buys: market.buysOf(row.holder.wallet) }
 }
 
+/** How often a wallet that isn't on the board is asked for again, while the page is visible. */
+const ASK_AGAIN_MS = 30_000
+
 /** One wallet as the rules see it: from the board, or asked for by address when it is too far down to be on it. */
 export function useWallet(address: string | null, market: MarketView, ranked: readonly Ranked[]): Stand {
   const row = address ? ranked.find(r => r.holder.wallet === address) : undefined
   const ask = IS_LIVE && address != null && !row
   const [got, setGot] = useState<{ address: string; answer: WalletAnswer | 'error' } | null>(null)
+  const { round } = market
 
   useEffect(() => {
     if (!ask || !address) return
     const stop = new AbortController()
-    // Wait out typing: a pasted address is asked for once.
-    const timer = setTimeout(() => {
+    const look = () => {
+      if (document.visibilityState === 'hidden') return
       fetch(`/api/live/wallet/${address}`, { signal: stop.signal })
         .then(r => (r.ok ? (r.json() as Promise<WalletAnswer>) : Promise.reject(new Error(String(r.status)))))
         .then(answer => setGot({ address, answer }))
-        .catch(() => !stop.signal.aborted && setGot({ address, answer: 'error' }))
-    }, 250)
+        // An answer from a moment ago is better than none.
+        .catch(() => !stop.signal.aborted && setGot(g => (g?.address === address && g.answer !== 'error' ? g : { address, answer: 'error' })))
+    }
+    // Wait out typing before the first look.
+    const first = setTimeout(look, 250)
+    const again = setInterval(look, ASK_AGAIN_MS)
+    document.addEventListener('visibilitychange', look)
     return () => {
-      clearTimeout(timer)
+      clearTimeout(first)
+      clearInterval(again)
+      document.removeEventListener('visibilitychange', look)
       stop.abort()
     }
-  }, [ask, address])
+    // A new round changes everybody's place.
+  }, [ask, address, round])
 
   if (row) return standOfRow(row, market)
   if (!ask) return NOTHING
@@ -63,7 +76,8 @@ export function useWallet(address: string | null, market: MarketView, ranked: re
 
 /** A wallet's story on this coin: how it is doing, what it put in, and where it stands with the rules. */
 export function WalletCard({ address, stand, market }: { address: string; stand: Stand; market: MarketView }) {
-  const isYou = address === market.youAddress
+  const mine = useMyWallet()
+  const isYou = address === (market.youAddress ?? mine)
   return (
     <section aria-label={`Wallet ${shortAddress(address)}`} className="rounded-lg border border-line bg-deep p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

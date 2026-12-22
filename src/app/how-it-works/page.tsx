@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { splitPot } from '@/engine/payout'
+import { MAX_WEIGHT_SHARE, QUORUM } from '@/engine/ballot'
 import { SETTING_OPTIONS, WICK_FEE_BURN_PCT } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
-import { tokenRules } from '@/data/token-rules'
+import { rulesInForce, tokenRules } from '@/data/token-rules'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, OUR_TOKEN, PAYOUT_WALLET, PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { shortAddress, sol } from '@/lib/format'
 
@@ -13,12 +14,11 @@ export const metadata: Metadata = {
   description: 'The rules: who qualifies for a Wicked payout, how the line is ranked, where the pot goes, who holds it, and what you can check on-chain.',
 }
 
-/** The rules this page describes: the live token's listing in live mode, the defaults on the demo. */
+/** The rules this page describes: the live token's listing in live mode, the defaults on the demo. What $WICK's holders can vote on is asked for in the page. */
 const r = LIVE_TOKEN ? tokenRules(LIVE_TOKEN) : DEFAULT_RULES
 /** The defaults, for the listing menu and the worked example. */
 const d = DEFAULT_RULES
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
-const winnersWord = WORDS[r.shares.length] ?? String(r.shares.length)
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const o = SETTING_OPTIONS
 const list = (xs: readonly (string | number)[], unit = '') => `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}${unit}`
 const LISTING_CHOICES: [string, string][] = [
@@ -36,7 +36,6 @@ const LISTING_FIXED = [
   `Of each payout, ${d.burnPct}% buys $WICK and burns it and ${d.platformPct}% goes to the platform. Holders are paid in SOL.`,
 ]
 const winnersPct = 100 - r.burnPct - r.platformPct
-const places = r.shares.map((s, i) => ({ place: i + 1, pct: Math.round(s * 100) }))
 const example = splitPot(1, d.shares.length, d)
 
 /** In the engine's order (engine/rules.ts), so this list and every wallet's checklist match. */
@@ -63,14 +62,14 @@ const RULES = [
   { rule: 'Didn’t win last round', why: 'Winners sit one round out, so the pot keeps moving down the line.', permanent: false },
 ]
 
-const FAQ = [
+const faq = (winners: number) => [
   {
     q: 'Do I need to sign up, connect a wallet or claim?',
-    a: `No. ${LAUNCHED ? 'The' : 'In live mode the'} rules are read from your wallet’s trades on-chain, and if you qualify and are ${IS_LIVE ? (r.shares.length === 1 ? 'the deepest' : `among the ${winnersWord} deepest`) : 'among the deepest (the top three, unless the listing picked another number)'} when a round ends, the payout is sent straight to your wallet in SOL.${LAUNCHED ? '' : ` (On this ${PRACTICE_RUN ? 'practice run nothing is sent' : 'demo nothing is on-chain'}.)`}`,
+    a: `No. ${LAUNCHED ? 'The' : 'In live mode the'} rules are read from your wallet’s trades on-chain, and if you qualify and are ${IS_LIVE ? (winners === 1 ? 'the deepest' : `among the ${WORDS[winners] ?? winners} deepest`) : 'among the deepest (the top three, unless the listing picked another number)'} when a round ends, the payout is sent straight to your wallet in SOL.${LAUNCHED ? '' : ` (On this ${PRACTICE_RUN ? 'practice run nothing is sent' : 'demo nothing is on-chain'}.)`}`,
   },
   {
     q: 'Do you make a wallet for me, or ask for my keys?',
-    a: 'Neither. You use the wallet you already have. There is nothing to connect, sign or approve, and a payout is a plain SOL transfer to it. Creators share their fees on pump.fun, from their own wallet. We will never ask for a private key or a seed phrase: anyone who does is a scammer. The one wallet we make is the payout wallet that holds the pot. Its key is on our server, and nobody outside can check how a key was made or who has a copy, so for that wallet you are trusting us. What you can check is everything it does.',
+    a: 'Neither. You use the wallet you already have. Being paid never takes connecting, signing or approving anything: a payout is a plain SOL transfer to it. The only time we ask you to sign is a $WICK holder’s vote, and that is a message, not a transaction: it’s free and can’t move your funds. Creators share their fees on pump.fun, from their own wallet. We will never ask for a private key or a seed phrase: anyone who does is a scammer. The one wallet we make is the payout wallet that holds the pot. Its key is on our server, and nobody outside can check how a key was made or who has a copy, so for that wallet you are trusting us. What you can check is everything it does.',
   },
   {
     q: 'How is “most underwater” measured?',
@@ -82,7 +81,15 @@ const FAQ = [
   },
   {
     q: 'What happens if nobody qualifies?',
-    a: 'The pot rolls into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down. A pot under 0.01 SOL also waits for the next round.',
+    a: 'The pot rolls into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down. A pot too small to pay also waits for the next round: one under 0.01 SOL, or one that would leave the last place less than Solana lets us send, about 0.001 SOL. With ten winners that can take a pot of about 0.035 SOL.',
+  },
+  {
+    q: 'Who decides how $WICK’s pot pays?',
+    a: `Its holders, in a vote that never closes. They choose how many wallets win, how the pot is split and how long a round is. One token is one vote: tokens the wallet bought and has held ${r.minHoldMinutes} minutes, up to ${MAX_WEIGHT_SHARE * 100}% of the supply per wallet. The wallet’s balance is checked at random moments and the lowest one counts, so borrowing tokens for a vote doesn’t work; a wallet’s first vote counts after half an hour. Votes are counted every hour, and once at least ${QUORUM.wallets} wallets with ${QUORUM.supplyShare * 100}% of the supply between them have voted, the leading answers run from the next round. The rules that stop manipulation and the burn can’t be voted on. Visitors can vote too; their votes are shown beside the holders’ and change nothing.`,
+  },
+  {
+    q: 'Why do I have to connect a wallet to vote?',
+    a: 'Votes change who gets paid, so only people who hold $WICK should decide. If anyone could vote from a browser, one person with a script could vote ten thousand times. Signing a message is the only way to prove a wallet is yours. It costs nothing, it isn’t a transaction, and it can’t move your funds. If you’d rather not, vote as a visitor, or don’t vote at all: it makes no difference to whether you can be paid.',
   },
   {
     q: 'Is payout in SOL or in the token?',
@@ -118,7 +125,10 @@ const FAQ = [
   },
 ]
 
-export default function HowItWorksPage() {
+export default async function HowItWorksPage() {
+  const { shares, roundMinutes } = await rulesInForce()
+  const winnersWord = WORDS[shares.length] ?? String(shares.length)
+  const places = shares.map((s, i) => ({ place: i + 1, pct: Math.round(s * 100) }))
   const checks: { label: string; value: React.ReactNode }[] = [
     {
       label: 'Token mint',
@@ -161,10 +171,10 @@ export default function HowItWorksPage() {
       <p className="mt-4 max-w-xl text-ink-2">
         Every trade on the token pays a pump.fun creator fee, and the creator shares it with the pot.{' '}
         {!IS_LIVE
-          ? `When a round ends, the qualifying holders furthest below their counted average buy are paid from it in SOL: by default up to three of them, every ${r.roundMinutes} minutes.`
-          : r.shares.length === 1
-            ? `When a round ends, every ${r.roundMinutes} minutes, the qualifying holder furthest below its counted average buy is paid from it in SOL.`
-            : `When a round ends, every ${r.roundMinutes} minutes, up to ${winnersWord} qualifying holders, the ones furthest below their counted average buy, are paid from it in SOL.`}
+          ? `When a round ends, the qualifying holders furthest below their counted average buy are paid from it in SOL: by default up to three of them, every ${roundMinutes} minutes.`
+          : shares.length === 1
+            ? `When a round ends, every ${roundMinutes} minutes, the qualifying holder furthest below its counted average buy is paid from it in SOL.`
+            : `When a round ends, every ${roundMinutes} minutes, up to ${winnersWord} qualifying holders, the ones furthest below their counted average buy, are paid from it in SOL.`}
       </p>
       <p className="mt-6 max-w-xl border-l-2 border-amber pl-4 text-sm text-ink-2">
         You only get paid after losing, and a payout rarely covers the loss. It&rsquo;s a consolation prize with rules, not a way to make money.
@@ -214,7 +224,7 @@ export default function HowItWorksPage() {
         </dl>
       </section>
 
-      <section id="rules" aria-labelledby="rules-heading" className="mt-20 scroll-mt-24">
+      <section id="rules" aria-labelledby="rules-heading" className="mt-20 scroll-mt-40">
         <h2 id="rules-heading" className="display text-3xl font-semibold sm:text-4xl">
           The rules
         </h2>
@@ -273,7 +283,7 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <section id="listing" aria-labelledby="listing-heading" className="mt-20 scroll-mt-24 grid gap-10 lg:grid-cols-[1fr_1.3fr]">
+      <section id="listing" aria-labelledby="listing-heading" className="mt-20 scroll-mt-40 grid gap-10 lg:grid-cols-[1fr_1.3fr]">
         <div>
           <h2 id="listing-heading" className="display text-3xl font-semibold sm:text-4xl">
             Each listing picks how it pays
@@ -383,12 +393,12 @@ export default function HowItWorksPage() {
         )}
       </section>
 
-      <section id="faq" aria-labelledby="faq-heading" className="mt-20 scroll-mt-24">
+      <section id="faq" aria-labelledby="faq-heading" className="mt-20 scroll-mt-40">
         <h2 id="faq-heading" className="display text-3xl font-semibold sm:text-4xl">
           Questions
         </h2>
         <div className="mt-8 divide-y divide-line border-y border-line">
-          {FAQ.map(f => (
+          {faq(shares.length).map(f => (
             <details key={f.q} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold marker:hidden [&::-webkit-details-marker]:hidden">
                 {f.q}

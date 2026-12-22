@@ -5,9 +5,10 @@ import type { MarketView } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { IS_LIVE } from '@/live/public'
 import { compact, pct, sol } from '@/lib/format'
+import { isAddress } from '@/live/address'
 import { StatusChip } from './Checklist'
 import { nameOf, type NameMode } from './names'
-import { LOOKS_LIKE_ADDRESS, WalletLookup } from './WalletLookup'
+import { WalletLookup } from './WalletLookup'
 import { standOfRow, WalletFacts, WalletLinks } from './WalletCard'
 
 type Filter = 'all' | 'qualify' | 'waiting' | 'out'
@@ -32,6 +33,8 @@ interface Props {
   names?: NameMode
   picked?: string | null
   onPick?: (wallet: string | null) => void
+  /** The visitor's own wallet, called "You". */
+  me?: string | null
   /** Rows shown before "show all". */
   limit?: number
 }
@@ -40,7 +43,7 @@ interface Props {
  * Every holder in payout order, with a filter, a search and each wallet's
  * numbers and checklist a tap away. The readable twin of the chart.
  */
-export function Ledger({ market, ranked, names = 'address', picked, onPick, limit = 15 }: Props) {
+export function Ledger({ market, ranked, names = 'address', picked, onPick, me = market.youAddress, limit = 15 }: Props) {
   const [open, setOpen] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
@@ -48,7 +51,7 @@ export function Ledger({ market, ranked, names = 'address', picked, onPick, limi
 
   const q = query.trim().toLowerCase()
   const rows = ranked
-    .filter(r => r.holder.balance > 0 || r.holder.wallet === market.youAddress)
+    .filter(r => r.holder.balance > 0 || r.holder.wallet === me)
     .filter(r => matches(r, filter))
     .filter(r => !q || r.holder.wallet.toLowerCase().includes(q) || nameOf(market, r.holder.wallet, names).name.toLowerCase().includes(q))
   const visible = showAll || q ? rows : rows.slice(0, limit)
@@ -107,7 +110,8 @@ export function Ledger({ market, ranked, names = 'address', picked, onPick, limi
         </div>
         <ul className="divide-y divide-line">
           {visible.map(row => {
-            const who = nameOf(market, row.holder.wallet, names)
+            const named = nameOf(market, row.holder.wallet, names)
+            const who = row.holder.wallet === me ? { ...named, name: 'You', isYou: true } : named
             const isOpen = open === row.holder.wallet
             const isPicked = picked === row.holder.wallet
             const dd = row.verdict.drawdownPct ?? 0
@@ -149,7 +153,7 @@ export function Ledger({ market, ranked, names = 'address', picked, onPick, limi
           })}
         </ul>
         {visible.length === 0 &&
-          (IS_LIVE && LOOKS_LIKE_ADDRESS.test(query.trim()) ? (
+          (IS_LIVE && isAddress(query.trim()) ? (
             <WalletLookup key={query.trim()} address={query.trim()} market={market} />
           ) : (
             <p className="px-2 py-6 text-sm text-ink-3">

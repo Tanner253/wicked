@@ -23,6 +23,8 @@ export interface HealthInput {
   /** Newest first. */
   rounds: readonly RoundDoc[]
   rules: Rules
+  /** What the round under way is timed by, if a vote's change has begun that isn't stored as in place yet. */
+  clock?: { start: number; rules: Rules }
   now: number
   payoutsEnabled: boolean
   /** Why payouts can't be made at all, if they can't. */
@@ -49,7 +51,8 @@ export function findProblems(h: HealthInput): Problem[] {
   const { meta, now, rules } = h
   const out: Problem[] = []
   const add = (id: string, urgent: boolean, text: string) => out.push({ id, urgent, text })
-  const due = lastEndedRound(now, meta.start, rules.roundMinutes)
+  const clock = h.clock ?? { start: meta.start, rules }
+  const due = lastEndedRound(now, clock.start, clock.rules.roundMinutes)
   const paying = h.payoutsEnabled
 
   for (const e of h.listingErrors) add('settings', true, `Payouts are off because a setting is wrong: ${e}`)
@@ -77,11 +80,14 @@ export function findProblems(h: HealthInput): Problem[] {
     add('history', paying && again, again ? 'The coin had more transactions than the polls could keep up with, so rounds wait while they catch up. See how they are read in /api/live/status.' : 'Older trades are still being imported. Rounds wait for them.')
   }
 
+  // Counted every hour, except while a result waits for its round.
+  if (meta.voteCountedAt && !meta.voteNext && now - meta.voteCountedAt > 2.5 * 60 * MIN) add('vote', false, `Votes were last counted ${Math.round((now - meta.voteCountedAt) / 60 / MIN)} hours ago. The rules stay as they are until they are.${because('vote')}`)
+
   if (paying) {
     if (meta.feeShared && !h.launcherKnown && meta.historyDone && !meta.launchers?.length) add('exclude', true, 'TOPBLAST_EXCLUDE is empty, so the wallet that launched the coin could be paid. No round is paid until it is set to that wallet.')
     if (!h.webhook) add('webhook', false, 'Transactions are read one by one and no webhook delivers them, so a busy coin, or somebody spamming it, can outrun the polls and hold payouts up. A Helius Developer plan (or higher) reads them in bulk.')
     if (meta.feeWalkAt && now - meta.feeWalkAt > 15 * MIN) add('fees-behind', false, `Creator fees other people released haven't all been added to the pot: the payout wallet has had more transactions than could be gone through in ${Math.round((now - meta.feeWalkAt) / MIN)} minutes.`)
-    const endsAt = roundEnd(due, meta.start, rules.roundMinutes)
+    const endsAt = roundEnd(due, clock.start, clock.rules.roundMinutes)
     if (due > 0 && meta.lastSettledRound < due && now - endsAt > LATE_MS) {
       add(`late:${due}`, true, `Round ${due} ended ${Math.round((now - endsAt) / MIN)} minutes ago and is not settled.`)
     }

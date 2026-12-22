@@ -1,4 +1,5 @@
 import type { PaidWinner } from '@/demo/market'
+import { ballotOf } from '@/engine/ballot'
 import { RENT_EXEMPT_SOL, splitFees, splitPot, tooSmall, type PotSplit } from '@/engine/payout'
 import { rank, type Ranked } from '@/engine/ranking'
 import { buildReceipt, fingerprint, receiptMemo, type DropReason } from '@/engine/receipt'
@@ -13,6 +14,7 @@ import { INGEST_MARGIN_MS, matureAll, matureLots } from './mature'
 import { isProgram } from './parse'
 import { closeOf } from './prices'
 import { FINAL_STATUSES, type LiveMeta, type LiveStore, type PendingTx, type RoundDoc, type RoundStatus } from './store'
+import { applyVote, changeOf, clockNow, rulesNow } from './vote'
 
 /**
  * Pays each round at 0:00.
@@ -148,7 +150,8 @@ const BURN_COUNT_MS = 3 * 60_000
 const lamports = (sol: number) => Math.floor(sol * 1e9)
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
-function blankRound(round: number, status: RoundStatus, endsAt: number, now: number, lockId = ''): RoundDoc {
+function blankRound(rules: Rules, round: number, status: RoundStatus, endsAt: number, now: number, lockId = ''): RoundDoc {
+  const ran = ballotOf(rules)
   return {
     round,
     status,
@@ -163,6 +166,7 @@ function blankRound(round: number, status: RoundStatus, endsAt: number, now: num
     winners: [],
     tx: null,
     error: null,
+    ...(ran ? { ran } : {}),
   }
 }
 
@@ -175,20 +179,32 @@ export const roundLengthChanged = (meta: Pick<LiveMeta, 'roundMinutes'>, roundMi
 
 export async function settleDue(d: SettleDeps): Promise<SettleReport> {
   const now = d.now?.() ?? Date.now()
-  const meta = await d.store.meta(firstRoundStart(now, d.rules.roundMinutes), d.rules.roundMinutes)
-  const due = lastEndedRound(now, meta.start, d.rules.roundMinutes)
+  const listing = d.rules
   const notes: string[] = []
-  if (roundLengthChanged(meta, d.rules.roundMinutes)) {
-    notes.push(`rounds started at ${meta.roundMinutes} minutes but the listing now says ${d.rules.roundMinutes}: not settling`)
-    return { due: meta.lastSettledRound, notes }
+  for (;;) {
+    const meta = await d.store.meta(firstRoundStart(now, listing.roundMinutes), listing.roundMinutes)
+    const rules = rulesNow(listing, meta)
+    if (roundLengthChanged(meta, rules.roundMinutes)) {
+      notes.push(`rounds started at ${meta.roundMinutes} minutes but the listing now says ${rules.roundMinutes}: not settling`)
+      return { due: meta.lastSettledRound, notes }
+    }
+    // Every round below is one the votes in place hold for. Those a pending change is for come after it is in place.
+    const change = changeOf(listing, meta)
+    const clock = clockNow(listing, meta, now)
+    const due = lastEndedRound(now, clock.start, clock.rules.roundMinutes)
+    const last = change ? Math.min(due, change.round - 1) : due
+    for (let r = meta.lastSettledRound + 1; r <= last; r++) {
+      const outcome = await settleRound({ ...d, rules }, meta, r, r === due, now, notes)
+      if (outcome === 'waiting') return { due, notes, waiting: true }
+      if (outcome === 'retry') return { due, notes, retry: true }
+      if (outcome !== 'done') return { due, notes }
+    }
+    if (last === due) return { due, notes }
+    // More rounds have ended since the change began. If it can't be put in place now, another server is at it.
+    const applied = await applyVote(d.store, listing, now)
+    if (applied.length === 0) return { due, notes }
+    notes.push(...applied)
   }
-  for (let r = meta.lastSettledRound + 1; r <= due; r++) {
-    const outcome = await settleRound(d, meta, r, r === due, now, notes)
-    if (outcome === 'waiting') return { due, notes, waiting: true }
-    if (outcome === 'retry') return { due, notes, retry: true }
-    if (outcome !== 'done') break
-  }
-  return { due, notes }
 }
 
 type Outcome = 'done' | 'busy' | 'retry' | 'waiting'
@@ -212,7 +228,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
 
   // An older round nobody paid in time. Only the newest ended round is paid.
   if (!latest) {
-    const missed = { ...blankRound(r, 'missed', endsAt, now), potBefore: meta.potSol, split: splitPot(meta.potSol, 0) }
+    const missed = { ...blankRound(d.rules, r, 'missed', endsAt, now), potBefore: meta.potSol, split: splitPot(meta.potSol, 0) }
     const recorded = doc ? await store.updateRound(r, { status: 'missed', at: now }, { status: ['settling'] }) : await store.insertRound(missed)
     // Somebody took it, or signed its payout, since it was read: that one must be finished, not passed over.
     if (!recorded) return 'busy'
@@ -236,7 +252,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
   const lockId = randomId()
   let attempts = 1
   if (!doc) {
-    if (!(await store.insertRound(blankRound(r, 'settling', endsAt, now, lockId)))) return 'busy'
+    if (!(await store.insertRound(blankRound(d.rules, r, 'settling', endsAt, now, lockId)))) return 'busy'
   } else {
     if (now - doc.lockedAt < LOCK_MS) return 'busy'
     attempts = doc.attempts + 1

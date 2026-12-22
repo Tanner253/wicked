@@ -240,6 +240,69 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       expect(await s.updateRound(1, { status: 'paid' }, { status: ['sending'], txSig: 'new' })).toBe(true)
     })
 
+    it('keeps one vote for each voter, the latest, and adds visitors up by ballot', async () => {
+      const s = await open()
+      await s.meta(START)
+      const ballot = { winners: 5, split: 'even', roundMinutes: 30 } as const
+      expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 10, signature: 'sig' })).toBe('ok')
+      expect(await s.castVote({ kind: 'holder', key: 'W1', ballot: { ...ballot, winners: 1 }, at: 20 })).toBe('ok')
+      expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 20 })).toBe('older')
+      expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 15 })).toBe('older')
+      expect((await s.holderVotes()).map(v => [v.key, v.ballot.winners, v.at])).toEqual([['W1', 1, 20]])
+      for (const [key, winners, from] of [['a', 5, 'ip1'], ['b', 5, 'ip1'], ['c', 10, 'ip2']] as const) await s.castVote({ kind: 'crowd', key, ballot: { ...ballot, winners }, at: 1, from })
+      expect((await s.crowdVotes()).sort((x, y) => y.count - x.count)).toEqual([
+        { ballot, count: 2 },
+        { ballot: { ...ballot, winners: 10 }, count: 1 },
+      ])
+      // What the chain says a voter holds is kept with its vote, newest first, through a change of the vote.
+      for (let n = 1; n <= 6; n++) await s.addChecks(new Map([['W1', n], ['W9', 3]]), n * 100)
+      await s.addChecks(new Map(), 700)
+      expect(await s.castVote({ kind: 'holder', key: 'W1', ballot, at: 30 })).toBe('ok')
+      const [kept, ...rest] = await s.holderVotes()
+      expect(rest).toEqual([])
+      expect(kept).toMatchObject({ key: 'W1', at: 30, since: 10, ballot })
+      expect(kept.checks).toEqual([6, 5, 4, 3, 2].map(n => ({ at: n * 100, held: n })))
+    })
+
+    it('has three places for visitors from one address, however many votes come at once', async () => {
+      const s = await open()
+      await s.meta(START)
+      const ballot = { winners: 5, split: 'even', roundMinutes: 30 } as const
+      const count = async () => (await s.crowdVotes()).reduce((n, v) => n + v.count, 0)
+      const cast = (key: string, at: number, from = 'ip', winners: 5 | 10 = 5) => s.castVote({ kind: 'crowd', key, ballot: { ...ballot, winners }, at, from })
+      const all = await Promise.all(Array.from({ length: 60 }, (_, i) => cast(`b${i}`, 10_000)))
+      expect(all.filter(x => x === 'ok')).toHaveLength(3)
+      expect(all.filter(x => x === 'full')).toHaveLength(57)
+      expect(await count()).toBe(3)
+      // Somebody who has a place changes their vote in it, from anywhere, but not twice in a moment.
+      const mine = `b${all.indexOf('ok')}`
+      expect(await cast(mine, 11_000, 'ip', 10)).toBe('soon')
+      expect(await cast(mine, 13_000, 'elsewhere', 10)).toBe('ok')
+      expect(await cast('new', 13_000)).toBe('full')
+      expect(await cast('new', 13_000, 'elsewhere')).toBe('ok')
+      expect((await s.crowdVotes()).sort((x, y) => y.count - x.count).map(v => [v.ballot.winners, v.count])).toEqual([[5, 3], [10, 1]])
+    })
+
+    it('can be looked into without starting the coin’s books', async () => {
+      const s = await open()
+      expect(await s.peekMeta()).toBeNull()
+      expect(await s.peekMeta()).toBeNull()
+      const meta = await s.meta(START, 15)
+      expect(await s.peekMeta()).toEqual(meta)
+    })
+
+    it('counts votes for an hour once, and switches only the result it read', async () => {
+      const s = await open()
+      await s.meta(START)
+      const voteNext = { ballot: { winners: 5, split: 'even', roundMinutes: 30 } as const, fromRound: 2, decidedAt: 77 }
+      expect(await s.applyMeta({ voteCountedBefore: 100 }, {}, { voteCountedAt: 100, voteNext })).toBe(true)
+      expect(await s.applyMeta({ voteCountedBefore: 100 }, {}, { voteCountedAt: 100, voteNext: null })).toBe(false)
+      expect(await s.applyMeta({ voteNextAt: 76 }, {}, { voteNext: null })).toBe(false)
+      expect(await s.applyMeta({ voteNextAt: 77, settledBelow: 0 }, {}, { voteNext: null })).toBe(false)
+      expect(await s.applyMeta({ voteNextAt: 77, settledBelow: 1 }, {}, { voteNext: null })).toBe(true)
+      expect(await s.applyMeta({ voteNextAt: 77 }, {}, { voteNext: null })).toBe(false)
+    })
+
     it('keeps receipts by fingerprint, and claims each alert once until released', async () => {
       const s = await open()
       await s.saveReceipt(3, 'aaa', '{"a":1}')

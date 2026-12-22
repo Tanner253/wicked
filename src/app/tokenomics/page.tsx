@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { BurnTotals } from '@/components/tokenomics/BurnTotals'
 import { FeeFlow } from '@/components/tokenomics/FeeFlow'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
+import { rulesInForce } from '@/data/token-rules'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { rulesFor, WICK_FEE_BURN_PCT, wickRules } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
-const { burnPct, platformPct, roundMinutes } = DEFAULT_RULES
+const { burnPct, platformPct } = DEFAULT_RULES
 
 export const metadata: Metadata = {
   title: 'Tokenomics',
@@ -26,7 +27,7 @@ const BURN: { q: string; a: string }[] = [
   { q: 'What it can’t do', a: 'Promise a price. Burning lowers the supply, nothing more.' },
 ]
 
-const HOLD = [
+const hold = (roundMinutes: number) => [
   ['Get paid for staying', `Down and never sold? You’re in line for the pot, every ${roundMinutes} minutes. The deepest are paid first.`],
   ['Fewer tokens over time', 'No more $WICK can ever be made, and every burn is permanent.'],
   ['Other tokens burn $WICK too', `When a listed token pays its holders, ${burnPct}% of that payout buys and burns $WICK.`],
@@ -46,7 +47,8 @@ const SUPPLY: [string, string][] = [
 
 const eyebrow = 'font-mono text-[11px] tracking-wider uppercase'
 
-export default function TokenomicsPage() {
+export default async function TokenomicsPage() {
+  const { roundMinutes } = await rulesInForce()
   return (
     <div>
       <div className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
@@ -97,7 +99,7 @@ export default function TokenomicsPage() {
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mt-20 grid gap-14 lg:grid-cols-2 lg:gap-16">
-          <Reasons id="hold" title="If you hold $WICK" rows={HOLD} link={{ href: `/t/${FEATURED_SLUG}`, label: PRACTICE_RUN ? 'Watch the practice run' : IS_LIVE ? 'See who’s in line now' : 'Watch the demo' }} />
+          <Reasons id="hold" title="If you hold $WICK" rows={hold(roundMinutes)} link={{ href: `/t/${FEATURED_SLUG}`, label: PRACTICE_RUN ? 'Watch the practice run' : IS_LIVE ? 'See who’s in line now' : 'Watch the demo' }} />
           <Reasons
             id="list"
             title="If you list your token"

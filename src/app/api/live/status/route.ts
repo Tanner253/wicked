@@ -1,10 +1,11 @@
 import { connection } from 'next/server'
 import { describeRules } from '@/engine/listing'
-import { firstRoundStart } from '@/live/clock'
+import { firstRoundStart, roundAt, roundEnd } from '@/live/clock'
 import { alertsConfigured } from '@/live/alerts'
 import { liveConfig, payoutAddress } from '@/live/config'
 import { getLive, problems } from '@/live/server'
 import { roundLengthChanged } from '@/live/settle'
+import { clockNow, rulesNow } from '@/live/vote'
 import { MINT_SET, PAYOUT_WALLET } from '@/live/public'
 import { TEST_SOL } from '@/live/testpay'
 
@@ -64,14 +65,21 @@ export async function GET() {
   out.publishedWalletMatches = PAYOUT_WALLET == null ? null : PAYOUT_WALLET === out.payoutWallet
   out.chainError = live.chainError
   const meta = await live.store.meta(firstRoundStart(Date.now(), config.rules.roundMinutes), config.rules.roundMinutes)
-  if (roundLengthChanged(meta, config.rules.roundMinutes)) {
+  const rules = rulesNow(config.rules, meta)
+  const clock = clockNow(config.rules, meta, Date.now())
+  const round = roundAt(Date.now(), clock.start, clock.rules.roundMinutes)
+  // With what the votes have changed.
+  out.rules = describeRules(rules)
+  out.vote = { next: meta.voteNext ?? null, changes: meta.voteLog?.length ?? 0, countedAt: meta.voteCountedAt ? new Date(meta.voteCountedAt).toISOString() : null }
+  if (roundLengthChanged(meta, rules.roundMinutes)) {
     out.listingErrors = [
       ...config.listingErrors,
       `TOPBLAST_LISTING roundMinutes is ${config.rules.roundMinutes}, but this token's rounds started at ${meta.roundMinutes}. Payouts are stopped until it is put back.`,
     ]
   }
   out.ledger = {
-    roundStart: new Date(meta.start).toISOString(),
+    round,
+    roundEndsAt: new Date(roundEnd(round, clock.start, clock.rules.roundMinutes)).toISOString(),
     lastSettledRound: meta.lastSettledRound,
     potSol: meta.potSol,
     pendingFeesSol: meta.pendingFeesSol,

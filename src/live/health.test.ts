@@ -38,6 +38,13 @@ describe('findProblems', () => {
     expect(await ids({ lastSettledRound: 2 }, { now: NOW + 90_000 })).toEqual(['late:3'])
   })
 
+  it('notices when votes stop being counted, but not while a result waits for its round', async () => {
+    const voteNext = { ballot: { winners: 5, split: 'top', roundMinutes: 60 } as const, fromRound: 9, decidedAt: 1 }
+    expect(await ids({ voteCountedAt: NOW - 100 * MIN })).toEqual([])
+    expect(await ids({ voteCountedAt: NOW - 151 * MIN })).toEqual(['vote'])
+    expect(await ids({ voteCountedAt: NOW - 151 * MIN, voteNext })).toEqual([])
+  })
+
   it('names rounds that failed in the last hour, and forgets older ones', async () => {
     expect(await ids({}, { rounds: [round('failed', NOW - 10 * MIN), { ...round('missed', NOW - 20 * MIN), round: 2 }] })).toEqual(['failed:3', 'missed:2'])
     expect(await ids({}, { rounds: [round('failed', NOW - 61 * MIN)] })).toEqual([])

@@ -1,3 +1,4 @@
+import type { Ballot } from '@/engine/ballot'
 import { applyReward, applyTrade, applyTransfer, matureHolder, newHolder } from '@/engine/ledger'
 import { splitFees, splitPot, type PotSplit } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
@@ -76,6 +77,8 @@ export interface RoundResult {
   practice?: { winners: PaidWinner[]; split: PotSplit }
   /** Fingerprint of the round's receipt, when it has one. */
   receipt?: string | null
+  /** The rules it ran under, as far as votes can change them, when it says. */
+  ran?: Ballot
 }
 
 /** What the last settled round was worked out from, for its receipt. */
@@ -449,6 +452,11 @@ export class DemoMarket {
     this.pot += pot
     this.burnOwedSol += burn
     this.feesSol += fee
+  }
+
+  /** Only $WICK's own market buys here (see buyBack). */
+  get minBurnSol() {
+    return this.rules.feeBurnPct ? DEMO_MIN_BURN_SOL : undefined
   }
 
   /** Buys $WICK with the burn share and burns it, once enough has built up. */

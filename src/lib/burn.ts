@@ -1,0 +1,38 @@
+import type { MarketView } from '@/data/view'
+
+export interface BurnTally {
+  /** $WICK burned for good, over every listing. */
+  tokens: number
+  /** SOL set aside for burning $WICK, spent or not. */
+  sol: number
+  /** SOL's worth of $WICK burned already. Pretend in a practice run. */
+  burnedSol: number
+  /** How much of the next buyback is set aside already, 0 to 1, by the listing closest to one. 1 while one is on its way. */
+  fuse: number
+  /** Goes up with every burn. */
+  mark: number
+}
+
+type Burning = Pick<MarketView, 'burnedTokens' | 'burnSpentSol' | 'burnOwedSol' | 'minBurnSol' | 'burning'>
+
+/**
+ * What every listing has done to $WICK's supply, together. A practice run buys
+ * nothing, so there each full buyback's worth of SOL counts as a pretend burn.
+ */
+export function burnTally(markets: readonly Burning[], practice: boolean): BurnTally {
+  let [tokens, sol, burnedSol, fuse, pretend] = [0, 0, 0, 0, 0]
+  for (const m of markets) {
+    tokens += m.burnedTokens
+    sol += m.burnSpentSol + m.burnOwedSol
+    burnedSol += m.burnSpentSol
+    if (!m.minBurnSol) continue
+    // A hair over, so 0.6 SOL is three times 0.2 in floating point too.
+    const full = m.burnOwedSol / m.minBurnSol + 1e-9
+    if (practice) {
+      pretend += Math.floor(full)
+      burnedSol += Math.floor(full) * m.minBurnSol
+    }
+    fuse = Math.max(fuse, m.burning ? 1 : practice ? full % 1 : Math.min(1, full))
+  }
+  return { tokens, sol, burnedSol, fuse, mark: practice ? pretend : tokens }
+}

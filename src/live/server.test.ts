@@ -43,7 +43,11 @@ async function timed<T>(work: Promise<T>): Promise<{ result: T; ms: number }> {
   const from = Date.now()
   let done = false
   const tracked = work.finally(() => (done = true))
-  while (!done) await vi.advanceTimersByTimeAsync(100)
+  while (!done) {
+    // Work off the event loop (hashing, compressing) gets real time first, or a busy machine reads as a slow payout.
+    await new Promise(resolve => setImmediate(resolve))
+    if (!done) await vi.advanceTimersByTimeAsync(100)
+  }
   return { result: await tracked, ms: Date.now() - from }
 }
 

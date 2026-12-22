@@ -32,7 +32,6 @@ const RETRY_MS = [2_000, 5_000, 10_000, 30_000, 60_000]
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'] as const
 
 export class LiveMarket implements MarketView {
-  readonly rules
   readonly pot
   readonly price
   readonly startPrice
@@ -58,7 +57,6 @@ export class LiveMarket implements MarketView {
     /** Server clock minus this browser's clock. */
     private readonly offset: number,
   ) {
-    this.rules = snap.rules
     this.pot = snap.pot
     this.price = snap.price
     this.startPrice = snap.startPrice
@@ -79,12 +77,35 @@ export class LiveMarket implements MarketView {
   get now(): number {
     return Date.now() + this.offset
   }
+  /** What the round under way runs under: a vote's change starts at 0:00, not with the next answer from the server. */
+  private get clock() {
+    const { next } = this.snap
+    return next && this.now >= next.at ? next : this.snap
+  }
+  get rules() {
+    return this.clock.rules
+  }
   get round(): number {
-    return roundAt(this.now, this.snap.start, this.rules.roundMinutes)
+    const { start, rules } = this.clock
+    return roundAt(this.now, start, rules.roundMinutes)
   }
   get msLeft(): number {
     const now = this.now
-    return Math.max(0, roundEnd(roundAt(now, this.snap.start, this.rules.roundMinutes), this.snap.start, this.rules.roundMinutes) - now)
+    const { start, rules } = this.clock
+    return Math.max(0, roundEnd(roundAt(now, start, rules.roundMinutes), start, rules.roundMinutes) - now)
+  }
+  /** Why a round that ended now would pay nobody, whoever is in line. */
+  get holdsBack() {
+    return this.snap.payouts === 'on' ? null : ('off' as const)
+  }
+  get minPot() {
+    return this.snap.minPot
+  }
+  get minBurnSol() {
+    return this.snap.minBurnSol
+  }
+  get burning() {
+    return this.snap.burning ?? false
   }
   get displayMsLeft(): number {
     return this.msLeft

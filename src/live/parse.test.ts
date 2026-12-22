@@ -195,7 +195,16 @@ describe('foldWallet', () => {
       { ...base, id: 'b', slot: 2, ix: 0, at: 2, wallet: w, kind: 'sell', tokens: 1, sol: 0.1 },
       { ...base, id: 'c', slot: 3, ix: 0, at: 3, wallet: w, kind: 'buy', tokens: 10, sol: 1 },
     ])
-    expect(h).toMatchObject({ sold: true, balance: 19 })
+    expect(h).toMatchObject({ sold: true, balance: 19, gone: 1 })
+  })
+
+  it('remembers how much ever left the wallet, not what moved between its own accounts', () => {
+    const w = wallet()
+    const buy = { ...base, id: 'a', sig: 'a', slot: 1, ix: 0, at: 1, wallet: w, kind: 'buy' as const, tokens: 10_000, sol: 1 }
+    const out = (id: string, tokens: number, own = false) => ({ ...base, id, sig: id, slot: 2, ix: 0, at: 2, wallet: w, kind: 'out' as const, tokens, sol: 0, ...(own ? { own: true as const } : {}) })
+    expect(foldWallet(w, [buy]).gone).toBe(0)
+    expect(foldWallet(w, [buy, out('b', 9_000, true)])).toMatchObject({ movedOut: true, gone: 0 })
+    expect(foldWallet(w, [buy, out('b', 4_000), out('c', 500)])).toMatchObject({ movedOut: true, gone: 4_500 })
   })
 })
 

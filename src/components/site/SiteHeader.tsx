@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { BrandMark } from './BrandMark'
+import { BurnFuse } from './BurnFuse'
 import { ActiveNavLinks, NavLinks } from './NavLinks'
 
 export function SiteHeader() {
@@ -23,6 +24,7 @@ export function SiteHeader() {
           List a token
         </Link>
       </div>
+      <BurnFuse />
     </header>
   )
 }

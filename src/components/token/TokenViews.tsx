@@ -8,16 +8,20 @@ import { PayoutList } from '@/components/market/PayoutList'
 import { Sparkline } from '@/components/market/Sparkline'
 import { useWallet, WalletCard } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
+import { MyWallet } from './MyWallet'
+import { VotePanel } from './VotePanel'
 import { useFastFeed, useListing } from '@/data/hooks'
 import { marketCap, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
-import { splitPot } from '@/engine/payout'
+import { splitPot, tooSmall } from '@/engine/payout'
 import { closeWindow, twap } from '@/engine/price'
 import { winners, type Ranked } from '@/engine/ranking'
 import { priceAt } from '@/lib/chart'
+import type { Holds } from '@/lib/answer'
 import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT } from '@/lib/got'
+import { useMyWallet } from '@/lib/my-wallet'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
   return <div className={`${h} animate-pulse rounded-2xl bg-deep/60`} aria-busy="true" aria-label="Loading market" />
@@ -44,26 +48,33 @@ export function TokenBoard({ slug }: { slug: string }) {
       </div>
     )
   }
-  return <Board market={listing.market} slug={slug} />
+  return <Board market={listing.market} slug={slug} ticker={listing.token.ticker} votes={PRACTICE_RUN || listing.token.platform === true} />
 }
 
 const stillWaiting = (r: Ranked) => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && (r.verdict.drawdownPct ?? 0) < 0
 
 const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
 
-function Board({ market, slug }: { market: MarketView; slug: string }) {
+function Board({ market, slug, ticker, votes }: { market: MarketView; slug: string; ticker: string; votes: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)
   const [roundNo, setRoundNo] = useState<number | null>(null)
   const money = useMoney()
   const ranked = market.ranked()
   const inLine = winners(ranked, market.rules)
+  const mine = useMyWallet()
+  const myStand = useWallet(mine, market, ranked)
+  const me = market.youAddress ?? mine
   const pay = splitPot(market.pot, inLine.length, market.rules, inLine.map(r => r.verdict.lossSol)).winners
+  // The same test settlement makes: a pot too small to send carries over whole.
+  const small = market.minPot != null && inLine.length > 0 && tooSmall(market.pot, pay, market.minPot)
+  const holds: Holds = small ? 'small' : (market.holdsBack ?? null)
+  const getsAt = (place: number | null) => (place == null || small ? null : (pay[place - 1] ?? null))
 
   // A finished round to look into, and which of its winners; otherwise the wallet picked, yours, the first in line, or the deepest one still waiting.
   const round = roundNo == null ? null : (market.results.find(r => r.round === roundNo) ?? null)
   const paid = round ? winnersOf(round) : []
   const winner = paid.find(w => w.wallet === picked) ?? paid[0]
-  const wallet = round ? (winner?.wallet ?? null) : (picked ?? market.youAddress ?? inLine[0]?.holder.wallet ?? ranked.find(stillWaiting)?.holder.wallet ?? null)
+  const wallet = round ? (winner?.wallet ?? null) : (picked ?? market.youAddress ?? (myStand.holder ? mine : null) ?? inLine[0]?.holder.wallet ?? ranked.find(stillWaiting)?.holder.wallet ?? null)
   const stand = useWallet(wallet, market, ranked)
 
   let focus: Focus | null = null
@@ -84,7 +95,7 @@ function Board({ market, slug }: { market: MarketView; slug: string }) {
       drawdownPct: stand.verdict?.drawdownPct ?? null,
       buys: stand.buys,
       place: stand.place,
-      getsSol: stand.place != null ? (pay[stand.place - 1] ?? null) : null,
+      getsSol: getsAt(stand.place),
       waitsFor: stand.verdict?.blocker ?? null,
     }
   }
@@ -100,9 +111,19 @@ function Board({ market, slug }: { market: MarketView; slug: string }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="grid min-w-0 content-start gap-5">
-          <LiveChart market={market} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
+      <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-5">
+          <MyWallet
+            address={mine}
+            stand={myStand}
+            market={market}
+            ticker={ticker}
+            gets={getsAt(myStand.place) ? money.fmt(getsAt(myStand.place)!) : null}
+            holds={holds}
+            shown={!round && wallet === mine}
+            onShow={() => pick(mine)}
+          />
+          <LiveChart market={market} me={me} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
           {paid.length > 1 && (
             <div role="group" aria-label={`Wallets picked in round ${round!.round}`} className="flex flex-wrap gap-2">
               {paid.map(w => (
@@ -134,18 +155,19 @@ function Board({ market, slug }: { market: MarketView; slug: string }) {
                   <li key={r.holder.wallet}>
                     <button type="button" onClick={() => pick(r.holder.wallet)} aria-pressed={!round && wallet === r.holder.wallet} className={ROW}>
                       <span className="font-mono text-ink-2">
-                        <span className="text-mint">#{r.place}</span> {r.holder.wallet === market.youAddress ? 'You' : shortAddress(r.holder.wallet)}
+                        <span className="text-mint">#{r.place}</span> {r.holder.wallet === me ? 'You' : shortAddress(r.holder.wallet)}
                       </span>
                       <span className="flex gap-3 font-mono tabular">
                         <span className="text-red-text">{pct(r.verdict.drawdownPct)}</span>
-                        <span className={GOT}>{money.fmt(pay[i] ?? 0)}</span>
+                        {!small && <span className={GOT}>{money.fmt(pay[i] ?? 0)}</span>}
                       </span>
                     </button>
                   </li>
                 ))}
               </ol>
             )}
-            <PotRules market={market} />
+            {small && <p className="mt-2 text-sm text-ink-3">The pot is still too small to pay, so it would carry over.</p>}
+            <PotRules market={market} votes={votes} />
           </section>
 
           <section aria-labelledby="last-heading">
@@ -186,12 +208,13 @@ function Board({ market, slug }: { market: MarketView; slug: string }) {
             <h2 id="trades-heading" className={HEAD}>
               Live trades
             </h2>
-            <TradeFeed market={market} onPick={pick} picked={round ? null : wallet} />
+            <TradeFeed market={market} me={me} onPick={pick} picked={round ? null : wallet} />
           </section>
         </aside>
 
-        <div className="min-w-0">
-          <Ledger market={market} ranked={ranked} picked={round ? null : wallet} onPick={pick} />
+        <div className="grid min-w-0 grid-cols-1 content-start gap-12">
+          {votes && <VotePanel rules={market.rules} />}
+          <Ledger market={market} ranked={ranked} me={me} picked={round ? null : wallet} onPick={pick} />
         </div>
       </div>
     </div>
@@ -202,9 +225,16 @@ const HEAD = 'display text-xl font-semibold'
 const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-1 text-left text-sm hover:bg-ink/[0.04] aria-pressed:bg-ink/[0.07]'
 
 /** The rules this pot pays by, folded away: they matter once, not every visit. */
-function PotRules({ market }: { market: MarketView }) {
+function PotRules({ market, votes }: { market: MarketView; votes: boolean }) {
   return (
-    <details className="group mt-1">
+    <>
+    {votes && (
+      <a href="#vote" className="mt-1 flex min-h-11 items-center justify-between px-1 text-sm font-semibold text-accent-text hover:underline">
+        Vote on how this pot pays
+        <span aria-hidden>↓</span>
+      </a>
+    )}
+    <details className="group border-t border-line first:mt-1 first:border-0">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-1 text-sm text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
         How this pot pays
         <span aria-hidden className="font-mono text-accent-text transition-transform group-open:rotate-45">
@@ -222,10 +252,11 @@ function PotRules({ market }: { market: MarketView }) {
         </li>
       </ul>
     </details>
+    </>
   )
 }
 
-function TradeFeed({ market, onPick, picked }: { market: MarketView; onPick: (wallet: string) => void; picked: string | null }) {
+function TradeFeed({ market, me, onPick, picked }: { market: MarketView; me: string | null; onPick: (wallet: string) => void; picked: string | null }) {
   const money = useMoney()
   const trades = market.trades.slice(0, 10)
   if (trades.length === 0) return <p className="mt-2 text-sm text-ink-3">No trades yet.</p>
@@ -236,7 +267,7 @@ function TradeFeed({ market, onPick, picked }: { market: MarketView; onPick: (wa
           <button type="button" disabled={!t.wallet} onClick={() => t.wallet && onPick(t.wallet)} aria-pressed={t.wallet != null && t.wallet === picked} className={`${ROW} disabled:hover:bg-transparent`}>
             <span className="min-w-0 truncate">
               <span className={`mr-2 font-mono text-xs ${t.side === 'buy' ? 'text-mint' : 'text-red-text'}`}>{t.buyback ? 'burn' : t.side === 'buy' ? '▲ buy' : '▼ sale'}</span>
-              <span className="font-mono text-ink-2">{t.wallet ? (t.wallet === market.youAddress ? 'You' : shortAddress(t.wallet)) : t.buyback ? 'buyback' : 'early holder'}</span>
+              <span className="font-mono text-ink-2">{t.wallet ? (t.wallet === me ? 'You' : shortAddress(t.wallet)) : t.buyback ? 'buyback' : 'early holder'}</span>
             </span>
             <span className="flex shrink-0 items-baseline gap-2.5">
               <span className="text-[11px] text-ink-3">{ago(market.now - t.at)}</span>
@@ -251,7 +282,7 @@ function TradeFeed({ market, onPick, picked }: { market: MarketView; onPick: (wa
 
 const OUTCOMES: [string, string][] = [
   ['paid', 'The round’s winners were paid in one transaction.'],
-  ['rolled over', 'Nobody qualified, or the pot was under 0.01 SOL. The pot carried over.'],
+  ['rolled over', 'Nobody qualified, or the pot was too small to pay. The pot carried over.'],
   ['practice', 'Payouts were off. It shows who it would have paid; nothing was sent and the pot carried over.'],
   ['missed', 'No payout ran for the round. The pot carried over.'],
   ['failed', 'The payout transaction did not land, so nothing left the pot. It carried over.'],

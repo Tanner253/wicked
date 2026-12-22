@@ -1,0 +1,120 @@
+'use client'
+
+import { useState } from 'react'
+import type { Stand } from '@/components/market/WalletCard'
+import type { MarketView } from '@/data/view'
+import { answerFor, type Answer, type Holds } from '@/lib/answer'
+import { pct, shortAddress } from '@/lib/format'
+import { addressIn, setMyWallet } from '@/lib/my-wallet'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
+
+const CHIP: Record<Answer['tone'], string> = {
+  in: 'bg-mint text-abyss',
+  line: 'bg-mint/15 text-mint',
+  wait: 'bg-amber/15 text-amber',
+  out: 'bg-red/15 text-red-text',
+}
+const LINK = 'inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline'
+
+/** What to say when there is nothing to judge. */
+function noAnswer(stand: Stand, ticker: string): string | null {
+  if (stand.state === 'loading') return 'Looking it up…'
+  if (stand.state === 'error') return 'The lookup didn’t work. It tries again by itself.'
+  if (stand.program) return 'That address belongs to a program, such as a multisig or a trading bot’s vault, so it can’t be in line.'
+  if (stand.excluded) return 'Never paid, whatever it holds: it belongs to the token’s creator, its team or Wicked.'
+  if (!IS_LIVE && !stand.holder) return 'This demo’s wallets are made up, so yours isn’t among them. On a live token this is where you’d see your place.'
+  if (!stand.holder || !stand.verdict) return `This wallet has never traded $${ticker}, so it isn’t in line.`
+  return null
+}
+
+/** "Do I qualify?": an address to follow, and where it stands as the round goes on. */
+export function MyWallet({ address, stand, market, ticker, gets, holds, shown, onShow }: { address: string | null; stand: Stand; market: MarketView; ticker: string; gets: string | null; holds: Holds; shown: boolean; onShow: () => void }) {
+  const [text, setText] = useState('')
+  const [bad, setBad] = useState(false)
+  const example = IS_LIVE ? null : market.ranked().find(r => r.place === 1)?.holder.wallet
+
+  if (!address) {
+    return (
+      <form
+        className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-line bg-deep px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
+        onSubmit={e => {
+          e.preventDefault()
+          const found = addressIn(text)
+          setBad(!found)
+          if (found) setMyWallet(found)
+        }}
+      >
+        <label htmlFor="my-wallet" className="display text-xl font-semibold">
+          Do I qualify?
+        </label>
+        <div className="grid grid-cols-1 gap-1.5">
+          <div className="flex gap-2">
+            <input
+              id="my-wallet"
+              value={text}
+              onChange={e => {
+                setText(e.target.value)
+                setBad(false)
+              }}
+              placeholder="Paste your wallet address"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-invalid={bad}
+              aria-describedby="my-wallet-note"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-abyss px-3 font-mono text-base text-ink sm:text-sm placeholder:text-ink-3 focus:border-accent-text focus:outline-none"
+            />
+            <button type="submit" className="min-h-11 rounded-lg bg-accent px-5 font-semibold text-white hover:bg-accent-2">
+              Check
+            </button>
+          </div>
+          <p id="my-wallet-note" role={bad ? 'alert' : undefined} className={`text-xs ${bad ? 'text-amber' : 'text-ink-3'}`}>
+            {bad ? 'That isn’t a Solana address. Copy it from your wallet app and paste it whole.' : 'Only the public address. Nothing to connect or sign, and it stays in this browser.'}
+            {example && !bad && (
+              <button type="button" onClick={() => setMyWallet(example)} className="ml-2 text-accent-text hover:underline">
+                Try the demo wallet that’s first in line
+              </button>
+            )}
+          </p>
+        </div>
+      </form>
+    )
+  }
+
+  const nothing = noAnswer(stand, ticker)
+  const a = nothing || !stand.holder || !stand.verdict ? null : answerFor({ holder: stand.holder, verdict: stand.verdict, place: stand.place, gets, holds, rules: market.rules, practice: PRACTICE_RUN })
+  const down = stand.verdict?.drawdownPct
+  return (
+    <section aria-label="Do I qualify?" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
+      <p className="font-mono text-sm text-ink-2">
+        <span className="font-sans font-semibold text-ink">You</span> {shortAddress(address)}
+      </p>
+      {a && (
+        <span role="status" className={`rounded-full px-3 py-1 text-sm font-semibold ${CHIP[a.tone]}`}>
+          {a.word}
+        </span>
+      )}
+      {a && down != null && stand.verdict?.checks.every(c => c.ok || !['neverSold', 'neverMoved'].includes(c.id)) && (
+        <span className={`font-mono text-sm tabular ${down < 0 ? 'text-red-text' : 'text-ink-2'}`}>{pct(down)}</span>
+      )}
+      <p className="min-w-0 basis-full text-sm text-ink-2 tabular md:flex-1 md:basis-0">{nothing ?? a?.text}</p>
+      <span className="flex items-center gap-4">
+        {stand.holder && !shown && (
+          <button type="button" onClick={onShow} className={LINK}>
+            Show on chart
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setMyWallet(null)
+            setText('')
+          }}
+          className={LINK}
+        >
+          Change
+        </button>
+      </span>
+    </section>
+  )
+}

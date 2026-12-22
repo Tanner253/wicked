@@ -5,7 +5,7 @@ import { alertOn } from './alerts'
 import { auditAccounts } from './audit'
 import { backfill } from './backfill'
 import { RawRpc, SolanaChain } from './chain'
-import { firstRoundStart, lastEndedRound, roundEnd } from './clock'
+import { firstRoundStart, lastEndedRound, roundAt, roundEnd } from './clock'
 import { liveConfig, type LiveConfig } from './config'
 import { errorText, hideSecrets } from './errors'
 import { creditReleasedFees } from './fees'
@@ -18,7 +18,11 @@ import { LIVE_TOKEN } from './public'
 import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
 import type { RawTransaction } from './parse'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
-import { FINAL_STATUSES } from './store'
+import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
+import { TOKEN_SUPPLY } from '@/demo/tokens'
+import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
+import type { Rules } from '@/engine/rules'
+import { applyVote, checkVoters, clockNow, countVotes, rulesNow, standings, votersNow, type Standings } from './vote'
 import { runTestPayout } from './testpay'
 
 /**
@@ -125,6 +129,9 @@ async function open(config: LiveConfig): Promise<Live> {
   }
 }
 
+/** The coin's books, which its rounds are timed by. */
+const metaOf = (live: Live, now = Date.now()): Promise<LiveMeta> => live.store.meta(firstRoundStart(now, live.config.rules.roundMinutes), live.config.rules.roundMinutes)
+
 const FEES_FRESH_MS = 20_000
 const PAGE_SYNC_MS = 10_000
 /** How often a waiting round may be polled for, across all instances. */
@@ -202,13 +209,13 @@ async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
  * a while instead of leaving the winners to the next trigger.
  */
 export async function settleIfDue(live: Live, now = Date.now(), polled = false): Promise<SettleReport | null> {
-  const minutes = live.config.rules.roundMinutes
-  const meta = await live.store.meta(firstRoundStart(now, minutes), minutes)
-  if (roundLengthChanged(meta, minutes)) return null
-  const due = lastEndedRound(now, meta.start, minutes)
+  const meta = await metaOf(live, now)
+  if (roundLengthChanged(meta, rulesNow(live.config.rules, meta).roundMinutes)) return null
+  const { start, rules } = clockNow(live.config.rules, meta, now)
+  const due = lastEndedRound(now, start, rules.roundMinutes)
   if (meta.lastSettledRound >= due) return null
 
-  const complete = roundEnd(due, meta.start, minutes) + INGEST_MARGIN_MS
+  const complete = roundEnd(due, start, rules.roundMinutes) + INGEST_MARGIN_MS
   const behind = async () => live.rpc != null && (await live.store.meta(meta.start)).ingestedUntil < complete
   let polling = polled
   if (!polled && now >= complete && (await behind())) {
@@ -226,6 +233,8 @@ export async function settleIfDue(live: Live, now = Date.now(), polled = false):
   }
   // A payout changes the pot; show the new one straight away. Waiting for trades changes nothing.
   if (!report.waiting && live.config.payoutsEnabled) await live.store.setMeta({ pendingFeesSol: 0, pendingFeesAt: 0 })
+  // A vote's result takes over right behind the last round it doesn't apply to. The next tick does it if this can't.
+  await applyVote(live.store, live.config.rules).catch(() => undefined)
   return report
 }
 
@@ -238,9 +247,10 @@ async function auditLeaders(live: Live, by: number): Promise<string[]> {
   const { chain, rpc, store, config } = live
   if (!chain || !rpc) return []
   const now = Date.now()
-  const minutes = config.rules.roundMinutes
-  const meta = await store.meta(firstRoundStart(now, minutes), minutes)
-  const next = roundEnd(lastEndedRound(now, meta.start, minutes) + 1, meta.start, minutes)
+  const meta = await metaOf(live, now)
+  const clock = clockNow(config.rules, meta, now)
+  const minutes = clock.rules.roundMinutes
+  const next = roundEnd(lastEndedRound(now, clock.start, minutes) + 1, clock.start, minutes)
   if (!meta.historyDone || (next - now > AUDIT_BEFORE_MS && !meta.auditBehind)) return []
 
   const { rows, stored } = await buildSnapshot(store, { mint: config.mint, rules: config.rules, now, payoutsOn: config.payoutsEnabled, exclude: await excluded(live) })
@@ -276,7 +286,6 @@ export async function afterView(live: Live) {
 export async function tick(live: Live) {
   const now = Date.now()
   const { store, config } = live
-  const minutes = config.rules.roundMinutes
   const notes: string[] = []
   const step = async <T>(name: string, run: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -285,13 +294,14 @@ export async function tick(live: Live) {
       notes.push(`${name}: ${errorText(err)}`)
     }
   }
-  const meta = await store.meta(firstRoundStart(now, minutes), minutes)
+  const meta = await metaOf(live, now)
+  const { start, rules } = clockNow(config.rules, meta, now)
   await store.setMeta({ lastTickAt: now })
 
   // Schedulers ping on the minute, which is exactly when rounds end. Wait out the
   // settling margin here rather than leave an unwatched round to the next minute.
-  const due = lastEndedRound(now, meta.start, minutes)
-  const wait = roundEnd(due, meta.start, minutes) + INGEST_MARGIN_MS + 500 - now
+  const due = lastEndedRound(now, start, rules.roundMinutes)
+  const wait = roundEnd(due, start, rules.roundMinutes) + INGEST_MARGIN_MS + 500 - now
   if (live.rpc && meta.lastSettledRound < due && wait > 0) await sleep(wait)
 
   const at = Date.now()
@@ -309,8 +319,11 @@ export async function tick(live: Live) {
   notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null)))?.notes ?? []))
   if (live.testWallet) notes.push(...((await step('test payout', () => runTestPayout(store, live.testWallet!, meta.start))) ?? []))
   notes.push(...((await step('claim', () => finishClaim(live.deps))) ?? []))
+  notes.push(...((await step('vote', async () => [...(await applyVote(store, config.rules)), ...(await countVotes(store, config.rules, async () => standings(store, await voteInput(live))))])) ?? []))
   notes.push(...((await step('burn', () => runBurn(live.deps))) ?? []))
   notes.push(...((await step('audit', () => auditLeaders(live, now + 50_000))) ?? []))
+  // A minute missed here is made up for in the next one.
+  if (live.chain && !config.practiceRun) await step('voters', async () => checkVoters(store, live.chain!, await votersNow(store, await voteInput(live)), { now: Date.now(), by: now + 52_000, secret: config.cronSecret ?? config.mongoUri! }))
   await step('fees', () => refreshFees(live, at))
   await step('wallet', () => refreshWallet(live, at))
   await step('alerts', async () => {
@@ -324,12 +337,12 @@ export async function tick(live: Live) {
 /** What needs the operator's attention right now. */
 export async function problems(live: Live, now = Date.now()): Promise<Problem[]> {
   const { config } = live
-  const minutes = config.rules.roundMinutes
-  const [meta, rounds] = await Promise.all([live.store.meta(firstRoundStart(now, minutes), minutes), live.store.rounds(5)])
+  const [meta, rounds] = await Promise.all([metaOf(live, now), live.store.rounds(5)])
   return findProblems({
     meta,
     rounds,
-    rules: config.rules,
+    rules: rulesNow(config.rules, meta),
+    clock: clockNow(config.rules, meta, now),
     now,
     payoutsEnabled: config.payoutsEnabled,
     chainError: live.chainError,
@@ -438,12 +451,100 @@ function standing(live: Live, now: number): Promise<Standing> {
       rules: live.config.rules,
       now,
       payoutsOn: live.config.payoutsEnabled && live.chain != null,
+      minPot: live.config.minPayoutSol,
+      minBurnSol: live.config.minBurnSol,
       exclude,
     }),
   )
   snap = { at: now, value }
   value.catch(() => (snap = null))
   return value
+}
+
+async function voteInput(live: Live, now = Date.now()) {
+  const [meta, exclude] = await Promise.all([metaOf(live, now), excluded(live)])
+  return {
+    rules: rulesNow(live.config.rules, meta),
+    practice: live.config.practiceRun,
+    supply: meta.supply?.tokens ?? TOKEN_SUPPLY,
+    now,
+    exclude: new Set([...exclude, ...(meta.launchers ?? [])]),
+    holders: () => cachedHolders(live, now),
+  }
+}
+
+/** The vote, as pages show it. */
+export interface VoteView extends Standings {
+  serverNow: number
+  /** Whose votes change the pot. */
+  decides: 'holders' | 'visitors'
+  /** What the round under way runs under. Null under rules that aren't on the ballot. */
+  now: Ballot | null
+  round: number
+  next: { ballot: Ballot; fromRound: number } | null
+  /** When votes are counted next. */
+  countAt: number
+  log: VoteChange[]
+}
+
+let votes: { at: number; value: Promise<VoteView> } | null = null
+
+/** Shared within an instance for a few seconds. */
+export function voteView(live: Live): Promise<VoteView> {
+  return votes && Date.now() - votes.at < VOTES_MS ? votes.value : recount(live)
+}
+
+let queued: Promise<VoteView> | null = null
+/** With the votes cast up to now. One recount runs at a time, and everybody who votes meanwhile shares the next. */
+export function freshVoteView(live: Live): Promise<VoteView> {
+  if (queued) return queued
+  const running = votes?.value.catch(() => undefined) ?? Promise.resolve()
+  return (queued = running.then(() => {
+    queued = null
+    return recount(live)
+  }))
+}
+
+function recount(live: Live): Promise<VoteView> {
+  const now = Date.now()
+  const value = Promise.all([metaOf(live, now), voteInput(live, now).then(input => standings(live.store, input))]).then(([meta, s]): VoteView => {
+    const { rules, start } = clockNow(live.config.rules, meta, now)
+    const round = roundAt(now, start, rules.roundMinutes)
+    const next = meta.voteNext && meta.voteNext.fromRound > round ? { ballot: meta.voteNext.ballot, fromRound: meta.voteNext.fromRound } : null
+    return {
+      ...s,
+      serverNow: now,
+      decides: live.config.practiceRun ? 'visitors' : 'holders',
+      now: ballotOf(rules),
+      round,
+      next,
+      countAt: (Math.floor(now / COUNT_EVERY_MS) + 1) * COUNT_EVERY_MS,
+      log: meta.voteLog ?? [],
+    }
+  })
+  votes = { at: now, value }
+  value.catch(() => (votes = null))
+  return value
+}
+const VOTES_MS = 3_000
+
+/**
+ * The rules of the round under way. Null without a database, or before the
+ * coin has any rounds. Asked for while the site is being built, hours before
+ * it may open, so it must not go through getLive: that starts round 1.
+ */
+export async function votedRules(): Promise<Rules | null> {
+  const config = liveConfig()
+  if (!config?.mongoUri) return null
+  const meta = await MongoStore.peek(config.mongoUri, config.mongoDb, config.mint)
+  return meta && clockNow(config.rules, meta, Date.now()).rules
+}
+
+/** The wallet as the ledger has it, for its vote. `never` for wallets that are never paid: they don't vote either. */
+export async function voter(live: Live, wallet: string): Promise<StoredHolder | 'never' | null> {
+  const [meta, exclude, holders] = await Promise.all([metaOf(live), excluded(live), cachedHolders(live)])
+  if (exclude.includes(wallet) || meta.launchers?.includes(wallet)) return 'never'
+  return holders.find(h => h.wallet === wallet) ?? null
 }
 
 /** Where any one wallet stands, including those too far down to be on the board. */

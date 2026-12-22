@@ -1,4 +1,5 @@
 import type { PaidWinner } from '@/demo/market'
+import type { Ballot } from '@/engine/ballot'
 import type { PotSplit } from '@/engine/payout'
 import type { PricePoint } from '@/engine/price'
 import type { AuditMark, Held } from './audit'
@@ -19,7 +20,8 @@ export interface LiveMeta {
    * The round length rounds were numbered with when the meta was created.
    * Missing on metas from before it was stored. Rounds are numbered from
    * `start` in this many minutes, so a different TOPBLAST_LISTING
-   * roundMinutes later would renumber them: settlement stops instead.
+   * roundMinutes later would renumber them: settlement stops instead. A vote
+   * can change it: vote.ts then moves `start` along, so no round is renumbered.
    */
   roundMinutes?: number
   /** Newest round with a final status. 0 before the first payout. */
@@ -113,6 +115,16 @@ export interface LiveMeta {
   launchers?: string[]
   /** Tokens that exist, as last read from the chain: burning makes it less than the billion every coin starts with. */
   supply?: { tokens: number; at: number }
+  /** When round 1 really began, once a vote for another round length has moved `start`. */
+  began?: number
+  /** What the votes have changed (vote.ts): the rules since the last change that took effect. Missing or null until there is one. */
+  voted?: Ballot | null
+  /** A counted result waiting for its round to begin. */
+  voteNext?: { ballot: Ballot; fromRound: number; decidedAt: number } | null
+  /** The hour votes were last counted for. */
+  voteCountedAt?: number
+  /** The latest changes, newest first. */
+  voteLog?: VoteChange[]
   /** How the last poll that had enough to fetch read its transactions, for the status page: any server may be asked. */
   reads?: { bulk: boolean; fault: string | null }
   /** The last check of the leaders' token accounts (audit.ts) ran out of time, so the next tick goes on with it. */
@@ -127,6 +139,46 @@ export interface PendingTx {
   lastValidBlockHeight: number
   sentAt: number
 }
+
+/** A change the votes made: from which round, and when that began. `from` is null if the listing's own rules weren't on the ballot. */
+export interface VoteChange {
+  at: number
+  round: number
+  from: Ballot | null
+  to: Ballot
+}
+
+/** Somebody's latest vote. */
+export interface VoteDoc {
+  kind: 'holder' | 'crowd'
+  /** The wallet, or a visitor's browser. */
+  key: string
+  ballot: Ballot
+  /** When it was cast; for a wallet, the time it signed. */
+  at: number
+  /** A visitor's internet address, scrambled (vote.ts), as of its first vote. */
+  from?: string
+  /** A wallet's signature. */
+  signature?: string
+  /** When this wallet first voted. */
+  since?: number
+  /** What the chain said the wallet held, at its last few checks (vote.ts), newest first. A plain transfer never shows in the ledger. */
+  checks?: BalanceCheck[]
+}
+
+export interface BalanceCheck {
+  at: number
+  held: number
+}
+/** Checks kept with a vote: a little over an hour's worth. */
+export const CHECKS_KEPT = 5
+
+/** `older`: a wallet's later vote is already in. `soon`: a visitor changed theirs a moment ago. `full`: their internet address has all the votes it gets. */
+export type Cast = 'ok' | 'older' | 'soon' | 'full'
+/** Visitors' votes kept from one internet address: enough for a household, not for a script. */
+export const PER_ADDRESS = 3
+/** How long a visitor waits before changing their vote. */
+export const VOTE_AGAIN_MS = 3_000
 
 /** Conditions for applyMeta. Each makes an update happen at most once. */
 export interface MetaGuard {
@@ -148,6 +200,10 @@ export interface MetaGuard {
   noTestPay?: boolean
   /** Only while the test payout is this transaction. */
   testPaySig?: string
+  /** Only while the announced vote result is the one decided then. */
+  voteNextAt?: number
+  /** Only while votes were last counted before this. */
+  voteCountedBefore?: number
   /** Only while at least this much SOL is set aside for a buyback. */
   burnOwedAtLeast?: number
   /** Only while at least this many bought tokens wait to be burned. */
@@ -199,6 +255,8 @@ export interface RoundDoc {
   error: string | null
   /** Who this round would have paid, had payouts been on. Never counted as paid anywhere. */
   practice?: { winners: PaidWinner[]; split: PotSplit } | null
+  /** The rules it ran under, as far as votes can change them. Missing on older rounds, and under rules that aren't on the ballot. */
+  ran?: Ballot
   /** What the leaders' token accounts held just after 0:00, by wallet. Read once, however often the round is tried (audit.ts). */
   held?: Record<string, Held>
   /** Fingerprint (sha256) of the round's published receipt. A paid round's transaction carries it in its memo. */
@@ -210,6 +268,8 @@ export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol'
 export interface LiveStore {
   /** Reads the meta document, creating it with `start` (and the round length) if this is the first call. */
   meta(start: number, roundMinutes?: number): Promise<LiveMeta>
+  /** The same, without creating it: reading a page or building the site must not start round 1. */
+  peekMeta(): Promise<LiveMeta | null>
   setMeta(patch: Partial<LiveMeta>): Promise<void>
   incMeta(inc: Partial<Record<NumericMeta, number>>): Promise<void>
   /** Increments and sets in one atomic step, only if `guard` holds. True if it applied. */
@@ -277,6 +337,17 @@ export interface LiveStore {
   /** Keeps a round's receipt text under its fingerprint. Never overwritten: a rebuilt payout has its own. */
   saveReceipt(n: number, sha: string, json: string): Promise<void>
   receipt(n: number, sha: string): Promise<string | null>
+  /**
+   * Stores a vote in place of the voter's last one. An internet address has
+   * PER_ADDRESS fixed places for visitors, each taken in one step, so any
+   * number of votes at once can't fill more.
+   */
+  castVote(vote: VoteDoc): Promise<Cast>
+  holderVotes(): Promise<VoteDoc[]>
+  /** Adds what the chain says these voters hold to their votes. */
+  addChecks(held: ReadonlyMap<string, number>, at: number): Promise<void>
+  /** Visitors' votes, added up by ballot. */
+  crowdVotes(): Promise<{ ballot: Ballot; count: number }[]>
   /** Claims an alert so it is sent once, by one instance. False if it was already claimed. */
   claimAlert(key: string): Promise<boolean>
   /** Gives a claimed alert back when it could not be delivered. */
@@ -349,6 +420,8 @@ export function metaGuardHolds(meta: LiveMeta, guard: MetaGuard): boolean {
   if (guard.noBurn && meta.burn != null) return false
   if (guard.noTestPay && meta.testPay != null) return false
   if (guard.testPaySig != null && meta.testPay?.tx.sig !== guard.testPaySig) return false
+  if (guard.voteNextAt != null && meta.voteNext?.decidedAt !== guard.voteNextAt) return false
+  if (guard.voteCountedBefore != null && (meta.voteCountedAt ?? 0) >= guard.voteCountedBefore) return false
   if (guard.burnOwedAtLeast != null && !(meta.burnOwedSol >= guard.burnOwedAtLeast)) return false
   if (guard.unburnedAtLeast != null && !(meta.unburnedTokens >= guard.unburnedAtLeast)) return false
   if (guard.syncedBefore != null && !(meta.lastSyncAt < guard.syncedBefore)) return false
@@ -371,6 +444,9 @@ export class MemoryStore implements LiveStore {
 
   async meta(start: number, roundMinutes?: number) {
     this.metaDoc ??= emptyMeta(start, roundMinutes)
+    return clone(this.metaDoc)
+  }
+  async peekMeta() {
     return clone(this.metaDoc)
   }
   async setMeta(patch: Partial<LiveMeta>) {
@@ -517,6 +593,48 @@ export class MemoryStore implements LiveStore {
   }
   async receipt(n: number, sha: string) {
     return this.receipts.get(`${n}:${sha}`) ?? null
+  }
+  readonly votes = new Map<string, VoteDoc>()
+  async castVote(vote: VoteDoc): Promise<Cast> {
+    if (vote.kind === 'crowd') return this.castCrowd(vote)
+    const id = `holder:${vote.key}`
+    const before = this.votes.get(id)
+    if ((before?.at ?? 0) >= vote.at) return 'older'
+    this.votes.set(id, clone({ since: vote.at, ...before, ...vote }))
+    return 'ok'
+  }
+  private castCrowd(vote: VoteDoc): Cast {
+    const mine = [...this.votes.values()].find(v => v.kind === 'crowd' && v.key === vote.key)
+    if (mine) {
+      if (mine.at > vote.at - VOTE_AGAIN_MS) return 'soon'
+      Object.assign(mine, { ballot: clone(vote.ballot), at: vote.at })
+      return 'ok'
+    }
+    for (let place = 0; place < PER_ADDRESS; place++) {
+      const id = `crowd:${vote.from}:${place}`
+      if (this.votes.has(id)) continue
+      this.votes.set(id, clone(vote))
+      return 'ok'
+    }
+    return 'full'
+  }
+  async addChecks(held: ReadonlyMap<string, number>, at: number) {
+    for (const [wallet, tokens] of held) {
+      const vote = this.votes.get(`holder:${wallet}`)
+      if (vote) vote.checks = [{ at, held: tokens }, ...(vote.checks ?? [])].slice(0, CHECKS_KEPT)
+    }
+  }
+  async holderVotes() {
+    return [...this.votes.values()].filter(v => v.kind === 'holder').map(clone)
+  }
+  async crowdVotes() {
+    const sums = new Map<string, { ballot: Ballot; count: number }>()
+    for (const { kind, ballot } of this.votes.values()) {
+      if (kind !== 'crowd') continue
+      const id = `${ballot.winners}:${ballot.split}:${ballot.roundMinutes}`
+      sums.set(id, { ballot: clone(ballot), count: (sums.get(id)?.count ?? 0) + 1 })
+    }
+    return [...sums.values()]
   }
   private readonly alerts = new Set<string>()
   async claimAlert(key: string) {

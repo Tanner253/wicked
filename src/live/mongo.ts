@@ -2,7 +2,8 @@ import { MongoBulkWriteError, MongoClient, MongoServerError, type Collection, ty
 import type { AuditMark } from './audit'
 import type { StoredHolder } from './fold'
 import type { LedgerEvent } from './parse'
-import { emptyMeta, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard } from './store'
+import type { Ballot } from '@/engine/ballot'
+import { emptyMeta, CHECKS_KEPT, PER_ADDRESS, VOTE_AGAIN_MS, type Cast, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard, type VoteDoc } from './store'
 
 /**
  * Live mode's MongoDB store. Its own `v2_` collections, so it can share a
@@ -58,6 +59,11 @@ export class MongoStore implements LiveStore {
     return store
   }
 
+  /** Only looks at the coin's meta, if it has one: no indexes, nothing created. Pages are built with this. */
+  static async peek(uri: string, dbName: string | undefined, mint: string): Promise<LiveMeta | null> {
+    return new MongoStore(mint, (await client(uri)).db(dbName)).peekMeta()
+  }
+
   private get eventsCol(): Collection<Doc<LedgerEvent>> {
     return this.db.collection('v2_events')
   }
@@ -82,6 +88,7 @@ export class MongoStore implements LiveStore {
       this.holdersCol.createIndex({ mint: 1, balance: -1 }),
       this.holdersCol.createIndex({ mint: 1, updatedAt: 1 }),
       this.roundsCol.createIndex({ mint: 1, round: -1 }),
+      this.votesCol.createIndex({ mint: 1, kind: 1, key: 1 }),
       this.seenCol.createIndex({ at: 1 }, { expireAfterSeconds: SEEN_FOR_S }),
     ])
   }
@@ -97,6 +104,11 @@ export class MongoStore implements LiveStore {
       throw err
     })
     return strip(doc) as LiveMeta
+  }
+
+  async peekMeta(): Promise<LiveMeta | null> {
+    const doc = await this.metaCol.findOne({ _id: this.mint })
+    return doc && (strip(doc) as LiveMeta)
   }
 
   async setMeta(patch: Partial<LiveMeta>) {
@@ -118,6 +130,9 @@ export class MongoStore implements LiveStore {
     if (guard.noBurn) filter.burn = null
     if (guard.noTestPay) filter.testPay = null
     if (guard.testPaySig != null) filter['testPay.tx.sig'] = guard.testPaySig
+    if (guard.voteNextAt != null) filter['voteNext.decidedAt'] = guard.voteNextAt
+    // Not `$lt`: a coin nobody has counted votes for has no such field yet.
+    if (guard.voteCountedBefore != null) filter.voteCountedAt = { $not: { $gte: guard.voteCountedBefore } }
     if (guard.burnOwedAtLeast != null) filter.burnOwedSol = { $gte: guard.burnOwedAtLeast }
     if (guard.unburnedAtLeast != null) filter.unburnedTokens = { $gte: guard.unburnedAtLeast }
     if (guard.syncedBefore != null) filter.lastSyncAt = { $lt: guard.syncedBefore }
@@ -368,6 +383,62 @@ export class MongoStore implements LiveStore {
 
   async receipt(n: number, sha: string): Promise<string | null> {
     return (await this.receiptsCol.findOne({ _id: this.id(`${n}:${sha}`) }))?.json ?? null
+  }
+
+  private get votesCol(): Collection<Doc<VoteDoc>> {
+    return this.db.collection('v2_votes')
+  }
+
+  async castVote(vote: VoteDoc): Promise<Cast> {
+    if (vote.kind === 'crowd') return this.castCrowd(vote)
+    try {
+      await this.votesCol.updateOne({ _id: this.id(`holder:${vote.key}`), at: { $lt: vote.at } }, { $set: { ...vote, mint: this.mint }, $setOnInsert: { since: vote.at } }, { upsert: true })
+      return 'ok'
+    } catch (err) {
+      // The voter has one that isn't older, so the filter missed it and the insert collided with it.
+      if (err instanceof MongoServerError && err.code === DUPLICATE) return 'older'
+      throw err
+    }
+  }
+
+  private async castCrowd(vote: VoteDoc): Promise<Cast> {
+    const mine = { mint: this.mint, kind: 'crowd' as const, key: vote.key }
+    const changed = await this.votesCol.updateOne({ ...mine, at: { $lte: vote.at - VOTE_AGAIN_MS } }, { $set: { ballot: vote.ballot, at: vote.at } })
+    if (changed.matchedCount > 0) return 'ok'
+    if (await this.votesCol.findOne(mine, { projection: { _id: 1 } })) return 'soon'
+    for (let place = 0; place < PER_ADDRESS; place++) {
+      try {
+        await this.votesCol.insertOne({ ...vote, _id: this.id(`crowd:${vote.from}:${place}`), mint: this.mint })
+        return 'ok'
+      } catch (err) {
+        // Taken: try the next place.
+        if (!(err instanceof MongoServerError && err.code === DUPLICATE)) throw err
+      }
+    }
+    return 'full'
+  }
+
+  async addChecks(held: ReadonlyMap<string, number>, at: number) {
+    if (held.size === 0) return
+    await this.votesCol.bulkWrite(
+      [...held].map(([wallet, tokens]) => ({ updateOne: { filter: { _id: this.id(`holder:${wallet}`) }, update: { $push: { checks: { $each: [{ at, held: tokens }], $position: 0, $slice: CHECKS_KEPT } } } } })),
+      { ordered: false },
+    )
+  }
+
+  async holderVotes(): Promise<VoteDoc[]> {
+    const docs = await this.votesCol.find({ mint: this.mint, kind: 'holder' }).toArray()
+    return docs.map(d => strip(d) as VoteDoc)
+  }
+
+  async crowdVotes(): Promise<{ ballot: Ballot; count: number }[]> {
+    const docs = await this.votesCol
+      .aggregate<{ _id: Ballot; count: number }>([
+        { $match: { mint: this.mint, kind: 'crowd' } },
+        { $group: { _id: { winners: '$ballot.winners', split: '$ballot.split', roundMinutes: '$ballot.roundMinutes' }, count: { $sum: 1 } } },
+      ])
+      .toArray()
+    return docs.map(d => ({ ballot: d._id, count: d.count }))
   }
 
   private get alertsCol(): Collection<{ _id: string; mint: string; at: Date }> {

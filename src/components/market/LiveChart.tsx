@@ -25,6 +25,8 @@ export interface Focus {
 
 interface Props {
   market: MarketView
+  /** The visitor's own wallet, called "You". */
+  me: string | null
   ranked: Ranked[]
   focus: Focus | null
   /** A finished round to look into, instead of what is going on now. */
@@ -63,7 +65,7 @@ const minutes = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`)
  * wallet or a round to look into it.
  * Single trades are in the list beside it: on the line they buried the story.
  */
-export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Props) {
+export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(0)
   const [range, setRange] = useState<number | null>(null)
@@ -194,7 +196,7 @@ export function LiveChart({ market, ranked, focus, round, onPick, onRound }: Pro
     <figure className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <figcaption className="min-w-0 text-sm text-ink-2">
-          <Caption focus={focus} round={round} market={market} cap={cap} fmt={money.fmt} from={from} />
+          <Caption focus={focus} round={round} me={me} cap={cap} fmt={money.fmt} from={from} />
         </figcaption>
         <div className="flex items-center gap-2">
           {round && (
@@ -498,9 +500,9 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 }
 
 /** The picture in one or two sentences, for the wallet in focus. */
-function Caption({ focus, round, market, cap, fmt, from }: { focus: Focus | null; round: RoundResult | null; market: MarketView; cap: (p: number) => string; fmt: (n: number) => string; from: number }) {
+function Caption({ focus, round, me, cap, fmt, from }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number }) {
   if (!focus) return round ? <>Round {round.round}: nobody qualified, so the pot carried over.</> : <>Nobody qualifies yet. The pot rolls over unless someone does by 0:00.</>
-  const who = <strong className="font-mono font-semibold text-ink">{focus.wallet === market.youAddress ? 'You' : shortAddress(focus.wallet)}</strong>
+  const who = <strong className="font-mono font-semibold text-ink">{focus.wallet === me ? 'You' : shortAddress(focus.wallet)}</strong>
   const earlier = focus.buys.length > 0 && focus.buys.every(b => b.at < from)
   if (round) {
     return (

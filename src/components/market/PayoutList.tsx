@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Money } from '@/components/site/Money'
 import type { MarketView, PaidWinner, RoundResult } from '@/data/view'
+import { rulesWith } from '@/engine/ballot'
 import type { Rules } from '@/engine/rules'
 import { PRACTICE_RUN, solscanTx } from '@/live/public'
 import { capOf } from '@/lib/cap'
@@ -65,7 +66,7 @@ export function PayoutList({
                     <span className="ml-2 font-mono text-xs text-red">{pct(w.drawdownPct)}</span>
                   </span>
                   <span className={`shrink-0 font-mono text-sm tabular ${GOT}`}>
-                    {capOf(r.potBefore, r.winners, market.rules).capped[i] && (
+                    {capOf(r.potBefore, r.winners, rulesWith(market.rules, r.ran)).capped[i] && (
                       <span className="mr-2 text-[11px] text-amber" title="Paid what this wallet was down, less than its place’s share">
                         capped
                       </span>
@@ -128,7 +129,7 @@ function Proof({ r }: { r: RoundResult }) {
 }
 
 function Breakdown({ r, rules }: { r: RoundResult; rules: Rules }) {
-  const held = r.winners.length ? capOf(r.potBefore, r.winners, rules).heldBack : 0
+  const held = r.winners.length ? capOf(r.potBefore, r.winners, rulesWith(rules, r.ran)).heldBack : 0
   return (
     <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-ink-3">
       <div>

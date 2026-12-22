@@ -1,0 +1,134 @@
+/*
+ * The burn in the header (BurnFuse.tsx). The rope, flame and sparks are drawn
+ * on a canvas (fuse-scene.ts); the stick is the poster's, and what happens when
+ * it goes off is here. Flat shapes, moved with transforms only.
+ */
+.burn-fuse {
+  border-top: 1px solid var(--color-line);
+  background: var(--color-deep);
+  /* The bang reaches past the header, but never makes the page wider. */
+  overflow-x: clip;
+}
+
+.burn-total { font-size: 23px; line-height: 26px; }
+.fuse-lane { position: relative; display: block; flex: 1; min-width: 40px; height: 100%; font-family: var(--font-mono); }
+.fuse-lane canvas { position: absolute; left: 0; bottom: 0; z-index: 2; max-width: none; pointer-events: none; }
+
+.stick { position: relative; display: block; flex: none; width: 104px; height: 44px; margin-left: -12px; }
+/* Room for the coin's address on it, on a phone. */
+.stick.labelled { width: 156px; margin-right: -16px; }
+.stick-art {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 206px;
+  background: url("/brand/stick-side.webp") left center / 206px 44px no-repeat;
+}
+
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.roll-digit { display: inline-block; height: 26px; overflow: hidden; }
+.roll-digit > span { display: block; transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); animation: roll-in 1.3s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.roll-digit > span > span { display: block; height: 26px; }
+
+@media (min-width: 640px) {
+  .burn-total { font-size: 30px; line-height: 34px; }
+  .roll-digit,
+  .roll-digit > span > span { height: 34px; }
+  .stick,
+  .stick.labelled { width: 206px; margin-right: 0; }
+}
+
+.stick-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+  background: var(--color-accent);
+  clip-path: polygon(49.3% 11.1%, 54.6% 30%, 67.1% 12%, 63% 30.4%, 80.3% 20.1%, 67.4% 38.9%, 95.2% 34.9%, 71.3% 46.9%, 98.9% 55.8%, 71.6% 57.2%, 81.6% 70.3%, 65.8% 65.3%, 73.7% 80.3%, 60.9% 73.2%, 60.6% 93.2%, 49.7% 72.6%, 42% 86.9%, 42.2% 69.9%, 24.4% 83.9%, 32.4% 66.4%, 14.7% 70.6%, 26.2% 57%, 6% 55.8%, 24.1% 47.2%, 11.6% 36.5%, 32.5% 38.8%, 15% 19%, 35.6% 31.6%, 29.6% 9.2%, 45.6% 26.4%);
+  transform: scale(0);
+  pointer-events: none;
+}
+.stick-burst.in { width: 380px; height: 380px; margin: -190px 0 0 -190px; background: var(--color-ink); rotate: 14deg; }
+.stick > i {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 4;
+  width: 20px;
+  height: 13px;
+  background: var(--color-red);
+  clip-path: polygon(0 20%, 60% 0, 100% 55%, 35% 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.stick > i:nth-of-type(3n) { width: 13px; height: 9px; background: var(--color-ink); }
+.stick > i:nth-of-type(4n) { width: 15px; height: 11px; background: var(--color-accent); }
+.stick-slip {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 16px);
+  z-index: 5;
+  padding: 8px 14px;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The flame is running down the rest of the fuse: the total waits for the bang. */
+.burn-fuse[data-fuse] .roll-digit > span { transition-delay: 0.55s; }
+.burn-fuse[data-fuse="bang"] .stick-burst { animation: stick-burst 0.8s linear both; }
+.burn-fuse[data-fuse="bang"] .stick-burst.in { animation-duration: 0.64s; }
+.burn-fuse[data-fuse="bang"] .stick > i { animation: stick-piece 1.1s cubic-bezier(0.1, 0.6, 0.5, 1) both; }
+.burn-fuse[data-fuse="bang"] .stick-art { animation: stick-new 1.15s linear; }
+.burn-fuse[data-fuse="bang"] .stick-slip { animation: stick-slip 4s linear 0.1s both; }
+.burn-fuse[data-fuse="bang"] .burn-total { animation: total-jolt 0.55s linear; }
+
+@keyframes roll-in {
+  from { transform: none; }
+}
+@keyframes stick-burst {
+  0% { transform: scale(0) rotate(-8deg); animation-timing-function: cubic-bezier(0.1, 0.8, 0.2, 1); }
+  26% { transform: scale(1) rotate(0); }
+  60% { transform: scale(1.06) rotate(3deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6); }
+  100% { transform: scale(0) rotate(10deg); }
+}
+@keyframes stick-piece {
+  0% { opacity: 1; transform: none; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--turn)); }
+}
+/* The old stick is gone under the burst; a new one is pushed in from the right. */
+@keyframes stick-new {
+  0%, 6% { transform: none; opacity: 1; }
+  7%, 48% { transform: translateX(120%); opacity: 0; }
+  49% { transform: translateX(120%); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes total-jolt {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.16) rotate(-2deg); }
+  40% { transform: scale(1.06) rotate(1.5deg); }
+  70% { transform: scale(1.02); }
+}
+@keyframes stick-slip {
+  0% { opacity: 0; transform: translateY(-40px) rotate(-7deg) scale(0.4); animation-timing-function: cubic-bezier(0.2, 1.7, 0.4, 1); }
+  2% { opacity: 1; }
+  9% { opacity: 1; transform: rotate(-2deg); }
+  92% { opacity: 1; transform: rotate(-2deg); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: translateY(-14px) rotate(-2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burn-fuse *,
+  .burn-fuse[data-fuse="bang"] * { animation: none; transition: none; }
+}

@@ -142,7 +142,8 @@ export function liveConfig(): LiveConfig | null {
     priorityMicroLamports: num('PRIORITY_FEE_MICROLAMPORTS', 200_000, 0, 50_000_000),
     minPayoutSol: num('MIN_PAYOUT_SOL', 0.01, 0, 1_000),
     burnEnabled: env('BURN_ENABLED')?.toLowerCase() !== 'false',
-    minBurnSol: num('MIN_BURN_SOL', 0.2, 0.001, 1_000),
+    // A practice run swaps nothing, so there are no fees to outweigh and its burns can come often.
+    minBurnSol: num('MIN_BURN_SOL', PRACTICE_RUN ? 0.01 : 0.2, 0.001, 1_000),
     reserveSol: num('PAYOUT_RESERVE_SOL', 0.02, 0.005, 10),
     jupiterUrl: secureUrl('JUPITER_API_URL') ?? 'https://lite-api.jup.ag/swap/v1',
     jupiterKey: env('JUPITER_API_KEY'),

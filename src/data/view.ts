@@ -32,6 +32,10 @@ export interface MarketView {
   /** Countdown for display, smoothed between ticks. */
   readonly displayMsLeft: number
   readonly pot: number
+  /** SOL the pot must hold to be paid out. Missing means any amount. */
+  readonly minPot?: number
+  /** `off` while payouts are switched off. */
+  readonly holdsBack?: 'off' | null
   /** SOL per token. */
   readonly price: number
   /**
@@ -57,6 +61,10 @@ export interface MarketView {
   readonly feesSol: number
   readonly burnSpentSol: number
   readonly burnOwedSol: number
+  /** SOL that has to be set aside before the next buyback. Missing if this market never makes one. */
+  readonly minBurnSol?: number
+  /** A buyback is on its way: bought or being bought, and not burned yet. */
+  readonly burning?: boolean
   ranked(): Ranked[]
   /** A wallet's latest market buys, oldest first (at most the last 8). Live mode reads them from the trade ledger. */
   buysOf(wallet: string): readonly { at: number; sol: number }[]

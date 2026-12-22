@@ -5,13 +5,14 @@ import { splitFees, splitPot } from '@/engine/payout'
 import type { Rules } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { rank, type Ranked } from '@/engine/ranking'
-import { roundAt, roundEnd, roundMs } from './clock'
+import { firstRoundStart, roundAt, roundEnd } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
 import { matureLots, withMatured } from './mature'
 import { isWallet } from './parse'
 import { neverSent } from './practice'
 import { closingPrice } from './prices'
 import { FINAL_STATUSES, type LiveStore, type RoundDoc, type RoundStatus } from './store'
+import { changeOf, clockNow, type Clock } from './vote'
 
 /**
  * What the site shows for the live token, in one response. The browser polls
@@ -59,6 +60,8 @@ export interface LiveSnapshot {
   serverNow: number
   start: number
   rules: Rules
+  /** What takes the place of `start` and `rules` at `at`, once a vote has decided it, so every browser switches at 0:00 by itself. */
+  next?: Clock & { at: number }
   /** SOL the next payout would split: claimed fees carried in the wallet, plus fees not yet claimed, all less the burn share. */
   pot: number
   /** Last trade price, for showing. */
@@ -85,6 +88,10 @@ export interface LiveSnapshot {
   feesSol: number
   burnSpentSol: number
   burnOwedSol: number
+  /** What has to be set aside before a buyback. */
+  minBurnSol?: number
+  /** A buyback is on its way: bought or being bought, and not burned yet. */
+  burning?: true
   holderCount: number
   /** The deepest holders, by the board's order at serverNow. */
   holders: Holder[]
@@ -95,6 +102,8 @@ export interface LiveSnapshot {
   /** Latest buys of the first few holders on the board, and of recent winners. */
   buys: Record<string, BuyMark[]>
   payouts: 'on' | 'paused'
+  /** SOL a pot must hold to be paid out. */
+  minPot: number
   historyDone: boolean
   /** A practice run's one real payout, once the chain confirmed it. */
   testPay?: { round: number; sol: number; sig: string; wallets: number }
@@ -120,6 +129,8 @@ export interface SnapshotInput {
   rules: Rules
   now: number
   payoutsOn: boolean
+  minPot?: number
+  minBurnSol?: number
   /** Wallets never shown or paid: the payout and platform wallets, the coin's creator and any the operator excluded. */
   exclude: readonly string[]
   /** Every holder, when the caller keeps them cached; read from the store otherwise. */
@@ -203,6 +214,7 @@ export function toResult(d: RoundDoc): LiveResult {
     sig: paid && !neverSent(d.tx?.sig) ? (d.tx?.sig ?? null) : null,
     ...(d.practice ? { practice: d.practice } : {}),
     receipt: d.receipt ?? null,
+    ...(d.ran ? { ran: d.ran } : {}),
   }
 }
 
@@ -221,9 +233,11 @@ export function standOf(s: Standing, wallet: string): WalletAnswer {
 }
 
 export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Promise<Standing> {
-  const { rules, now } = input
-  const meta = await store.meta(Math.floor(now / roundMs(rules.roundMinutes)) * roundMs(rules.roundMinutes), rules.roundMinutes)
-  const round = roundAt(now, meta.start, rules.roundMinutes)
+  const { now } = input
+  const meta = await store.meta(firstRoundStart(now, input.rules.roundMinutes), input.rules.roundMinutes)
+  const { rules, start } = clockNow(input.rules, meta, now)
+  const change = changeOf(input.rules, meta)
+  const round = roundAt(now, start, rules.roundMinutes)
 
   const [given, docs, close, latest, prices] = await Promise.all([
     input.holders ?? store.holders(),
@@ -263,7 +277,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   // A past winner can be looked into on the chart, so its buys come along too.
   for (const r of results) for (const w of r.practice?.winners ?? r.winners) buys[w.wallet] ??= marksOf(byWallet.get(w.wallet))
   const open = docs.find(d => !FINAL_STATUSES.has(d.status) && d.endsAt <= now)
-  const due = roundEnd(round - 1, meta.start, rules.roundMinutes)
+  const due = roundEnd(round - 1, start, rules.roundMinutes)
   const stage =
     open && (open.status === 'settling' || open.status === 'sending')
       ? { round: open.round, status: open.status, sig: neverSent(open.tx?.sig) ? null : (open.tx?.sig ?? null) }
@@ -276,8 +290,9 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     v: 1,
     mint: input.mint,
     serverNow: now,
-    start: meta.start,
+    start,
     rules,
+    ...(change && now < change.at ? { next: { at: change.at, start: change.start, rules: change.rules } } : {}),
     pot,
     price,
     closePrice,
@@ -292,6 +307,9 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     feesSol: sig((meta.feesSol ?? 0) + pending.pot + pending.burn),
     burnSpentSol: sig(meta.burnSpentSol ?? 0),
     burnOwedSol: sig(meta.burnOwedSol + pending.burn),
+    minBurnSol: input.minBurnSol,
+    // A crumb left over from rounding isn't a burn in progress.
+    ...(meta.burn || meta.unburnedTokens > 1 ? { burning: true as const } : {}),
     holderCount,
     holders: board.map(r => toHolder(byWallet.get(r.holder.wallet) ?? (r.holder as StoredHolder), freshFrom)),
     counts,
@@ -299,6 +317,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     trades: latest.map(t => ({ id: t.id.slice(-14), at: t.at, wallet: t.wallet, side: t.kind as 'buy' | 'sell', sol: sig(t.sol) })),
     buys,
     payouts: input.payoutsOn ? 'on' : 'paused',
+    minPot: input.minPot ?? 0,
     historyDone: meta.historyDone,
     ...(meta.testPay?.state === 'paid'
       ? { testPay: { round: meta.testPay.round, sol: sig(meta.testPay.winners.reduce((t, w) => t + w.lamports, 0) / 1e9), sig: meta.testPay.tx.sig, wallets: meta.testPay.winners.length } }

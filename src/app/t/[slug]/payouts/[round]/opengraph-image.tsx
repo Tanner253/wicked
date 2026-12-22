@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og'
 import { connection } from 'next/server'
 import { findListed } from '@/data/tokens'
 import { tokenRules } from '@/data/token-rules'
+import { rulesWith } from '@/engine/ballot'
 import { demoRound } from '@/demo/rounds'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { liveRound } from '@/live/server'
@@ -75,7 +76,7 @@ export default async function RoundCard({ params }: { params: Promise<{ slug: st
               {/* The left column fits about 40 mono characters: the cap note gets its own line. */}
               <div style={{ display: 'flex', flexDirection: 'column', marginTop: 22, fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>
                 <span>{`pot ${sol(r.potBefore)} SOL · ${r.winners.length} ${PRACTICE_RUN ? 'picked' : 'paid'} · burn ${sol(r.split.burn)} SOL`}</span>
-                {capOf(r.potBefore, r.winners, tokenRules(token)).capped[0] && (
+                {capOf(r.potBefore, r.winners, rulesWith(tokenRules(token), r.ran)).capped[0] && (
                   <span style={{ marginTop: 6, color: OG.amber }}>1st capped at what it was down</span>
                 )}
               </div>
