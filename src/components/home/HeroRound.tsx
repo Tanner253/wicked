@@ -57,7 +57,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
         <p className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">{!m ? 'The round under way' : busy ? `Round ${m.round - 1} is over` : `Round ${m.round} ${paysOrEnds(m)} in`}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
           <p className={`display text-5xl leading-none font-semibold tabular lg:text-[3.4rem] ${m && !busy && m.displayMsLeft <= 60_000 ? 'text-red-text' : 'text-amber'}`}>
-            {!m ? '–:––' : busy ? <span className="text-2xl lg:text-3xl">Checking who gets paid</span> : clock(m.displayMsLeft)}
+            {!m ? '–' : busy ? <span className="text-2xl lg:text-3xl">Checking who gets paid</span> : clock(m.displayMsLeft)}
           </p>
           <p className="text-[15px] leading-snug text-ink-2">
             <span className="block">

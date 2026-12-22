@@ -1,0 +1,17 @@
+.tape { --n: 32; position: relative; height: 164px; overflow: hidden; }
+@media (min-width: 640px) { .tape { --n: 60; } }
+.tape::before { content: ""; position: absolute; inset: 88px 0 auto; height: 1px; background: var(--color-line-strong); }
+.tape-lane { position: absolute; inset: 0 10px 0 0; }
+.tape-slot { position: absolute; top: 0; bottom: 0; right: calc(var(--i) * 100% / var(--n)); width: calc(100% / var(--n)); transition: right 0.26s cubic-bezier(0.3, 0, 0.2, 1); }
+.tape-candle { position: absolute; left: 50%; width: calc(100% - 3px); max-width: 14px; translate: -50% 0; animation: tape-grow 0.3s cubic-bezier(0.2, 1.7, 0.4, 1); }
+.tape-candle.buy { bottom: 76px; transform-origin: 50% 100%; background: var(--color-mint); }
+.tape-candle.sell { top: 89px; transform-origin: 50% 0; background: var(--color-red); }
+.tape-label { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; }
+.tape-man { position: absolute; left: 50%; bottom: 76px; width: 17px; height: 34px; translate: -50% 0; transition: transform 0.22s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.tape-man > svg { display: block; animation: tape-hop 0.36s linear; }
+@keyframes tape-grow { from { transform: scaleY(0); } }
+@keyframes tape-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-10px); animation-timing-function: ease-in; } }
+@media (prefers-reduced-motion: reduce) {
+  .tape-slot, .tape-man { transition: none; }
+  .tape-candle, .tape-man > svg { animation: none; }
+}

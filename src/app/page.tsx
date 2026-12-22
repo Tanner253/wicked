@@ -6,6 +6,7 @@ import { HeroLive } from '@/components/home/HeroLive'
 import { HeroFuse, HeroNumbers } from '@/components/home/HeroRound'
 import { NotPaidYet } from '@/components/home/NotPaidYet'
 import { Scenario } from '@/components/home/Scenario'
+import { TradeTape } from '@/components/home/TradeTape'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { WICK_FEE_BURN_PCT } from '@/engine/listing'
@@ -92,6 +93,7 @@ export default async function Home() {
           <Scenario />
         </section>
 
+        {LAUNCHED && <TradeTape />}
         <NotPaidYet />
 
         <section aria-labelledby="how-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
@@ -166,10 +168,7 @@ export default async function Home() {
             <PlatformStats />
           </div>
 
-          <h3 className="mt-14 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Paying out next</h3>
-          <div className="mt-4">
-            <FeaturedTokens />
-          </div>
+          <FeaturedTokens />
 
           <div className="mt-14 grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
             <HeroLive />

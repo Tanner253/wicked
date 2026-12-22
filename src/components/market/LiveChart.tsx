@@ -8,6 +8,7 @@ import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
 import { blockedBy, whyShort, paysOrEnds } from '@/lib/why'
 import { PRACTICE_RUN } from '@/live/public'
+import { TradePops } from './TradePops'
 
 /** The wallet the chart is explaining. */
 export interface Focus {
@@ -151,11 +152,11 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const chips = labelled(buys, narrow ? 1 : 3)
   // The highest price in view.
   const [tx, ty] = pts.reduce((best, p) => (p[1] < best[1] ? p : best), pts[0])
-  const traded = !round && market.trades[0] != null && now - market.trades[0].at < 4_000 ? market.trades[0] : null
 
   const ends = market.results.filter(r => r.at > from && r.at < to)
   const gap = ends.length > 1 ? (roundMin * MIN * plotW) / (to - from) : plotW
   const roomy = gap > 96
+  const gets = focus?.getsSol != null && focus.getsSol > 0 ? `${round ? (PRACTICE_RUN || round.practice ? 'would get' : 'got') : '#' + focus.place} ${money.fmt(focus.getsSol)}` : null
 
   // Everyone a round paid, on the price line where it ended: the winner that got the most on the line, the others stacked above it (below it near the top edge).
   const most = Math.max(0, ...ends.flatMap(r => winnersOf(r).map(w => w.sol)))
@@ -260,13 +261,15 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               const rx = x(r.at)
               const on = round?.round === r.round
               const paid = winnersOf(r)
-              const text = paid.length ? `${on || roomy ? `R${r.round} ` : ''}${money.fmt(paid.reduce((s, w) => s + w.sol, 0))}` : `R${r.round} –`
+              const text = paid.length ? `R${r.round} ${money.fmt(paid.reduce((s, w) => s + w.sol, 0))}` : `R${r.round} –`
+              // A tag that would run under what the wallet in focus gets is a dot, like in a tight row.
+              const tag = on || (roomy && rx + chipWidth(text) / 2 < plotW - (gets && !round ? chipWidth(gets) + 4 : 0))
               return (
                 <g key={r.round}>
                   <line x1={rx} x2={rx} y1={TOP} y2={floor + 4} className={on ? 'stroke-amber' : 'stroke-amber/45'} strokeWidth={on ? 1.5 : 1} strokeDasharray={on ? undefined : '2 5'} />
                   <Press label={`Look into round ${r.round}`} onPress={() => onRound(on ? null : r.round)}>
                     <rect x={rx - Math.max(14, Math.min(gap / 2, 48))} y={floor} width={Math.max(28, Math.min(gap, 96))} height={26} className="fill-transparent" />
-                    {on || roomy ? (
+                    {tag ? (
                       <Chip x={rx} y={floor + 4} W={plotW} text={text} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
                     ) : (
                       <circle cx={rx} cy={floor + 12} r={paid.length ? 5 : 3} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
@@ -338,15 +341,15 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
             ))}
 
             {/* Now, or the payout being looked into. */}
-            {traded && <circle key={traded.id} cx={nx} cy={ny} r={7} className={`svg-burst fill-none ${traded.side === 'buy' ? 'stroke-mint' : 'stroke-red'}`} strokeWidth={2} pointerEvents="none" />}
+            {!round && <TradePops market={market} x={nx} y={ny} up={ny - 4} down={floor - ny} fmt={money.fmt} />}
             {!round && <circle cx={nx} cy={ny} r={4} className="fill-ink stroke-abyss" strokeWidth={2} pointerEvents="none" />}
-            {focus?.getsSol != null && focus.getsSol > 0 && (
+            {gets && (
               <g pointerEvents="none">
                 <Chip
                   x={round ? x(round.at) : plotW}
                   y={round ? TOP - 26 : floor + 4}
                   W={plotW}
-                  text={`${round ? (PRACTICE_RUN || round.practice ? 'would get' : 'got') : '#' + focus.place} ${money.fmt(focus.getsSol)}`}
+                  text={gets}
                   className="fill-amber"
                 />
               </g>
@@ -464,8 +467,10 @@ function timeTicks(from: number, end: number, now: number, plotW: number, narrow
   return out.filter(t => t.x > 24 && t.x < plotW - 44)
 }
 
+const chipWidth = (text: string) => Math.round(text.length * CHAR + 12)
+
 function Chip({ x, y, text, className, W }: { x: number; y: number; text: string; className: string; W: number }) {
-  const w = Math.round(text.length * CHAR + 12)
+  const w = chipWidth(text)
   const left = Math.min(Math.max(x - w / 2, 0), W - w)
   return (
     <g transform={`translate(${left.toFixed(1)} ${y.toFixed(1)})`}>

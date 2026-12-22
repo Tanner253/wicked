@@ -12,24 +12,28 @@ import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
-import { PRACTICE_RUN } from '@/live/public'
+import { LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
-/** Three live listings: the platform token, then whichever pay out soonest. */
+/** Three live listings: the platform token, then whichever pay out soonest. With only one token its own board, just below, says it all. */
 export function FeaturedTokens() {
   const listings = useListings()
-  if (!listings) return <div className="h-64 animate-pulse rounded-2xl bg-deep/60" />
+  if (LAUNCHED && (!listings || listings.length < 2)) return null
+  if (!listings) return <div className="mt-14 h-64 animate-pulse rounded-2xl bg-deep/60" />
   const [platform, ...rest] = listings
   // The platform token has its own board just below, so the cards show the next three to pay.
   const picks = rest.length ? [...rest].sort((a, b) => a.market.msLeft - b.market.msLeft).slice(0, 3) : [platform]
 
   return (
-    <ul className={`grid divide-y divide-line border-y border-line md:divide-x md:divide-y-0 ${picks.length > 1 ? 'md:grid-cols-3' : ''}`}>
-      {picks.map(l => (
-        <li key={l.token.slug}>
-          <TokenTile listing={l} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <h3 className="mt-14 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Paying out next</h3>
+      <ul className={`mt-4 grid divide-y divide-line border-y border-line md:divide-x md:divide-y-0 ${picks.length > 1 ? 'md:grid-cols-3' : ''}`}>
+        {picks.map(l => (
+          <li key={l.token.slug}>
+            <TokenTile listing={l} />
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
