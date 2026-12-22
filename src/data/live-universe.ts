@@ -1,4 +1,5 @@
 import { rank, type Ranked } from '@/engine/ranking'
+import type { Blocked } from '@/lib/why'
 import { roundAt, roundEnd, roundMs } from '@/live/clock'
 import { LIVE_TOKEN } from '@/live/public'
 import type { LiveResult, LiveSnapshot } from '@/live/snapshot'
@@ -49,6 +50,7 @@ export class LiveMarket implements MarketView {
   readonly youAddress = null
   readonly holderCount: number
   readonly counts: { qualify: number; holding: number; profit: number }
+  readonly blocked?: Blocked
   private rankedAt = -1
   private rankedRows: Ranked[] = []
 
@@ -72,6 +74,7 @@ export class LiveMarket implements MarketView {
     this.burnOwedSol = snap.burnOwedSol
     this.holderCount = snap.holderCount
     this.counts = snap.counts
+    this.blocked = snap.blocked
   }
 
   get now(): number {

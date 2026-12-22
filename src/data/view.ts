@@ -2,6 +2,7 @@ import { TOKEN_SUPPLY } from '@/demo/tokens'
 import type { FeedItem, PersonaKey, RoundResult } from '@/demo/market'
 import type { Ranked } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
+import type { Blocked } from '@/lib/why'
 import type { Side } from '@/engine/types'
 
 export type { FeedItem, RoundResult, PaidWinner } from '@/demo/market'
@@ -76,6 +77,8 @@ export interface MarketView {
   readonly holderCount?: number
   /** Board counts over every holder, when ranked() returns only the top of the board. */
   readonly counts?: { qualify: number; holding: number; profit: number }
+  /** Wallets that aren't in line, by the rule that keeps them out, over every holder there ever was. */
+  readonly blocked?: Blocked
 }
 
 /** Tokens that exist now. */

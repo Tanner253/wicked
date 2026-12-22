@@ -10,6 +10,7 @@ import { useWallet, WalletCard } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
 import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
+import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
 import { marketCap, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
@@ -148,7 +149,10 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
               If the round ended now
             </h2>
             {inLine.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-3">Nobody qualifies yet. The pot rolls over unless someone does by 0:00.</p>
+              <>
+                <p className="mt-2 text-sm text-ink-2">Nobody qualifies right now. Unless someone does by 0:00, nothing is paid and the whole pot carries over. Here is why:</p>
+                <WhyNobody market={market} className="mt-3" />
+              </>
             ) : (
               <ol className="mt-2 divide-y divide-line border-y border-line">
                 {inLine.map((r, i) => (

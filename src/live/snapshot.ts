@@ -5,6 +5,7 @@ import { splitFees, splitPot } from '@/engine/payout'
 import type { Rules } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { rank, type Ranked } from '@/engine/ranking'
+import { blockedBy, type Blocked } from '@/lib/why'
 import { firstRoundStart, roundAt, roundEnd } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
 import { matureLots, withMatured } from './mature'
@@ -97,6 +98,8 @@ export interface LiveSnapshot {
   holders: Holder[]
   /** Counted over every holder, not only the ones sent. */
   counts: { qualify: number; holding: number; profit: number }
+  /** Every wallet that ever held the coin and isn't in line, by the first rule it doesn't meet. */
+  blocked: Blocked
   /** The latest buys and sells, newest first. */
   trades: TradeMark[]
   /** Latest buys of the first few holders on the board, and of recent winners. */
@@ -268,6 +271,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     holding: holding.filter(r => r.verdict.checks.find(c => !c.ok)?.id === 'held').length,
     profit: holding.filter(r => (r.verdict.drawdownPct ?? 0) > 0).length,
   }
+  const blocked = blockedBy(everyone)
   const board = everyone.slice(0, BOARD)
   const byWallet = new Map(stored.map(h => [h.wallet, h]))
   const buys: Record<string, BuyMark[]> = {}
@@ -313,6 +317,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     holderCount,
     holders: board.map(r => toHolder(byWallet.get(r.holder.wallet) ?? (r.holder as StoredHolder), freshFrom)),
     counts,
+    blocked,
     // Trade ids are `signature:n`: the end of one is enough to tell sixty trades apart.
     trades: latest.map(t => ({ id: t.id.slice(-14), at: t.at, wallet: t.wallet, side: t.kind as 'buy' | 'sell', sol: sig(t.sol) })),
     buys,

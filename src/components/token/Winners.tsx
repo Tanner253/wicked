@@ -5,6 +5,7 @@ import { PlatformStats } from '@/components/home/LiveSections'
 import { CoinArt } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
+import { WhyNobody } from './WhyNobody'
 import { FEATURED_SLUG } from '@/data/tokens'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct, shortAddress } from '@/lib/format'
@@ -43,6 +44,10 @@ export function Winners() {
   }
   const most = [...byWallet.values()].sort((a, b) => b.sol - a.sol).slice(0, 10)
 
+  const own = listings.find(l => l.token.slug === FEATURED_SLUG)?.market
+  const rules = own?.rules
+  const inLine = own ? (own.counts?.qualify ?? own.ranked().filter(r => r.verdict.eligible).length) : 0
+
   return (
     <div className="grid gap-16">
       <div>
@@ -50,14 +55,33 @@ export function Winners() {
         <PlatformStats />
       </div>
       {all.length === 0 && (
-        <div className="border-y border-line py-10">
-          <h2 className="display text-2xl font-semibold sm:text-3xl">The first payout will land here.</h2>
-          <p className="mt-3 max-w-xl text-ink-2">
-            {m.fmt(listings.reduce((sum, l) => sum + l.market.pot, 0))} is waiting. It goes out when a round ends and a holder qualifies, with the transaction to check it.
-          </p>
-          <Link href={`/t/${FEATURED_SLUG}`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
-            See if you qualify →
-          </Link>
+        <div className="grid gap-10 border-y border-line py-10 md:grid-cols-2">
+          <div>
+            <h2 className="display text-2xl font-semibold sm:text-3xl">Why nobody has been paid yet</h2>
+            <p className="mt-3 max-w-xl text-ink-2">
+              Nothing is lost: {m.fmt(listings.reduce((sum, l) => sum + l.market.pot, 0))} is waiting in the pot. A round pays when a holder meets every rule at 0:00. If nobody does, the whole pot
+              carries over and keeps growing.
+            </p>
+            {rules && (
+              <p className="mt-3 max-w-xl text-ink-2">
+                To be paid you must have bought, held for {rules.minHoldMinutes} minutes, never sold, and be down at least {rules.minLossSol} SOL when the round ends.
+              </p>
+            )}
+            {inLine > 0 && (
+              <p className="mt-3 max-w-xl font-semibold text-mint">
+                {inLine === 1 ? '1 wallet qualifies' : `${inLine} wallets qualify`} right now. If that holds until 0:00, this round pays.
+              </p>
+            )}
+            <Link href={`/t/${FEATURED_SLUG}`} className="mt-5 inline-block font-semibold text-accent-text hover:underline">
+              See if you qualify →
+            </Link>
+          </div>
+          {own && (
+            <div>
+              <h3 className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">Every wallet that isn’t in line right now</h3>
+              <WhyNobody market={own} className="mt-3" />
+            </div>
+          )}
         </div>
       )}
       <div className={all.length ? 'grid gap-12 lg:grid-cols-3' : 'hidden'}>
