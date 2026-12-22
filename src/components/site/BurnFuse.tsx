@@ -69,7 +69,8 @@ function Address({ mint }: { mint: string }) {
  */
 export function BurnFuse() {
   const listings = useListings()
-  const tally = listings && burnTally(listings.map(l => l.market), PRACTICE_RUN)
+  const wick = LAUNCHED ? listings?.find(l => l.token.slug === LIVE_TOKEN!.slug)?.market : undefined
+  const tally = listings && burnTally(listings.map(l => l.market), PRACTICE_RUN, wick)
   const min = listings?.find(l => l.market.minBurnSol)?.market.minBurnSol ?? null
 
   const root = useRef<HTMLDivElement>(null)

@@ -297,7 +297,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     price,
     closePrice,
     startPrice: meta.firstPrice ?? price,
-    ...(meta.supply ? { supply: sig(meta.supply.tokens) } : {}),
+    ...(meta.supply ? { supply: Math.round(meta.supply.tokens) } : {}),
     prices,
     results,
     stage,

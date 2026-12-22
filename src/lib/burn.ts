@@ -1,7 +1,8 @@
-import type { MarketView } from '@/data/view'
+import { supplyOf, type MarketView } from '@/data/view'
+import { TOKEN_SUPPLY } from '@/demo/tokens'
 
 export interface BurnTally {
-  /** $WICK burned for good, over every listing. */
+  /** $WICK burned for good, by anybody. */
   tokens: number
   /** SOL set aside for burning $WICK, spent or not. */
   sol: number
@@ -18,8 +19,12 @@ type Burning = Pick<MarketView, 'burnedTokens' | 'burnSpentSol' | 'burnOwedSol' 
 /**
  * What every listing has done to $WICK's supply, together. A practice run buys
  * nothing, so there each full buyback's worth of SOL counts as a pretend burn.
+ *
+ * `wick` is $WICK's own market. Holders and the team burn some too, and all of
+ * it is missing from its supply, ours included: whichever shows more is right,
+ * as the supply is read a little later than our own burns are booked.
  */
-export function burnTally(markets: readonly Burning[], practice: boolean): BurnTally {
+export function burnTally(markets: readonly Burning[], practice: boolean, wick?: Pick<MarketView, 'supply'>): BurnTally {
   let [tokens, sol, burnedSol, fuse, pretend] = [0, 0, 0, 0, 0]
   for (const m of markets) {
     tokens += m.burnedTokens
@@ -34,6 +39,7 @@ export function burnTally(markets: readonly Burning[], practice: boolean): BurnT
     }
     fuse = Math.max(fuse, m.burning ? 1 : practice ? full % 1 : Math.min(1, full))
   }
+  if (wick) tokens = Math.max(tokens, TOKEN_SUPPLY - supplyOf(wick))
   return { tokens, sol, burnedSol, fuse, mark: practice ? pretend : tokens }
 }
 

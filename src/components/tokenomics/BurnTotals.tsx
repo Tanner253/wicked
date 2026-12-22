@@ -2,15 +2,17 @@
 
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { useListings } from '@/data/hooks'
+import { burnTally } from '@/lib/burn'
 import { compact } from '@/lib/format'
+import { LIVE_TOKEN } from '@/live/public'
 
 /** What the live coin has done so far. Live mode only: the demo has nothing on-chain to report. */
 export function BurnTotals() {
   const listings = useListings()
   const m = useMoney()
-  const sum = (of: 'feesSol' | 'burnSpentSol' | 'burnOwedSol' | 'paidOutSol' | 'burnedTokens') => (listings ? listings.reduce((s, l) => s + l.market[of], 0) : null)
+  const sum = (of: 'feesSol' | 'burnSpentSol' | 'burnOwedSol' | 'paidOutSol') => (listings ? listings.reduce((s, l) => s + l.market[of], 0) : null)
   const amount = (n: number | null) => (n == null ? '–' : m.fmt(n))
-  const burned = sum('burnedTokens')
+  const burned = listings && burnTally(listings.map(l => l.market), false, listings.find(l => l.token.slug === LIVE_TOKEN?.slug)?.market).tokens
   const items: [string, string][] = [
     ['Fees received', amount(sum('feesSol'))],
     ['Paid to holders', amount(sum('paidOutSol'))],

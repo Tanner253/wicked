@@ -77,8 +77,8 @@ export interface BackfillReport {
 }
 
 const PAGE = 1000
-/** Burns are rare and only move the market cap a little, so the supply is read this often. */
-const SUPPLY_EVERY_MS = 10 * 60_000
+/** Anybody can burn, and the header counts it, so the supply is read about once a minute. */
+const SUPPLY_EVERY_MS = 55_000
 /** How far back the forward walker lists before handing the rest to the history walker. */
 const FORWARD_PAGES = 20
 /** A listed transaction still missing after this long was dropped by the chain, not delayed by the RPC. */

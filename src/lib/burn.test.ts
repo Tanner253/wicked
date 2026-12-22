@@ -22,6 +22,13 @@ describe('burnTally', () => {
     expect(at(0.25).fuse).toBeCloseTo(0.25)
     expect(at(0.25)).toMatchObject({ tokens: 0, sol: 0.25, burnedSol: 0.2 })
   })
+  it('counts what anybody else burned: it is gone from the supply', () => {
+    const own = market({ burnedTokens: 1_000 })
+    expect(burnTally([own], false, { supply: 997_074_151 })).toMatchObject({ tokens: 2_925_849, mark: 2_925_849 })
+    // Our own burn is booked before the supply is read again.
+    expect(burnTally([own], false, { supply: 1_000_000_000 }).tokens).toBe(1_000)
+    expect(burnTally([own], false, {}).tokens).toBe(1_000)
+  })
   it('leaves out a market that never buys, but not what it set aside', () => {
     expect(burnTally([market({ burnOwedSol: 0.19, minBurnSol: undefined })], false)).toEqual({ tokens: 0, sol: 0.19, burnedSol: 0, fuse: 0, mark: 0 })
   })
