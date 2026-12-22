@@ -14,7 +14,8 @@ import { FakeChain, FakeRpc, testStores } from './testing'
 
 const MIN = 60_000
 const START = firstRoundStart(1_800_000_000_000, 15)
-const AFTER_ROUND = (n: number) => START + n * 15 * MIN + 2_000
+const END = (n: number) => START + n * 15 * MIN
+const AFTER_ROUND = (n: number) => END(n) + 2_000
 const PRICE = 0.00001
 /** The ledger is known to reach well past every round here, unless a test says otherwise. */
 const INGESTED = START + 24 * 60 * MIN
@@ -476,6 +477,31 @@ describe(`settleDue (${name})`, () => {
     expect(m.burnOwedSol).toBeCloseTo(owed + 0.075, 9)
   })
 
+  it('claims between rounds once enough is waiting, and the round then pays from the full pot', async () => {
+    const store = await seeded()
+    const chain = new FakeChain()
+    await settleDue(deps(store, chain, AFTER_ROUND(1)))
+    const { potSol: pot, burnOwedSol: owed } = await store.meta(START)
+    chain.claimable = 0.5
+    const between = (ms: number, over = {}) => finishClaim({ ...deps(store, chain, AFTER_ROUND(1) + ms), ...over })
+    // Too little to be worth a transaction.
+    await store.setMeta({ pendingFeesSol: 0.049 })
+    expect(await between(3 * MIN)).toEqual([])
+    await store.setMeta({ pendingFeesSol: 0.5 })
+    // Not with payouts off, not just before a round ends, and not while an ended round still has to be paid.
+    expect(await between(3 * MIN, { config: { ...CONFIG, payoutsEnabled: false } })).toEqual([])
+    expect(await finishClaim(deps(store, chain, END(2) - 80_000))).toEqual([])
+    expect(await finishClaim(deps(store, chain, END(2) + 1_000))).toEqual([])
+    expect((await store.meta(START)).potSol).toBe(pot)
+    // Two servers at once claim once.
+    await Promise.all([between(4 * MIN), between(4 * MIN)])
+    const m = await store.meta(START)
+    expect(m).toMatchObject({ claim: null, pendingFeesSol: 0, potSol: expect.closeTo(pot + 0.425, 9), burnOwedSol: expect.closeTo(owed + 0.075, 9) })
+    chain.claimable = 0
+    await settleDue(deps(store, chain, AFTER_ROUND(2)))
+    expect((await store.round(2))!.potBefore).toBeCloseTo(pot + 0.425, 9)
+  })
+
   it('records why fees cannot be claimed, still pays, and clears it once they can', async () => {
     const store = await seeded()
     const chain = new FakeChain()
@@ -913,6 +939,8 @@ describe(`crashes and bad answers (${name})`, () => {
       for (let r = 1; r <= 6; r++) {
         for (let t = 0; t < 10; t++) {
           const at = AFTER_ROUND(r) + 20_000 + t * 40_000
+          // Fees keep coming in, so claims between rounds go out too.
+          await store.setMeta({ pendingFeesSol: 0.3 })
           await Promise.all([settleDue(deps(dying, chain, at)), settleDue(deps(dying, chain, at)), finishClaim(deps(dying, chain, at))].map(p => p.catch(() => undefined)))
         }
       }

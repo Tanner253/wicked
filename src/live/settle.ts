@@ -137,6 +137,10 @@ const AUDIT_WAIT_MS = 6 * 60_000
 const STUCK_WAIT_MS = 60_000
 /** Payouts signed for one round before it is given up, if the chain keeps refusing them. */
 const MAX_ATTEMPTS = 3
+/** SOL of waiting fees worth a claim between rounds: thousands of times what the claim costs. */
+const CLAIM_BETWEEN_SOL = 0.05
+/** None is started this close to a round's end, so none is on its way when the round makes its own. */
+const CLAIM_QUIET_MS = 90_000
 /** Counted claims to remember. A round held back on a busy coin has sent up to 24. */
 const CLAIMS_REMEMBERED = 100
 /** Past this, an unpaid round is given up and its pot carries over. */
@@ -559,12 +563,24 @@ async function claimFees({ store, rules }: SettleDeps, chain: Chain, start: numb
   if (fault !== (m.claimError ?? null)) await store.setMeta({ claimError: fault })
 }
 
-/** Finishes a fee claim an earlier run left unsettled, so its SOL doesn't wait for the next round. */
+/**
+ * Between rounds: finishes a fee claim an earlier run left unsettled, or claims
+ * what has come in since once that is worth it, so the payout wallet really
+ * holds the pot the site shows. A round that ended makes its own claim.
+ */
 export async function finishClaim(d: SettleDeps): Promise<string[]> {
   const notes: string[] = []
-  const start = firstRoundStart(d.now?.() ?? Date.now(), d.rules.roundMinutes)
-  const { claim } = await d.store.meta(start)
-  if (claim && d.chain) await resolveClaim(d.store, d.chain, d.rules, start, claim, notes)
+  const now = d.now?.() ?? Date.now()
+  const start = firstRoundStart(now, d.rules.roundMinutes)
+  const m = await d.store.meta(start)
+  if (!d.chain) return notes
+  if (m.claim) await resolveClaim(d.store, d.chain, d.rules, start, m.claim, notes)
+  else if (d.config.payoutsEnabled && m.pendingFeesSol >= CLAIM_BETWEEN_SOL) {
+    const clock = clockNow(d.rules, m, now)
+    const due = lastEndedRound(now, clock.start, clock.rules.roundMinutes)
+    const left = roundEnd(due + 1, clock.start, clock.rules.roundMinutes) - now
+    if (m.lastSettledRound >= due && left > CLAIM_QUIET_MS) await claimFees(d, d.chain, start, now, notes)
+  }
   return notes
 }
 
@@ -581,7 +597,8 @@ async function resolveClaim(store: LiveStore, chain: Chain, rules: Rules, start:
     const counted = [tx.sig, ...(claimedSigs ?? [])].slice(0, CLAIMS_REMEMBERED)
     // The burn share is set aside in the same step that counts the claim, so neither can happen without the other.
     const credit = creditOf(sol, rules)
-    if (await store.applyMeta({ claimSig: tx.sig }, credit, { claim: null, claimedSigs: counted })) notes.push(`claimed ${sol} SOL of creator fees, ${credit.burnOwedSol} of it set aside to burn`)
+    // What was waiting is in the pot now. Read again a little later, or a node that lags would show it twice.
+    if (await store.applyMeta({ claimSig: tx.sig }, credit, { claim: null, claimedSigs: counted, pendingFeesSol: 0, pendingFeesAt: Date.now() })) notes.push(`claimed ${sol} SOL of creator fees, ${credit.burnOwedSol} of it set aside to burn`)
   } else {
     await store.applyMeta({ claimSig: tx.sig }, {}, { claim: null })
   }
