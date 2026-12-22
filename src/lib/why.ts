@@ -1,5 +1,6 @@
 import type { MarketView } from '@/data/view'
 import type { CheckId, Rules, Verdict } from '@/engine/rules'
+import { PRACTICE_RUN } from '@/live/public'
 
 /** How many wallets each rule keeps out, each counted once, at the first rule it doesn't meet. */
 export type Blocked = Partial<Record<CheckId, number>>
@@ -23,6 +24,9 @@ export const nobodyPaidYet = (m: Pick<MarketView, 'round' | 'paidOutSol' | 'resu
 
 /** Wallets that would be in line if the round ended now. */
 export const qualifying = (m: Pick<MarketView, 'counts' | 'ranked'>): number => m.counts?.qualify ?? m.ranked().filter(r => r.verdict.eligible).length
+
+/** What 0:00 will do as things stand: with nobody in line the round only ends, and its pot carries over. */
+export const paysOrEnds = (m: Pick<MarketView, 'counts' | 'ranked'> | undefined): 'pays' | 'ends' => (PRACTICE_RUN || (m && qualifying(m) === 0) ? 'ends' : 'pays')
 
 /** Those who can still get in line come first, those who are out for good last. */
 const LINES: [CheckId, (r: Rules) => string][] = [

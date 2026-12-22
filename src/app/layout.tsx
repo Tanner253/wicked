@@ -4,7 +4,8 @@ import { DemoBar } from '@/components/site/DemoBar'
 import { Intro } from '@/components/site/Intro'
 import { LiveBar } from '@/components/site/LiveBar'
 import { PracticeStrip } from '@/components/site/PracticeStrip'
-import { IS_LIVE, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
+import { RoundShow } from '@/components/site/RoundShow'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
 import { SITE_URL } from '@/lib/site'
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           {children}
         </main>
         <SiteFooter />
+        {LAUNCHED && <RoundShow />}
       </body>
     </html>
   )

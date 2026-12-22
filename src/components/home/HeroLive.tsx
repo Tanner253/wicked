@@ -1,5 +1,6 @@
 'use client'
 
+import { paysOrEnds } from '@/lib/why'
 import Link from 'next/link'
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
@@ -53,7 +54,7 @@ export function HeroLive() {
           {(!IS_LIVE || PRACTICE_RUN) && <span className="ml-2 rounded bg-amber/15 px-1.5 py-0.5 text-[11px] text-amber">{PRACTICE_RUN ? 'practice, not ours' : 'demo'}</span>}
         </span>
         <span className="text-ink-3">
-          pays in <span className="text-sm text-amber tabular">{clock(m.displayMsLeft)}</span>
+          {paysOrEnds(m)} in <span className="text-sm text-amber tabular">{clock(m.displayMsLeft)}</span>
         </span>
       </header>
 

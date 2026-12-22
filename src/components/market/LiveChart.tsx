@@ -6,7 +6,7 @@ import { supplyOf, type MarketView, type RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
-import { blockedBy, whyShort } from '@/lib/why'
+import { blockedBy, whyShort, paysOrEnds } from '@/lib/why'
 import { PRACTICE_RUN } from '@/live/public'
 
 /** The wallet the chart is explaining. */
@@ -250,7 +250,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
                 <rect x={nx} y={TOP} width={plotW - nx} height={plotH} className="fill-amber/[0.07]" />
                 <line x1={plotW} x2={plotW} y1={TOP - 8} y2={floor} className="stroke-amber" strokeWidth={1.5} />
                 <text x={plotW - 6} y={TOP - 14} textAnchor="end" className="fill-amber text-[13px] font-semibold tabular">
-                  {PRACTICE_RUN ? 'ends' : 'pays'} in {clock(market.displayMsLeft)}
+                  {paysOrEnds(market)} in {clock(market.displayMsLeft)}
                 </text>
               </g>
             )}

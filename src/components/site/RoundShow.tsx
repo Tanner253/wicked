@@ -1,0 +1,286 @@
+'use client'
+
+import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useMoney } from '@/components/site/Money'
+import { getLiveUniverse } from '@/data/live-universe'
+import { clock, depth, ordinal, shortAddress } from '@/lib/format'
+import { myWallet, useMyWallet } from '@/lib/my-wallet'
+import { newMemory, roundView, viewKey, type RoundView } from '@/lib/round-show'
+import { CARRIED } from '@/lib/round-text'
+import { xIntent } from '@/lib/share'
+import { LIVE_TOKEN, solscanTx } from '@/live/public'
+import { BAGHOLDER } from './Bagholder'
+import './round-show.css'
+
+const PAGE = `/t/${LIVE_TOKEN?.slug}`
+
+const typing = () => {
+  const on = document.activeElement
+  return on instanceof HTMLElement && (on.matches('input, textarea, select') || on.isContentEditable)
+}
+
+/** The end of a round, over whatever page is open: the last minute, the check, and who was paid or that nobody was. */
+export function RoundShow() {
+  const [view, setView] = useState<RoundView | null>(null)
+  const memory = useRef(newMemory())
+  const look = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    const universe = getLiveUniverse()
+    let shown = ''
+    look.current = () => {
+      const market = universe.market
+      const next = market ? roundView(market, memory.current, typing(), myWallet()) : null
+      if (viewKey(next) === shown) return
+      shown = viewKey(next)
+      setView(next)
+    }
+    return universe.subscribe(() => look.current())
+  }, [])
+
+  const close = useCallback((what: string) => {
+    memory.current.closed.add(what)
+    look.current()
+  }, [])
+
+  // The big scene's picture is fetched in the last minute, so it is there at 0:00.
+  const near = view?.kind === 'last'
+  useEffect(() => {
+    if (near) for (const src of ['/brand/paid.webp', '/brand/dud-404.webp']) new Image().src = src
+  }, [near])
+
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {view ? spoken(view) : ''}
+      </p>
+      {view?.kind === 'last' && <LastMinute view={view} onClose={() => close(`band:${view.round}`)} />}
+      {view?.kind === 'check' && <Checking key={view.round} view={view} onClose={() => close(`band:${view.round}`)} />}
+      {view?.kind === 'nobody' && <Nobody key={view.result.round} view={view} onClose={() => close(`band:${view.result.round}`)} />}
+      {view?.kind === 'paid' && (view.full ? <Paid view={view} onClose={() => close(`full:${view.result.round}`)} /> : <PaidStrip view={view} onClose={() => close(`strip:${view.result.round}`)} />)}
+    </>
+  )
+}
+
+/** For a screen reader: once per part, not once a second. */
+function spoken(v: RoundView): string {
+  if (v.kind === 'last') return `Round ${v.round} ends in under a minute.`
+  if (v.kind === 'check') return `Round ${v.round} is over. Checking who gets paid.`
+  if (v.kind === 'nobody') return `Round ${v.result.round}: nobody was paid. The pot carries over.`
+  return `Round ${v.result.round} paid ${v.result.winners.length} ${v.result.winners.length === 1 ? 'wallet' : 'wallets'}.`
+}
+
+function Close({ onClose, label }: { onClose: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClose} aria-label={label} className="rs-close">
+      <svg viewBox="0 0 20 20" aria-hidden>
+        <path d="M4 4L16 16M16 4L4 16" stroke="currentColor" strokeWidth="2.4" />
+      </svg>
+    </button>
+  )
+}
+
+const TEN = 10
+
+function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last' }>; onClose: () => void }) {
+  const money = useMoney()
+  const mine = useMyWallet()
+  const { secs, inLine, more } = view
+  const place = mine ? inLine.indexOf(mine) + 1 : 0
+  const n = inLine.length + more
+  const counting = secs <= TEN
+  return (
+    <aside aria-label="The last minute of the round" className="rs-band rs-last" data-ten={counting || undefined}>
+      <span aria-hidden className="rs-fuse" style={{ transform: `scaleX(${Math.max(0, secs - 1) / 60})` }} />
+      <Link href={PAGE} className="rs-row">
+        <span className="rs-clock" aria-hidden>
+          {counting ? (
+            // Printed like the poster: violet, red, then black on top, each second a new sheet.
+            <span key={secs} className="rs-plates">
+              <i>{secs}</i>
+              <i>{secs}</i>
+              <i>{secs}</i>
+            </span>
+          ) : (
+            clock(secs * 1000)
+          )}
+        </span>
+        <span className="min-w-0">
+          <strong className="rs-lead">{money.fmt(view.pot)} in the pot</strong>
+          <span className="rs-sub">
+            {place > 0 ? (
+              <b>You’re {ordinal(place)} in line. Don’t sell.</b>
+            ) : n === 0 ? (
+              'Nobody in line. It carries over unless that changes.'
+            ) : (
+              <>
+                {n} in line: {inLine.map(shortAddress).join(', ')}
+                {more > 0 && ` and ${more} more`}
+              </>
+            )}
+          </span>
+        </span>
+      </Link>
+      <Close onClose={onClose} label="Hide until the next round" />
+    </aside>
+  )
+}
+
+function Checking({ view, onClose }: { view: Extract<RoundView, { kind: 'check' }>; onClose: () => void }) {
+  return (
+    <aside aria-label="The round is being checked" className="rs-band rs-paper">
+      <div className="rs-row">
+        <svg viewBox="0 0 90 182" aria-hidden className="rs-man">
+          <path fillRule="evenodd" d={BAGHOLDER} />
+        </svg>
+        <span className="min-w-0">
+          <strong className="rs-lead">{view.sig ? 'Payment sent.' : `Round ${view.round} is over.`}</strong>
+          <span className="rs-sub">
+            {view.sig ? (
+              <>
+                Waiting for Solana to confirm it.{' '}
+                <a href={solscanTx(view.sig)} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                  See it on Solscan ↗
+                </a>
+              </>
+            ) : (
+              <>
+                Checking the chain for who gets paid<span aria-hidden className="rs-dots" />
+              </>
+            )}
+          </span>
+        </span>
+      </div>
+      <Close onClose={onClose} label="Hide" />
+    </aside>
+  )
+}
+
+function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }>; onClose: () => void }) {
+  const money = useMoney()
+  const { result: r, before } = view
+  const rolled = !r.status || r.status === 'rollover'
+  const grew = before != null && r.potBefore > before ? r.potBefore - before : null
+  return (
+    <aside aria-label="How the round ended" className="rs-band rs-dark">
+      <div className="rs-row">
+        {/* eslint-disable-next-line @next/next/no-img-element -- already the size it is shown at */}
+        <img src="/brand/dud-404.webp" alt="" width={520} height={650} className="rs-dud" />
+        <span className="min-w-0">
+          <strong className="rs-lead">{rolled ? `Round ${r.round}: nobody qualified.` : `Round ${r.round} paid nobody.`}</strong>
+          <span className="rs-sub">
+            {rolled ? (
+              <>
+                All {money.fmt(r.potBefore)} stays in the pot
+                {grew != null && <span className="text-amber">, {money.fmt(grew)} more than last round</span>}.{' '}
+                <Link href={`${PAGE}#qualify`} className="font-semibold whitespace-nowrap text-accent-text hover:underline">
+                  Do you qualify? →
+                </Link>
+              </>
+            ) : (
+              CARRIED[r.status!]
+            )}
+          </span>
+        </span>
+      </div>
+      <Close onClose={onClose} label="Hide" />
+    </aside>
+  )
+}
+
+const SLIPS = 3
+
+function Paid({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; onClose: () => void }) {
+  const money = useMoney()
+  const mine = useMyWallet()
+  const { result: r } = view
+  const total = r.winners.reduce((s, w) => s + w.sol, 0)
+  // Yours lands last, on top.
+  const rows = [...r.winners.filter(w => w.wallet !== mine).slice(0, r.winners.some(w => w.wallet === mine) ? SLIPS - 1 : SLIPS), ...r.winners.filter(w => w.wallet === mine)]
+  const hidden = r.winners.length - rows.length
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [onClose])
+
+  return (
+    <section aria-label={`Round ${r.round} paid`} className="rs-show" onClick={onClose}>
+      <div className="rs-stage" aria-hidden>
+        <span className="rs-burst" />
+        <span className="rs-burst in" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- fetched in the last minute under this exact address */}
+        <img src="/brand/paid.webp" alt="" width={1100} height={1375} className="rs-art" />
+      </div>
+      <div className="rs-words">
+        <h2 className="rs-head">
+          Round {r.round} paid <span className="text-mint">{money.fmt(total)}</span>
+        </h2>
+        <ol className="rs-slips">
+          {rows.map((w, i) => (
+            <li key={w.wallet} className={w.wallet === mine ? 'mine' : undefined} style={{ animationDelay: `${0.55 + i * 0.28}s` }}>
+              <span className="rs-place">{ordinal(w.place)}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {w.wallet === mine ? (
+                  'You. It’s in your wallet.'
+                ) : (
+                  <>
+                    {shortAddress(w.wallet)} <span className="rs-down">{depth(w.drawdownPct)} down</span>
+                  </>
+                )}
+              </span>
+              <span className="rs-sum">+{money.fmt(w.sol)}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="rs-note">
+          {hidden > 0 && `And ${hidden} more. `}Sent straight to {r.winners.length === 1 ? 'the wallet' : 'their wallets'}. {money.fmt(r.split.burn)} more is set aside to buy and burn $WICK.
+        </p>
+        <Actions view={view} total={total} />
+      </div>
+    </section>
+  )
+}
+
+function Actions({ view, total }: { view: Extract<RoundView, { kind: 'paid' }>; total: number }) {
+  const { result: r } = view
+  const text = `Round ${r.round} on Wicked just paid ${r.winners.length} ${r.winners.length === 1 ? 'holder who was' : 'holders who were'} down: ${total.toFixed(3)} SOL, straight to ${r.winners.length === 1 ? 'the wallet' : 'their wallets'}.`
+  return (
+    <div className="rs-actions" onClick={e => e.stopPropagation()}>
+      {r.sig && (
+        <a href={solscanTx(r.sig)} target="_blank" rel="noopener noreferrer" className="rs-button main">
+          See it on Solscan ↗
+        </a>
+      )}
+      <a href={xIntent(text, `${location.origin}${PAGE}/payouts/${r.round}`)} target="_blank" rel="noopener noreferrer" className="rs-button">
+        Share on X
+      </a>
+    </div>
+  )
+}
+
+function PaidStrip({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; onClose: () => void }) {
+  const money = useMoney()
+  const mine = useMyWallet()
+  const { result: r } = view
+  const won = r.winners.find(w => w.wallet === mine)
+  const total = r.winners.reduce((s, w) => s + w.sol, 0)
+  return (
+    <aside aria-label="The round’s payout" className={`rs-band ${won ? 'rs-won' : 'rs-paper'}`}>
+      <Link href={`${PAGE}/payouts/${r.round}`} prefetch={false} className="rs-row">
+        <svg viewBox="0 0 90 182" aria-hidden className="rs-man">
+          <path fillRule="evenodd" d={BAGHOLDER} />
+        </svg>
+        <span className="min-w-0">
+          <strong className="rs-lead">{won ? `You were paid ${money.fmt(won.sol)}.` : `Round ${r.round} paid ${money.fmt(total)}.`}</strong>
+          <span className="rs-sub">
+            {won ? 'It’s in your wallet.' : `${r.winners.length} ${r.winners.length === 1 ? 'wallet that was' : 'wallets that were'} down got it in SOL.`} <b>See the round →</b>
+          </span>
+        </span>
+      </Link>
+      <Close onClose={onClose} label="Close" />
+    </aside>
+  )
+}

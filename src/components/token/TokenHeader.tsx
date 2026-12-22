@@ -10,6 +10,7 @@ import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { PRACTICE_RUN, pumpFunCoin, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
+import { paysOrEnds } from '@/lib/why'
 
 const TABS = [
   { seg: '', label: 'Live' },
@@ -44,7 +45,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
           {PRACTICE_RUN && <PracticeTag />}
           {m && (
             <Link href={base} className="ml-auto font-mono text-xs text-ink-2 hover:text-ink">
-              Round {m.round} pays in <span className="text-amber tabular">{clock(m.displayMsLeft)}</span> →
+              Round {m.round} {paysOrEnds(m)} in <span className="text-amber tabular">{clock(m.displayMsLeft)}</span> →
             </Link>
           )}
         </div>
@@ -119,7 +120,7 @@ export function TokenHeader({ token }: { token: DemoToken }) {
         <div className="px-4 sm:px-0">
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[auto_repeat(4,minmax(0,1fr))] sm:gap-x-8">
             <div className="col-span-2 sm:col-span-1 sm:pr-4">
-              <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {PRACTICE_RUN ? 'ends in' : 'pays in'}</dt>
+              <dt className="text-sm text-ink-3">Round {m?.round ?? '–'} {paysOrEnds(m)} in</dt>
               <dd className="font-mono text-4xl text-amber tabular">{m ? clock(m.displayMsLeft) : '–:––'}</dd>
               <dd className="mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
                 <span className="block h-full bg-amber transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />

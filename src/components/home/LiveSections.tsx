@@ -1,5 +1,6 @@
 'use client'
 
+import { paysOrEnds } from '@/lib/why'
 import Link from 'next/link'
 import { CoinArt } from '@/components/site/CoinArt'
 import { Money, useMoney } from '@/components/site/Money'
@@ -51,7 +52,7 @@ function TokenTile({ listing }: { listing: Listing }) {
       </div>
       <div className="mt-5 flex items-end justify-between font-mono">
         <div>
-          <p className="text-[11px] tracking-wider text-ink-3 uppercase">Round {market.round} pays in</p>
+          <p className="text-[11px] tracking-wider text-ink-3 uppercase">Round {market.round} {paysOrEnds(market)} in</p>
           <p className="text-3xl tabular">{clock(market.displayMsLeft)}</p>
         </div>
         <div className="text-right">

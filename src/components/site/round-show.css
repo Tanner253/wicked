@@ -1,0 +1,144 @@
+/*
+ * The end of a round, over the page (RoundShow.tsx): a band along the bottom
+ * for the last minute, the check and a round that paid nobody, and the whole
+ * screen for one that paid. The poster's inks, moved with transforms only.
+ */
+.rs-band {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 72px;
+  padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  animation: rs-up 0.4s cubic-bezier(0.2, 0.9, 0.2, 1.1) both;
+}
+.rs-last { background: var(--color-amber); color: var(--color-abyss); transition: min-height 0.25s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.rs-last[data-ten] { min-height: 116px; }
+.rs-paper { background: var(--color-ink); color: var(--color-abyss); border-top: 4px solid var(--color-red); }
+.rs-won { background: var(--color-mint); color: var(--color-abyss); border-top: 4px solid var(--color-ink); }
+.rs-dark { background: var(--color-abyss); color: var(--color-ink); border-top: 3px solid var(--color-ink); padding-block: 0 env(safe-area-inset-bottom); }
+
+.rs-row { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; max-width: 78rem; margin-inline: auto; }
+.rs-lead { display: block; font-family: var(--font-display); font-weight: 800; font-size: 21px; line-height: 1.1; letter-spacing: -0.02em; }
+.rs-sub { display: block; margin-top: 3px; font-size: 13px; line-height: 1.35; }
+.rs-dark .rs-row > span { padding-block: 12px; }
+.rs-dark .rs-sub { color: var(--color-ink-2); }
+.rs-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: inherit; }
+.rs-close svg { width: 16px; height: 16px; }
+.rs-close:hover { background: rgb(0 0 0 / 0.12); }
+.rs-dark .rs-close:hover { background: rgb(255 255 255 / 0.1); }
+.rs-man { flex: none; height: 54px; width: auto; fill: currentColor; }
+.rs-dud { flex: none; width: 92px; height: 104px; object-fit: cover; object-position: 50% 30%; max-width: none; }
+
+/* What is left of the minute, burning down along the top edge. */
+.rs-fuse { position: absolute; inset: 0 0 auto; height: 6px; background: var(--color-red); transform-origin: left; transition: transform 1s linear; }
+
+.rs-clock { flex: none; min-width: 88px; font-family: var(--font-display); font-weight: 800; font-size: 44px; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; text-align: center; }
+.rs-plates { position: relative; display: block; height: 92px; font-size: 104px; line-height: 92px; }
+.rs-plates > i { position: absolute; inset: 0; font-style: normal; }
+.rs-plates > i:nth-child(1) { color: var(--color-accent); transform: translate(-6px, 3px); animation: rs-violet 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.rs-plates > i:nth-child(2) { color: var(--color-red); transform: translate(6px, -2px); animation: rs-red 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) 0.04s both; }
+.rs-plates > i:nth-child(3) { animation: rs-black 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) 0.09s both; }
+
+.rs-dots::after { content: '…'; display: inline-block; overflow: hidden; vertical-align: bottom; animation: rs-dots 1.2s steps(4) infinite; width: 1em; }
+
+/* A round that paid. */
+.rs-show {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden auto;
+  display: grid;
+  grid-template: 46svh auto / minmax(0, 1fr);
+  /* The picture's own black, so its paper has no edge. */
+  background: #151515;
+  color: var(--color-ink);
+  cursor: pointer;
+  animation: rs-flood 0.12s linear both, rs-leave 0.3s ease-in 6.7s forwards;
+}
+.rs-stage { position: relative; min-height: 0; }
+.rs-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: 50% 0;
+  mask-image: linear-gradient(#000 72%, transparent);
+  animation: rs-art 0.5s cubic-bezier(0.1, 0.9, 0.2, 1) 0.16s both;
+}
+.rs-burst {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 2;
+  width: 110vmax;
+  height: 110vmax;
+  margin: -55vmax 0 0 -55vmax;
+  background: var(--color-accent);
+  clip-path: polygon(49.3% 11.1%, 54.6% 30%, 67.1% 12%, 63% 30.4%, 80.3% 20.1%, 67.4% 38.9%, 95.2% 34.9%, 71.3% 46.9%, 98.9% 55.8%, 71.6% 57.2%, 81.6% 70.3%, 65.8% 65.3%, 73.7% 80.3%, 60.9% 73.2%, 60.6% 93.2%, 49.7% 72.6%, 42% 86.9%, 42.2% 69.9%, 24.4% 83.9%, 32.4% 66.4%, 14.7% 70.6%, 26.2% 57%, 6% 55.8%, 24.1% 47.2%, 11.6% 36.5%, 32.5% 38.8%, 15% 19%, 35.6% 31.6%, 29.6% 9.2%, 45.6% 26.4%);
+  animation: rs-burst 0.62s linear both;
+}
+.rs-burst.in { background: var(--color-ink); rotate: 14deg; animation-delay: 0.05s; }
+.rs-words { position: relative; z-index: 3; width: min(100%, 34rem); margin: -36px auto 0; padding: 0 20px 20px; }
+.rs-head { font-family: var(--font-display); font-weight: 800; font-size: clamp(38px, 11vw, 76px); line-height: 0.95; letter-spacing: -0.035em; text-wrap: balance; animation: rs-slam 0.34s cubic-bezier(0.2, 1.6, 0.4, 1) 0.36s both; }
+.rs-slips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 18px; }
+.rs-slips > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  rotate: -1.2deg;
+  animation: rs-slip 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.rs-slips > li:nth-child(even) { rotate: 1deg; }
+.rs-slips > li.mine { background: var(--color-mint); font-family: var(--font-sans); font-weight: 700; font-size: 15px; }
+.rs-place { font-weight: 700; }
+.rs-down { color: #b3202e; }
+.rs-sum { font-family: var(--font-display); font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -0.02em; }
+.rs-note { margin-top: 16px; font-size: 14px; color: var(--color-ink-2); animation: rs-fade 0.3s linear 1.4s both; }
+.rs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; cursor: default; animation: rs-fade 0.3s linear 1.4s both; }
+.rs-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--color-line-strong); border-radius: 8px; font-weight: 600; }
+.rs-button.main { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+
+@media (min-width: 640px) {
+  .rs-lead { font-size: 26px; }
+  .rs-sub { font-size: 15px; }
+  .rs-clock { min-width: 124px; font-size: 52px; }
+  .rs-row { gap: 24px; padding-left: 8px; }
+}
+@media (min-width: 900px) {
+  .rs-show { grid-template: 100svh / minmax(0, 1fr) minmax(0, 1fr); }
+  .rs-words { align-self: center; margin: 0; padding: 0 32px 0 0; }
+  .rs-art { object-position: 40% 0; mask-image: linear-gradient(90deg, #000 78%, transparent); }
+}
+
+@keyframes rs-up { from { transform: translateY(110%); } }
+@keyframes rs-violet { from { transform: translate(-34px, 3px); } }
+@keyframes rs-red { from { transform: translate(34px, -2px); } }
+@keyframes rs-black { from { transform: scale(1.5); opacity: 0; } }
+@keyframes rs-dots { from { width: 0; } }
+@keyframes rs-flood { from { opacity: 0; } }
+@keyframes rs-leave { to { transform: translateY(100%); } }
+@keyframes rs-fade { from { opacity: 0; } }
+@keyframes rs-art { from { transform: scale(1.5) rotate(3deg); } }
+@keyframes rs-burst {
+  0% { transform: scale(0) rotate(-10deg); animation-timing-function: cubic-bezier(0.1, 0.8, 0.2, 1); }
+  34% { transform: scale(1.5) rotate(0); }
+  55% { transform: scale(1.55) rotate(2deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6); }
+  100% { transform: scale(0) rotate(10deg); }
+}
+@keyframes rs-slam { from { opacity: 0; transform: scale(1.7) rotate(-4deg); } }
+@keyframes rs-slip { from { opacity: 0; transform: translate(-30vw, -26vh) rotate(-24deg) scale(0.5); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-band, .rs-band *, .rs-show, .rs-show * { animation: none !important; transition: none !important; }
+  .rs-burst { display: none; }
+}
