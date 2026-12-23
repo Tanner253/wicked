@@ -25,7 +25,7 @@ const share = (part: number, whole: number) => {
 const fell = (d: Drop | null) => (d && d.pct >= 1 ? `−${Math.round(d.pct)}%` : null)
 
 /** Why a wallet isn't on the board, or null while that is being looked up. */
-function whyNot(market: MarketView, stand: ReturnType<typeof useWallet>, least: number, ticker: string): string | null {
+function whyNot(market: MarketView, stand: ReturnType<typeof useWallet>, least: number, ticker: string, listed: number | null): string | null {
   const h = stand.holder
   if (stand.state === 'loading') return null
   if (stand.state === 'error') return 'The lookup didn’t work. It tries again by itself.'
@@ -34,6 +34,7 @@ function whyNot(market: MarketView, stand: ReturnType<typeof useWallet>, least: 
   if (h.sold) return `It sold some of its $${ticker}, and that takes a wallet off for good.`
   if (h.movedOut) return `It sent some of its $${ticker} away, and that takes a wallet off for good.`
   if (h.balance < least) return `It holds less than ${least.toLocaleString('en-US')} $${ticker}, the smallest bag that counts.`
+  if (listed != null) return `It never sold. The board only has room for the ${listed} that have held longest.`
   return 'It will show up here within a minute.'
 }
 
@@ -75,7 +76,7 @@ function Board({ board, market, slug, ticker, wallet, mine }: { board: HandsBoar
     picture: `${page}/${hand.wallet}/opengraph-image`,
   }
   const button = 'inline-flex min-h-11 items-center justify-center rounded-lg px-5 font-semibold'
-  const why = about && !hand ? whyNot(market, stand, board.minBalance, ticker) : null
+  const why = about && !hand ? whyNot(market, stand, board.minBalance, ticker, board.count > hands.length ? hands.length : null) : null
 
   return (
     <div>

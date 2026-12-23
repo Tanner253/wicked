@@ -225,7 +225,8 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                 ))}
               </ol>
             )}
-            {inLine.length > 0 && !small && (
+            {inLine.length > 0 && !small && market.holdsBack && <p className="mt-2 text-sm text-ink-3">Payouts are switched off, so 0:00 sends nothing and the pot carries over.</p>}
+            {inLine.length > 0 && !small && !market.holdsBack && (
               <p className="mt-2 text-sm text-ink-3">
                 That is what 0:00 pays. It counts the average price of the last {market.rules.closeWindowMinutes} minutes, and selling puts a wallet out.
               </p>

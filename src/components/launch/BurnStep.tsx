@@ -4,11 +4,14 @@ import { useCallback, useEffect, useId, useState, useSyncExternalStore, type For
 import type { PublicListing } from '@/live/listing-public'
 import { OUR_TOKEN, pumpFunCoin, solscanTx } from '@/live/public'
 import type { WalletApp } from '@/lib/wallet'
-import { FIELD, Light, NoWallet, PLAIN, Told, Trouble, WalletButtons, errorOf, post, saidNo, useWallets } from './bits'
+import { FIELD, Light, NoWallet, PLAIN, Told, Trouble, WalletButtons, errorOf, hearClock, post, saidNo, siteNow, useWallets } from './bits'
 
 const CHECK_MS = 5_000
 /** A Solana transaction lands within about a minute and a half, or never. */
 const LOST_AFTER_MS = 3 * 60_000
+
+/** What a look at a transaction found. `unsure`: our side couldn't look, which says nothing about the burn. */
+type Look = 'counted' | 'waiting' | 'unsure'
 
 /**
  * The transaction this browser sent for a coin, kept until our server has
@@ -64,6 +67,7 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pasted, setPasted] = useState('')
+  const [unsure, setUnsure] = useState(false)
   const raw = useSyncExternalStore(
     subscribe,
     () => readSent(l.mint),
@@ -72,15 +76,17 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
   const sent = parseSent(raw)
   const amount = `${l.burn.amount.toLocaleString('en-US')} $WICK`
 
-  /** Asks our server to look at a transaction. True once there is nothing more to wait for. */
+  /** Asks our server to look at a transaction. */
   const check = useCallback(
-    async (signature: string): Promise<boolean> => {
+    async (signature: string): Promise<Look> => {
       const res = await fetch(`/api/listings/${l.mint}/burn`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ signature }) })
-      if (res.status === 202 || res.status === 429 || res.status >= 500) return false
+      hearClock(res)
+      if (res.status === 202) return 'waiting'
+      if (res.status === 429 || res.status >= 500) return 'unsure'
       if (!res.ok) throw new Told(await errorOf(res))
       const { listing } = (await res.json()) as { listing: PublicListing | null }
       if (listing) onNews(listing)
-      return true
+      return 'counted'
     },
     [l.mint, onNews],
   )
@@ -91,15 +97,19 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
     let over = false
     let timer: ReturnType<typeof setTimeout>
     const look = async () => {
+      let said: Look = 'unsure'
       try {
-        if (await check(sig)) return over || writeSent(l.mint, null)
+        said = await check(sig)
+        if (said === 'counted') return over || writeSent(l.mint, null)
       } catch (err) {
         if (err instanceof Told && !over) {
           setError(err.message)
           return writeSent(l.mint, null)
         }
       }
-      if (!over) timer = setTimeout(() => void look(), CHECK_MS)
+      if (over) return
+      setUnsure(said === 'unsure')
+      timer = setTimeout(() => void look(), CHECK_MS)
     }
     void look()
     return () => {
@@ -120,7 +130,7 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
         setBusy(`Look it over in ${app.name}…`)
         return Uint8Array.from(atob(transaction), c => c.charCodeAt(0))
       })
-      writeSent(l.mint, { sig: signature, at: Date.now() })
+      writeSent(l.mint, { sig: signature, at: siteNow() })
     } catch (err) {
       if (err instanceof Told) setError(err.message)
       else if (saidNo(err) || !asked) setError('Nothing was burned. Press the button again when you’re ready.')
@@ -136,7 +146,9 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
     if (!pasted.trim()) return document.getElementById(id)?.focus()
     setBusy('Looking it up on the chain…')
     try {
-      if (!(await check(pasted))) setError('That transaction isn’t final yet, or isn’t on the chain. Wait half a minute and check it again.')
+      const said = await check(pasted)
+      if (said === 'waiting') setError('That transaction isn’t final yet, or isn’t on the chain. Wait half a minute and check it again.')
+      if (said === 'unsure') setError('We couldn’t look at the chain just now, which says nothing about your burn. Check it again in a minute, and don’t burn twice.')
     } catch (err) {
       setError(err instanceof Told ? err.message : 'Couldn’t reach the site. Check your connection and try again.')
     } finally {
@@ -145,11 +157,16 @@ export function BurnStep({ listing: l, now, notNow, onNews }: { listing: PublicL
   }
 
   if (sent) {
-    const late = now != null && now - sent.at > LOST_AFTER_MS
+    // Only a look that worked can say that it never landed.
+    const late = !unsure && now != null && now - sent.at > LOST_AFTER_MS
     return (
       <>
         <Light on={false}>
-          {late ? 'Still not on the chain.' : 'Sent. Waiting until the chain says it is final, which takes about half a minute.'}{' '}
+          {unsure
+            ? 'Sent. We can’t look at the chain right now, and keep trying. That says nothing about your burn: it counts once we can see it. Don’t burn again.'
+            : late
+              ? 'Still not on the chain.'
+              : 'Sent. Waiting until the chain says it is final, which takes about half a minute.'}{' '}
           <a href={solscanTx(sent.sig)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
             See it ↗
           </a>

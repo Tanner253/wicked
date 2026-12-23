@@ -11,7 +11,7 @@ import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
 import { setMyWallet } from '@/lib/my-wallet'
 import { myWin } from '@/lib/share'
-import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { WalletForm } from './WalletForm'
 
 const CHIP: Record<Answer['tone'], string> = {
@@ -100,7 +100,8 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
             Show on chart
           </button>
         )}
-        {LAUNCHED && alerts.possible && a && a.tone !== 'out' && (
+        {/* They watch our own coin (WalletAlerts.tsx). */}
+        {LAUNCHED && slug === LIVE_TOKEN?.slug && alerts.possible && a && a.tone !== 'out' && (
           <button type="button" aria-pressed={alerts.on} onClick={alerts.flip} className={LINK}>
             {alerts.on ? 'Alerts on' : 'Alert me'}
           </button>

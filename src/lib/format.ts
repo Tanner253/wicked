@@ -47,5 +47,6 @@ export function ago(ms: number): string {
   const m = Math.floor(ms / 60_000)
   if (m < 1) return 'just now'
   if (m < 60) return `${m} min ago`
-  return `${Math.floor(m / 60)} h ${m % 60} min ago`
+  const h = Math.floor(m / 60)
+  return h < 48 ? `${h} h ${m % 60} min ago` : `${Math.floor(h / 24)} d ${h % 24} h ago`
 }

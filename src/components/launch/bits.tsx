@@ -14,10 +14,20 @@ export const FIELD = 'mt-1.5 w-full rounded-lg border border-line bg-deep/60 px-
 /** Its text is ours and can be shown as it is. A wallet's own errors can't: most are codes. */
 export class Told extends Error {}
 
+/** The server's clock minus this computer's. A signature made by a clock that is minutes off would be turned down. */
+let ahead = 0
+export const siteNow = () => Date.now() + ahead
+/** Every answer says when it was sent. A second or two of travel is no reason to make a countdown jump. */
+export function hearClock(res: Response) {
+  const at = Date.parse(res.headers.get('date') ?? '')
+  if (Math.abs(at - siteNow()) > 3_000) ahead = at - Date.now()
+}
+
 /** Posts JSON to our server. Rejects with words for the visitor, from the server if it had any. */
 export async function post(path: string, body: unknown): Promise<Response> {
   const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
   if (!res) throw new Told('Couldn’t reach the site. Check your connection and try again.')
+  hearClock(res)
   if (!res.ok) throw new Told(await errorOf(res))
   return res
 }
@@ -143,8 +153,8 @@ export function Trouble({ children }: { children: ReactNode }) {
 export function useNow(): number | null {
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
-    const first = setTimeout(() => setNow(Date.now()), 0)
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
+    const first = setTimeout(() => setNow(siteNow()), 0)
+    const timer = setInterval(() => setNow(siteNow()), 1_000)
     return () => {
       clearTimeout(first)
       clearInterval(timer)

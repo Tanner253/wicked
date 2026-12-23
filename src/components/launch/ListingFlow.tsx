@@ -13,7 +13,7 @@ import { pumpFunCoin, solscanAccount } from '@/live/public'
 import { shortAddress } from '@/lib/format'
 import { useCoinProfile } from '@/lib/use-coin-profile'
 import type { WalletApp } from '@/lib/wallet'
-import { FIELD, LABEL, NoWallet, PLAIN, Told, Trouble, WalletButtons, errorOf, post, saidNo, useWallets } from './bits'
+import { FIELD, LABEL, NoWallet, PLAIN, Told, Trouble, WalletButtons, errorOf, hearClock, post, saidNo, siteNow, useWallets } from './bits'
 import { ListingStatus } from './ListingStatus'
 import { BannerPreview, RulesPreview, SettingsCard } from './Settings'
 
@@ -41,7 +41,10 @@ export function ListingFlow({ mint, site, initial }: { mint: string; site: strin
     // The chain sometimes takes a second to answer. Once more by itself, before anybody has to press a button.
     ask()
       .then(async res => (res.status === 503 ? (await new Promise(r => setTimeout(r, 2_000)), stop.signal.aborted ? res : ask()) : res))
-      .then(async res => (res.ok ? ((await res.json()) as CoinLook) : { error: await errorOf(res) }))
+      .then(async res => {
+        hearClock(res)
+        return res.ok ? ((await res.json()) as CoinLook) : { error: await errorOf(res) }
+      })
       .catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }))
       .then(found => {
         if (stop.signal.aborted) return
@@ -160,7 +163,7 @@ function SetUp({ mint, site, owner, name, ticker, burns, before, onDone, onCance
     try {
       const { address, signature } = await app.sign(from => {
         if (from !== owner) throw new Told(`${app.name} is on ${shortAddress(from)}. This coin’s creator fees are controlled by ${shortAddress(owner)}: switch to that wallet, then press the button again.`)
-        signedAt = Date.now()
+        signedAt = siteNow()
         return listingMessage({ site, mint, settings, team, signedAt })
       })
       setBusy(before ? 'Saving…' : 'Making your payout wallet…')

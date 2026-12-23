@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { connection } from 'next/server'
 import { findListing } from '@/data/listed'
-import { rulesFor, splitLabel } from '@/engine/listing'
+import { potLine, rulesFor, splitLabel } from '@/engine/listing'
 import { getListings } from '@/live/listings-server'
 import { LAUNCHED } from '@/live/public'
 import { coinPicture } from '@/lib/coin-picture'
@@ -38,7 +38,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/card
           <div style={{ display: 'flex', flexDirection: 'column', flex: 1, marginLeft: 52 }}>
             <div style={{ display: 'flex', fontSize: token.ticker.length > 7 ? 76 : 104, fontWeight: 800, letterSpacing: -3, lineHeight: 1 }}>{`$${token.ticker}`}</div>
             <div style={{ display: 'flex', marginTop: 22, fontSize: 34, fontWeight: 600, lineHeight: 1.22 }}>
-              {`Every ${rules?.roundMinutes ?? 15} minutes its pot pays the holders furthest below their average buy who never sold.`}
+              {rules ? potLine(rules) : 'Its pot pays the holders furthest below their average buy who never sold.'}
             </div>
             {rules && (
               <div style={{ display: 'flex', marginTop: 24, fontFamily: OG.mono, fontSize: 21, color: OG.ink3 }}>

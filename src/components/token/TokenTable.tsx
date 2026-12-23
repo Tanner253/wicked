@@ -20,7 +20,7 @@ const SORTS: { id: Sort; label: string; by: (l: Listing) => number }[] = [
   { id: 'paid', label: PRACTICE_RUN ? 'Would have paid most' : 'Most paid', by: l => -l.market.paidOutSol },
   { id: 'pot', label: 'Biggest pot', by: l => -l.market.pot },
   { id: 'mcap', label: 'Market cap', by: l => -marketCap(l.market) },
-  { id: 'soonest', label: 'Paying soonest', by: l => l.market.msLeft },
+  { id: 'soonest', label: 'Ending soonest', by: l => l.market.msLeft },
 ]
 const COLUMNS = 'lg:grid-cols-[minmax(0,1.5fr)_8rem_9rem_8rem_5rem_7rem_5.5rem]'
 
@@ -82,7 +82,7 @@ export function TokenTable() {
           <span className="text-right">Pot now</span>
           <span className="text-right">{PAID}</span>
           <span className="text-right">Market cap</span>
-          <span className="text-right">{PRACTICE_RUN ? 'Ends in' : 'Pays in'}</span>
+          <span className="text-right">Ends in</span>
           <span className="text-right">First in line</span>
           <span className="text-right">1 hour</span>
         </div>
@@ -142,9 +142,9 @@ function Row({ listing, m }: { listing: Listing; m: MoneyFormat }) {
         </span>
       </span>
 
-      {/* Phones: when it pays beside the name, the money underneath. */}
+      {/* Phones: when the round ends beside the name, the money underneath. */}
       <span className="text-right font-mono lg:hidden">
-        <span className="block text-[11px] text-ink-3">{PRACTICE_RUN ? 'ends in' : 'pays in'}</span>
+        <span className="block text-[11px] text-ink-3">ends in</span>
         <span className="block text-lg text-amber tabular">{clock(market.displayMsLeft)}</span>
       </span>
       <span className="col-span-2 grid grid-cols-3 gap-3 lg:hidden">

@@ -2,13 +2,13 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { describeRules, rulesFor } from '@/engine/listing'
+import { describeRules, potLine, rulesFor } from '@/engine/listing'
 import { smallestPot } from '@/engine/payout'
 import { MIN_POT_SOL, MIN_SHARE_BPS, STARTER_SOL, type PublicListing } from '@/live/listing-public'
 import { LAUNCHED, pumpFunCoin, solscanTx } from '@/live/public'
 import { ago, clock, shortAddress, sol } from '@/lib/format'
 import { xIntent } from '@/lib/share'
-import { Address, BUTTON, CopyLine, LABEL, Light, PLAIN, useNow, usePageUrl } from './bits'
+import { Address, BUTTON, CopyLine, LABEL, Light, PLAIN, hearClock, useNow, usePageUrl } from './bits'
 import { BurnStep } from './BurnStep'
 
 const WAITING_POLL_MS = 5_000
@@ -28,6 +28,7 @@ export function ListingStatus({ listing: l, onNews, onEdit }: { listing: PublicL
     if (document.visibilityState === 'hidden') return
     try {
       const res = await fetch(`/api/listings/${l.mint}`, { cache: 'no-store' })
+      hearClock(res)
       if (!res.ok) throw new Error()
       onNews((await res.json()) as PublicListing)
       setLost(false)
@@ -284,8 +285,7 @@ function Share({ listing: l }: { listing: PublicListing }) {
   const here = usePageUrl()
   if (!here) return null
   const url = `${new URL(here).origin}/t/${l.mint}`
-  const rules = rulesFor(l.settings)
-  const text = `$${l.ticker} is on Wicked. Every ${rules.roundMinutes} minutes its pot pays the holders furthest below their average buy who never sold.`
+  const text = `$${l.ticker} is on Wicked. ${potLine(rulesFor(l.settings))}`
   return (
     <section aria-labelledby="share-heading">
       <h2 id="share-heading" className="display text-2xl font-semibold">

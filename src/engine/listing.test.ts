@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, describeRules, parseSettings, rulesFor, wickRules, type ListingSettings } from './listing'
+import { DEFAULT_SETTINGS, SETTING_OPTIONS, describeRules, parseSettings, potLine, rulesFor, wickRules, type ListingSettings } from './listing'
 import { smallestPot, splitPot, tooSmall } from './payout'
 import { DEFAULT_RULES } from './rules'
 
@@ -67,6 +67,13 @@ describe('listing settings', () => {
     expect(describeRules(rulesFor({ winners: 5 }))[0]).toBe('5 winners, split 40/25/15/12/8')
     expect(describeRules(rulesFor({ winners: 10 }))[0]).toBe('10 winners, split 28/18/13…3')
     expect(describeRules(wickRules())).toContain('15% of fees burn $WICK')
+  })
+})
+
+describe('what a coin’s pot does, in one sentence', () => {
+  it('promises a payout every round only where a pot of any size pays', () => {
+    expect(potLine(wickRules())).toBe('Once its pot holds 0.25 SOL, the next 0:00 pays the 10 holders furthest below their average buy who never sold.')
+    expect(potLine({ ...rulesFor({ winners: 1 }), minPotSol: 0 })).toBe('Every 15 minutes its pot pays the holder furthest below their average buy who never sold.')
   })
 })
 

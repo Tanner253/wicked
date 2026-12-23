@@ -6,7 +6,7 @@ import { Suspense } from 'react'
 import { ListingFlow } from '@/components/launch/ListingFlow'
 import { isAddress } from '@/live/address'
 import { shut } from '@/live/listings-config'
-import { getListings } from '@/live/listings-server'
+import { Refused, getListings } from '@/live/listings-server'
 
 export const metadata: Metadata = {
   title: 'List a token',
@@ -34,8 +34,22 @@ async function Listing({ params }: Pick<PageProps<'/launch/[mint]'>, 'params'>) 
   const { mint } = await params
   if (!isAddress(mint)) notFound()
   await connection()
-  const listings = await getListings().catch(() => null)
-  const listing = await listings?.status(mint).catch(() => null)
+  // Null only when it couldn't be looked up. Somebody who has burned for this coin must not read that it isn't listed.
+  const found = await getListings()
+    .then(async all => ({ listings: all, listing: await all?.status(mint).catch(err => (err instanceof Refused ? null : Promise.reject(err))) }))
+    .catch(() => null)
+  if (!found) {
+    return (
+      <div role="alert" className="max-w-2xl">
+        <h1 className="display text-4xl font-semibold">We can’t look this coin up right now.</h1>
+        <p className="mt-3 text-ink-2">Something didn’t answer on our side. Nothing about your listing has changed. Try again in a minute.</p>
+        <a href={`/launch/${mint}`} className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-2">
+          Try again
+        </a>
+      </div>
+    )
+  }
+  const { listings, listing } = found
   const no = listings ? !listing && shut(listings.config, mint) : { why: 'Listings aren’t open yet.' }
   if (!listings || no) {
     return (

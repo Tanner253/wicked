@@ -2,6 +2,7 @@ import 'server-only'
 import { cacheLife } from 'next/cache'
 import type { DemoToken } from '@/demo/tokens'
 import { isAddress } from '@/live/address'
+import { errorText } from '@/live/errors'
 import { getListing, getListings, listingReceipt, listingRound } from '@/live/listings-server'
 import { LAUNCHED, LIVE_TOKEN } from '@/live/public'
 import { getLive, liveReceipt, liveRound } from '@/live/server'
@@ -23,11 +24,12 @@ export async function findListing(slug: string): Promise<DemoToken | undefined> 
   return isAddress(slug) ? ((await listedToken(slug)) ?? undefined) : undefined
 }
 
+/** Throws when it can't be looked up, which isn't kept: "no such coin" would be wrong then. */
 async function listedToken(mint: string): Promise<DemoToken | null> {
   'use cache'
   const token = await getListings()
     .then(l => l?.token(mint) ?? null)
-    .catch(() => null)
+    .catch(err => Promise.reject(new Error(`listing not looked up: ${errorText(err)}`)))
   if (token) cacheLife('minutes')
   else cacheLife('seconds')
   return token

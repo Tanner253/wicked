@@ -9,6 +9,7 @@ import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
 import { ago, clock, depth, pct, shortAddress } from '@/lib/format'
 import { nextInLine, type Next } from '@/lib/next-in-line'
 import { stillNeeds } from '@/lib/pot-fill'
+import { carried } from '@/lib/round-text'
 import { blockedBy, whyShort, paysOrEnds } from '@/lib/why'
 import { LAUNCHED, PRACTICE_RUN } from '@/live/public'
 import { TradePops } from './TradePops'
@@ -546,7 +547,7 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 /** The picture in one or two sentences, for the wallet in focus. */
 function Caption({ focus, round, me, cap, fmt, from, why, first }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number; why: string | null; first: Next | null }) {
   if (!focus) {
-    if (round) return <>Round {round.round}: nobody qualified, so the pot rolled over.</>
+    if (round) return <>Round {round.round}: {carried(round, fmt)}</>
     return (
       <>
         If the price stays here, nobody qualifies at 0:00{why && `: ${why}`}.

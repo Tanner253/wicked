@@ -177,7 +177,7 @@ export function OgChart({ spec, wallet, drawdownPct, paid, under = 'DEEPEST BAG'
         )}
         <span style={{ display: 'flex', alignItems: 'center', marginLeft: 20, color: OG.amber }}>
           <span style={{ width: 10, height: 10, borderRadius: 5, background: OG.amber, marginRight: 7 }} />
-          payout
+          {paid === null ? '0:00' : 'payout'}
         </span>
       </div>
       <div style={{ display: 'flex', position: 'relative', width: w, height: h, marginTop: 16 }}>

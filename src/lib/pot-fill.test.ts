@@ -33,6 +33,14 @@ describe('how full the pot is', () => {
     expect(paysOrEnds(market({ pot: 0.25, counts: { qualify: 0, holding: 0, profit: 0 } }))).toBe('ends')
   })
 
+  it('nothing is said to pay while payouts are off, or while the shares are too small to send', () => {
+    const any = { rules: DEFAULT_RULES, minPot: 0.01 }
+    expect(paysOrEnds(market({ pot: 0.25, holdsBack: 'off' }))).toBe('ends')
+    expect(paysOrEnds(market({ ...any, pot: 0.005 }))).toBe('ends')
+    expect(paysOrEnds(market({ ...any, pot: 0.1 }))).toBe('pays')
+    expect(paysOrEnds(undefined)).toBe('ends')
+  })
+
   it('a round that rolled over says why', () => {
     const fmt = (n: number) => `${n} SOL`
     expect(carried({ status: 'rollover', potBefore: 0.1, small: { inLine: 8, min: 0.25 } }, fmt)).toBe('8 in line, but the pot held 0.1 SOL of the 0.25 SOL it takes to pay. It rolled into the next round.')

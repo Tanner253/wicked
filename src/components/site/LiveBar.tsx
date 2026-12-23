@@ -5,7 +5,8 @@ import { useLiveUniverse } from '@/data/hooks'
 import { useMoney } from '@/components/site/Money'
 import { lastPaidOf, settledRounds } from '@/data/view'
 import { ago } from '@/lib/format'
-import { nobodyPaidYet, qualifying } from '@/lib/why'
+import { stillNeeds } from '@/lib/pot-fill'
+import { nobodyPaidYet, paysOrEnds, qualifying } from '@/lib/why'
 import { LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
 
 /** A link in one short line, with a finger's worth of room above and below it. */
@@ -86,10 +87,19 @@ export function LiveBar() {
     )
   } else if (m && nobodyPaidYet(m)) {
     const n = qualifying(m)
+    const could = paysOrEnds(m) === 'pays'
+    const needs = stillNeeds(m)
+    const [head, why] = could
+      ? [`Round ${m.round} could be the first payout:`, `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} at 0:00 if the price stays here.`]
+      : needs != null
+        ? ['The first pot is filling:', `it holds ${money.fmt(m.pot)} of the ${money.fmt(needs)} it takes to pay. Until then every round rolls over and it grows.`]
+        : n > 0
+          ? ['Why no payout yet?', 'The pot is still too small to send, so it rolls over and grows.']
+          : ['Why no payout yet?', m.results.some(r => r.small) ? 'No round has ended yet with enough in the pot and somebody in line, so it rolls over and grows.' : 'Nobody met every rule when a round ended, so the whole pot rolls over and grows.']
     dot = 'bg-mint'
     short = (
       <>
-        {n > 0 ? `${n} in line for the first payout.` : 'Nobody paid yet.'}{' '}
+        {could ? `${n} in line for the first payout.` : needs != null ? `First pot: ${money.fmt(m.pot)} of ${money.fmt(needs)}.` : 'Nobody paid yet.'}{' '}
         {/* Winners is about our own coin. Another project’s page gives its reasons itself. */}
         {ours && (
           <Link href="/winners" className={TAP}>
@@ -100,11 +110,10 @@ export function LiveBar() {
     )
     text = (
       <>
-        <strong className="font-semibold text-ink">{n > 0 ? `Round ${m.round} could be the first payout:` : 'Why no payout yet?'}</strong>{' '}
-        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} at 0:00 if the price stays here.` : 'Nobody met every rule when a round ended, so the whole pot rolls over and grows.'}{' '}
+        <strong className="font-semibold text-ink">{head}</strong> {why}{' '}
         {ours && (
           <Link href="/winners" className="whitespace-nowrap text-accent-text hover:underline">
-            {n > 0 ? 'Why none yet →' : 'See why →'}
+            {could ? 'Why none yet →' : 'See why →'}
           </Link>
         )}
       </>

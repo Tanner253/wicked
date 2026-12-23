@@ -122,6 +122,13 @@ export function rulesSummary(rules: Rules): string {
   return rules.minPotSol > 0 ? `${who}, pays from ${rules.minPotSol} SOL` : `${who} every ${rules.roundMinutes} min`
 }
 
+/** What a coin's pot does, in one sentence, for a post and the picture under its link. */
+export function potLine(rules: Rules): string {
+  const n = rules.shares.length
+  const when = rules.minPotSol > 0 ? `Once its pot holds ${rules.minPotSol} SOL, the next 0:00` : `Every ${rules.roundMinutes} minutes its pot`
+  return `${when} pays ${n === 1 ? 'the holder' : `the ${n} holders`} furthest below their average buy who never sold.`
+}
+
 /** Short labels for a listing's rules, for chips on token pages and the listing preview. */
 export function describeRules(rules: Rules): string[] {
   const n = rules.shares.length
