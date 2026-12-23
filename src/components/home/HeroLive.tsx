@@ -9,8 +9,9 @@ import { splitPot } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
 import { axisLabels, chartFrom, chartGeometry } from '@/lib/chart'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
-import { clock, pct, shortAddress, sol } from '@/lib/format'
+import { clock, depth, pct, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
+import { nextInLine } from '@/lib/next-in-line'
 
 const W = 480
 const H = 190
@@ -30,6 +31,7 @@ export function HeroLive() {
 
   const line = winners(m.ranked(), m.rules)
   const first = line[0]
+  const next = first ? undefined : nextInLine(m.ranked(), m.price)[0]
   // Until the pot is full, the amounts are for the smallest one that pays.
   const needs = stillNeeds(m)
   const pot = needs ?? m.pot
@@ -71,7 +73,7 @@ export function HeroLive() {
           </span>
           {first && <span className="text-red">- - counted avg buy</span>}
           {buy && <span className="text-mint">● buy</span>}
-          <span className="text-amber">● payout</span>
+          {first && <span className="text-amber">● payout</span>}
         </div>
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -129,14 +131,14 @@ export function HeroLive() {
       </div>
 
       <div className="mt-3 border-t border-line px-4 py-3">
-        <div className="flex items-baseline justify-between font-mono text-[11px] text-ink-3">
-          <span>{needs != null ? `In line, from a pot of ${sol(needs)} SOL` : 'Paid at 0:00 if the price stays here'}</span>
-          <span>
+        <div className="flex items-baseline justify-between gap-4 font-mono text-[11px] text-ink-3">
+          <span>{needs != null ? `In line, from a pot of ${sol(needs)} SOL` : first ? 'Paid at 0:00 if the price stays here' : 'If the price stays here'}</span>
+          <span className="shrink-0">
             pot <span className="text-ink tabular">{sol(m.pot)}</span> {needs != null ? `of ${sol(needs)} ` : ''}SOL
           </span>
         </div>
         <ol className="mt-2 grid gap-1.5 font-mono text-xs">
-          {line.length === 0 && <li className="text-ink-3">Nobody qualifies yet. The pot would roll over.</li>}
+          {line.length === 0 && <li className="text-ink-3">Nobody qualifies yet. The pot would roll over.{next && next.away >= 0.05 && ` ${shortAddress(next.wallet)} gets in line if the price dips ${depth(next.away)}.`}</li>}
           {line.map((r, i) => (
             <li key={r.holder.wallet} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-baseline gap-3">
               <span className="text-ink-3">{i + 1}</span>

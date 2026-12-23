@@ -112,8 +112,8 @@ export function BurnFuse() {
     >
       <div className="relative mx-auto flex h-13 max-w-7xl items-center gap-3 px-4 sm:px-6">
         <Link
-          href="/tokenomics"
-          aria-label={`${amount ? `${amount} ${what}` : what}${tag ? ` (${tag})` : ''}. How the burn works`}
+          href={LAUNCHED ? '/tokenomics#burns' : '/tokenomics'}
+          aria-label={`${amount ? `${amount} ${what}` : what}${tag ? ` (${tag})` : ''}. ${LAUNCHED ? 'Every burn so far' : 'How the burn works'}`}
           title={`${PRACTICE_RUN ? 'Practice: nothing is really bought or burned. ' : ''}Every payout on every listing sets SOL aside to buy $WICK and burn it.${min ? ` The fuse burns down to the next one, at ${min} SOL.` : ''}`}
           className="burn-link flex h-full min-w-0 flex-1 items-center gap-3 sm:gap-4"
         >

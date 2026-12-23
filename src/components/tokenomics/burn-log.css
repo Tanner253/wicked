@@ -1,0 +1,37 @@
+/*
+ * What is left of each burn (BurnLog.tsx): the poster's stick, torn off where
+ * it went up. The longer it is, the more $WICK burned.
+ */
+.burnt { position: relative; display: block; width: 100%; max-width: 20rem; aspect-ratio: 512 / 113; }
+.burnt::before,
+.burnt::after { content: ""; position: absolute; inset: 0; }
+.burnt::before {
+  background: url("/brand/stick-side.webp") left center / 100% 100% no-repeat;
+  clip-path: polygon(0 0, calc(var(--w) - 3%) 0, calc(var(--w) - 1.5%) 14%, calc(var(--w) - 4%) 27%, var(--w) 41%, calc(var(--w) - 3.5%) 55%, calc(var(--w) - 0.5%) 68%, calc(var(--w) - 4%) 82%, calc(var(--w) - 2%) 100%, 0 100%);
+}
+/* The burnt edge: the same tear, and another one a little further in. */
+.burnt::after {
+  background: var(--color-abyss);
+  clip-path: polygon(calc(var(--w) - 5%) 3%, calc(var(--w) - 3%) 3%, calc(var(--w) - 1.5%) 14%, calc(var(--w) - 4%) 27%, var(--w) 41%, calc(var(--w) - 3.5%) 55%, calc(var(--w) - 0.5%) 68%, calc(var(--w) - 4%) 82%, calc(var(--w) - 2.5%) 97%, calc(var(--w) - 7%) 97%, calc(var(--w) - 5.5%) 84%, calc(var(--w) - 9%) 71%, calc(var(--w) - 6%) 57%, calc(var(--w) - 8.5%) 42%, calc(var(--w) - 5.5%) 29%, calc(var(--w) - 8%) 15%);
+}
+.burnt-flame {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--w) - 26px);
+  bottom: 38%;
+  transform-origin: 50% 92%;
+  animation: burnt-flicker 0.9s steps(1) infinite;
+}
+@media (max-width: 639px) {
+  .burnt-flame { left: calc(var(--w) - 14px); width: 22px; height: 31px; }
+}
+@keyframes burnt-flicker {
+  0%, 100% { transform: none; }
+  20% { transform: scale(0.94, 1.08) skewX(-4deg); }
+  40% { transform: scale(1.05, 0.93) skewX(3deg); }
+  60% { transform: scale(0.97, 1.12) skewX(5deg); }
+  80% { transform: scale(1.03, 0.97) skewX(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burnt-flame { animation: none; }
+}

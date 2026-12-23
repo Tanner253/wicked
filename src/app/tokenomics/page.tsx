@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
+import { BurnLog } from '@/components/tokenomics/BurnLog'
 import { BurnTotals } from '@/components/tokenomics/BurnTotals'
 import { FeeFlow } from '@/components/tokenomics/FeeFlow'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
@@ -96,6 +97,11 @@ export default async function TokenomicsPage() {
             ))}
           </dl>
         </div>
+        {LAUNCHED && (
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <BurnLog />
+          </div>
+        )}
       </section>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">

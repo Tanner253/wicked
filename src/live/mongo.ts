@@ -3,7 +3,7 @@ import type { AuditMark } from './audit'
 import type { StoredHolder } from './fold'
 import type { LedgerEvent } from './parse'
 import type { Ballot } from '@/engine/ballot'
-import { emptyMeta, CHECKS_KEPT, PER_ADDRESS, VOTE_AGAIN_MS, type Cast, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard, type VoteDoc } from './store'
+import { emptyMeta, CHECKS_KEPT, PER_ADDRESS, VOTE_AGAIN_MS, type Cast, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard, type VoteDoc, type BurnDoc } from './store'
 
 /**
  * Live mode's MongoDB store. Its own `v2_` collections, so it can share a
@@ -89,6 +89,7 @@ export class MongoStore implements LiveStore {
       this.holdersCol.createIndex({ mint: 1, updatedAt: 1 }),
       this.roundsCol.createIndex({ mint: 1, round: -1 }),
       this.votesCol.createIndex({ mint: 1, kind: 1, key: 1 }),
+      this.burnsCol.createIndex({ mint: 1, at: -1 }),
       this.seenCol.createIndex({ at: 1 }, { expireAfterSeconds: SEEN_FOR_S }),
     ])
   }
@@ -353,6 +354,24 @@ export class MongoStore implements LiveStore {
   async paidRounds(limit: number): Promise<RoundDoc[]> {
     const docs = await this.roundsCol.find({ mint: this.mint, status: 'paid' }).sort({ round: -1 }).limit(limit).toArray()
     return docs.map(d => strip(d) as RoundDoc)
+  }
+
+  private get burnsCol(): Collection<Doc<BurnDoc>> {
+    return this.db.collection('v2_burns')
+  }
+
+  async saveBurn(burn: BurnDoc) {
+    try {
+      await this.burnsCol.updateOne({ _id: this.id(burn.sig) }, { $setOnInsert: { ...burn, mint: this.mint } }, { upsert: true })
+    } catch (err) {
+      // Two runs noted the same burn at the same moment.
+      if (!(err instanceof MongoServerError && err.code === DUPLICATE)) throw err
+    }
+  }
+
+  async burns(limit: number): Promise<BurnDoc[]> {
+    const docs = await this.burnsCol.find({ mint: this.mint }).sort({ at: -1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as BurnDoc)
   }
 
   async round(n: number): Promise<RoundDoc | null> {

@@ -883,8 +883,43 @@ describe(`runBurn (${name})`, () => {
 
     await runBurn(deps(store, chain, AFTER_ROUND(1) + 10_000))
     expect(await store.meta(START)).toMatchObject({ burnOwedSol: 0, unburnedTokens: 12_345, burn: null })
+    expect(await store.burns(9)).toEqual([])
     await runBurn(deps(store, chain, AFTER_ROUND(1) + 20_000))
-    expect(await store.meta(START)).toMatchObject({ unburnedTokens: 0, burnedTokens: 12_345, burn: null })
+    expect(await store.meta(START)).toMatchObject({ unburnedTokens: 0, burnedTokens: 12_345, burn: null, bought: null })
+    const [buy, burn] = chain.sends.slice(-2)
+    expect(await store.burns(9)).toEqual([{ sig: burn, buy: { sig: buy, sol: owed }, tokens: 12_345, at: AFTER_ROUND(1) + 20_000 }])
+  })
+
+  it('has one record for every burn it counted, wherever a run dies', async () => {
+    for (const dies of ['saveBurn', 'applyMeta'] as const) {
+      const store = await seeded()
+      const chain = new FakeChain()
+      const at = AFTER_ROUND(1)
+      await store.setMeta({ burnOwedSol: 0.25 })
+      await runBurn(deps(store, chain, at, { minBurnSol: 0.2 }))
+      // The burn itself goes out, and the run dies right after writing this.
+      let left = dies === 'applyMeta' ? 2 : 1
+      const dying = new Proxy(store, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop) as unknown
+          if (typeof value !== 'function') return value
+          return async (...args: unknown[]) => {
+            const result: unknown = await (value as (...a: unknown[]) => unknown).apply(target, args)
+            if (prop === dies && --left === 0) throw new Error('died')
+            return result
+          }
+        },
+      })
+      await expect(runBurn(deps(dying, chain, at + 60_000))).rejects.toThrow('died')
+      expect((await store.meta(START)).burnedTokens).toBe(dies === 'applyMeta' ? 12_345 : 0)
+      await runBurn(deps(store, chain, at + 120_000))
+      await runBurn(deps(store, chain, at + 180_000))
+      expect(await store.meta(START)).toMatchObject({ unburnedTokens: 0, burnedTokens: 12_345, burnSpentSol: 0.25, burn: null })
+      const burns = await store.burns(9)
+      expect(burns, dies).toHaveLength(1)
+      expect(burns[0]).toMatchObject({ tokens: 12_345, buy: { sol: 0.25 } })
+      expect(new Set(chain.sends).size).toBe(2)
+    }
   })
 })
 

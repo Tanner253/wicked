@@ -59,6 +59,8 @@ export interface LiveMeta {
   claimedSigs: string[]
   /** A buyback or burn that was signed and maybe sent, not yet measured. */
   burn: (PendingTx & { stage: 'buy' | 'burn'; sol: number; tokens: number }) | null
+  /** The buyback whose tokens are still to be burned: its transaction and what it spent, for the record of the burn. */
+  bought?: { sig: string; sol: number } | null
   /** Newest signature the backfill has seen. */
   backfillCursor: string | null
   /** Oldest signature the history import has reached, and whether it reached the start. */
@@ -269,6 +271,16 @@ export interface RoundDoc {
   receipt?: string | null
 }
 
+/** A finished burn: what a buyback bought, gone for good. */
+export interface BurnDoc {
+  /** The transaction that burned the tokens. */
+  sig: string
+  /** The one that bought them, and the SOL it spent. Null if that wasn't noted. */
+  buy: { sig: string; sol: number } | null
+  tokens: number
+  at: number
+}
+
 export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'burnSpentSol' | 'feesSol' | 'giftsSol' | 'unburnedTokens'
 
 export interface LiveStore {
@@ -337,6 +349,10 @@ export interface LiveStore {
   rounds(limit: number): Promise<RoundDoc[]>
   /** The latest rounds that paid somebody, newest first. */
   paidRounds(limit: number): Promise<RoundDoc[]>
+  /** Notes a finished burn. The same one again changes nothing. */
+  saveBurn(burn: BurnDoc): Promise<void>
+  /** The latest burns, newest first. */
+  burns(limit: number): Promise<BurnDoc[]>
   round(n: number): Promise<RoundDoc | null>
   /** Inserts a round if absent. False if it already exists. */
   insertRound(doc: RoundDoc): Promise<boolean>
@@ -580,6 +596,13 @@ export class MemoryStore implements LiveStore {
   }
   async paidRounds(limit: number) {
     return [...this.roundDocs.values()].filter(r => r.status === 'paid').sort((a, b) => b.round - a.round).slice(0, limit).map(clone)
+  }
+  private burnDocs = new Map<string, BurnDoc>()
+  async saveBurn(burn: BurnDoc) {
+    if (!this.burnDocs.has(burn.sig)) this.burnDocs.set(burn.sig, clone(burn))
+  }
+  async burns(limit: number) {
+    return [...this.burnDocs.values()].sort((a, b) => b.at - a.at).slice(0, limit).map(clone)
   }
   async round(n: number) {
     const r = this.roundDocs.get(n)

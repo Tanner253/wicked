@@ -234,6 +234,18 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       expect((await s.paidRounds(1)).map(r => r.round)).toEqual([4])
     })
 
+    it('keeps one record of each burn, the latest first', async () => {
+      const s = await open()
+      await s.meta(START)
+      const burn = (sig: string, at: number) => ({ sig, buy: { sig: `buy ${sig}`, sol: 0.2 }, tokens: 1_000, at })
+      expect(await s.burns(5)).toEqual([])
+      await Promise.all([s.saveBurn(burn('a', 1)), s.saveBurn(burn('a', 1)), s.saveBurn(burn('b', 3)), s.saveBurn({ ...burn('c', 2), buy: null })])
+      // Noted again later, by a run that found it still pending.
+      await s.saveBurn(burn('a', 9))
+      expect(await s.burns(5)).toEqual([burn('b', 3), { ...burn('c', 2), buy: null }, burn('a', 1)])
+      expect((await s.burns(1)).map(b => b.sig)).toEqual(['b'])
+    })
+
     it('lets only the holder of a round’s current transaction move it on', async () => {
       const s = await open()
       await s.meta(START)

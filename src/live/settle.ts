@@ -13,7 +13,7 @@ import type { StoredHolder } from './fold'
 import { INGEST_MARGIN_MS, matureAll, matureLots } from './mature'
 import { isProgram } from './parse'
 import { closeOf } from './prices'
-import { FINAL_STATUSES, type LiveMeta, type LiveStore, type PendingTx, type RoundDoc, type RoundStatus } from './store'
+import { FINAL_STATUSES, type BurnDoc, type LiveMeta, type LiveStore, type PendingTx, type RoundDoc, type RoundStatus } from './store'
 import { applyVote, changeOf, clockNow, rulesNow } from './vote'
 
 /**
@@ -625,7 +625,7 @@ export async function runBurn(d: SettleDeps): Promise<string[]> {
   let m = await d.store.meta(start)
 
   if (m.burn) {
-    if (!(await resolveBurn(d.store, chain, m.burn, notes))) return notes
+    if (!(await resolveBurn(d.store, chain, m.burn, m.bought ?? null, now, notes))) return notes
     m = await d.store.meta(start)
   }
   if (!d.config.burnEnabled) return notes
@@ -645,11 +645,11 @@ export async function runBurn(d: SettleDeps): Promise<string[]> {
   // was read, so what this one spends must still be there, not only the slot free.
   const unspent = next.stage === 'buy' ? { burnOwedAtLeast: next.sol } : { unburnedAtLeast: next.tokens }
   if (!(await d.store.applyMeta({ noBurn: true, ...unspent }, {}, { burn: next }))) return notes
-  await resolveBurn(d.store, chain, next, notes)
+  await resolveBurn(d.store, chain, next, m.bought ?? null, now, notes)
   return notes
 }
 
-async function resolveBurn(store: LiveStore, chain: Chain, tx: NonNullable<LiveMeta['burn']>, notes: string[]): Promise<boolean> {
+async function resolveBurn(store: LiveStore, chain: Chain, tx: NonNullable<LiveMeta['burn']>, bought: BurnDoc['buy'], now: number, notes: string[]): Promise<boolean> {
   const state = await chain.send(tx, 25_000)
   if (state === 'pending') return false
   if (state !== 'confirmed') {
@@ -661,10 +661,12 @@ async function resolveBurn(store: LiveStore, chain: Chain, tx: NonNullable<LiveM
     const tokens = await chain.tokensReceived(tx.sig)
     // Counting it as zero would leave what was bought unburned for good.
     if (tokens == null) return false
-    await store.applyMeta({ burnSig: tx.sig }, { burnOwedSol: -tx.sol, burnSpentSol: tx.sol, unburnedTokens: tokens }, { burn: null })
+    await store.applyMeta({ burnSig: tx.sig }, { burnOwedSol: -tx.sol, burnSpentSol: tx.sol, unburnedTokens: tokens }, { burn: null, bought: { sig: tx.sig, sol: tx.sol } })
     notes.push(`bought back ${tokens} tokens for ${tx.sol} SOL`)
   } else {
-    await store.applyMeta({ burnSig: tx.sig }, { unburnedTokens: -tx.tokens, burnedTokens: tx.tokens }, { burn: null })
+    // Noted first: if this run dies in between, the next one finds the burn still pending and notes the same one again.
+    await store.saveBurn({ sig: tx.sig, buy: bought, tokens: tx.tokens, at: now })
+    await store.applyMeta({ burnSig: tx.sig }, { unburnedTokens: -tx.tokens, burnedTokens: tx.tokens }, { burn: null, bought: null })
     notes.push(`burned ${tx.tokens} tokens`)
   }
   return true
