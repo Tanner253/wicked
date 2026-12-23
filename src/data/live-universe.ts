@@ -2,6 +2,7 @@ import { twap } from '@/engine/price'
 import { judgeAtZero, rankAtZero, type Ranked } from '@/engine/ranking'
 import type { Verdict } from '@/engine/rules'
 import type { Holder, RoundContext } from '@/engine/types'
+import { ServerClock } from '@/lib/server-clock'
 import type { Blocked } from '@/lib/why'
 import { roundAt, roundEnd, roundMs } from '@/live/clock'
 import { LIVE_TOKEN } from '@/live/public'
@@ -172,6 +173,7 @@ export class LiveUniverse {
   private ticker: ReturnType<typeof setInterval> | null = null
   private poller: ReturnType<typeof setTimeout> | null = null
   private inFlight = false
+  private readonly serverClock = new ServerClock()
   private failures = 0
   /** The round and second last drawn. */
   private shown = ''
@@ -280,12 +282,9 @@ export class LiveUniverse {
       // The CDN may answer with a copy up to a few seconds old: its Age says how old.
       const age = Number(res.headers.get('age')) || 0
       const serverNowAtReceipt = snap.serverNow + age * 1000 + (received - sent) / 2
-      const offset = serverNowAtReceipt - received
+      const offset = this.serverClock.hear(serverNowAtReceipt - received)
       // Only move forward: an older cached copy never replaces a newer one.
-      if (!this.market || snap.serverNow >= this.market.snap.serverNow) {
-        const keep = this.market && Math.abs(offset - this.marketOffset()) < 1_500 ? this.marketOffset() : offset
-        this.market = new LiveMarket(snap, keep)
-      }
+      if (!this.market || snap.serverNow >= this.market.snap.serverNow) this.market = new LiveMarket(snap, offset)
       this.state = 'live'
       this.failures = 0
     } catch {
@@ -297,10 +296,6 @@ export class LiveUniverse {
       this.bump()
       if (this.listeners.size > 0) this.poller = setTimeout(() => void this.poll(), this.nextDelay())
     }
-  }
-
-  private marketOffset(): number {
-    return this.market ? this.market.now - Date.now() : 0
   }
 
   private bump() {
