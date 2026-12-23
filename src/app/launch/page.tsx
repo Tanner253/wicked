@@ -1,12 +1,15 @@
 import type { Metadata } from 'next'
 import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
+import { BiggestPayout } from '@/components/launch/BiggestPayout'
 import { LaunchForm } from '@/components/launch/LaunchForm'
+import { ListingSteps } from '@/components/launch/ListingSteps'
 import { StartListing } from '@/components/launch/StartListing'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
 import { LISTING_BURN_WICK } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { listingsOpen } from '@/live/listings-config'
+import { LAUNCHED, OUR_TOKEN } from '@/live/public'
 
 /** LISTINGS_OPEN and everything it needs. Read when the site is built, like every setting on Vercel. */
 const OPEN = listingsOpen()
@@ -28,17 +31,23 @@ const WHY = [
 export default function LaunchPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-      <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase">For creators</p>
-      <h1 className="display mt-3 max-w-3xl text-5xl font-semibold sm:text-6xl">List your token. Pay the people who stayed.</h1>
-      <p className="mt-4 max-w-xl text-ink-2">
-        {OPEN ? 'Your' : 'Listings aren\u2019t open yet. This is how it will work: your'} creator fees become a pot, and every round it pays the holders who rode the dip without selling.
-      </p>
-      {OPEN && (
-        <div className="mt-10">
-          <StartListing />
+      <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div>
+          <p className="font-mono text-[11px] tracking-wider text-accent-text uppercase">For creators</p>
+          <h1 className="display mt-3 max-w-3xl text-5xl font-semibold sm:text-6xl">List your token. Pay the people who stayed.</h1>
+          <p className="mt-4 max-w-xl text-ink-2">
+            {OPEN ? 'Your' : 'Listings aren\u2019t open yet. This is how it will work: your'} creator fees fill a pot. Once it’s full, it pays the holders who rode the dip without selling.
+          </p>
+          {OPEN && (
+            <div className="mt-10 grid gap-10">
+              <StartListing />
+              <ListingSteps />
+            </div>
+          )}
         </div>
-      )}
-      <ul className="mt-10 grid gap-8 sm:grid-cols-3">
+        {OPEN && LAUNCHED && OUR_TOKEN && <BiggestPayout ticker={`$${OUR_TOKEN.ticker}`} />}
+      </div>
+      <ul className="mt-14 grid gap-8 sm:grid-cols-3">
         {WHY.map(([head, body]) => (
           <li key={head} className="border-t-2 border-accent pt-3">
             <h2 className="font-semibold">{head}</h2>

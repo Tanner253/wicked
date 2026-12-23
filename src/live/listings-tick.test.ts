@@ -62,6 +62,13 @@ describe.each(stores)('a minute with many coins, on $name', ({ openListings }) =
     expect(ms).toBeLessThan(30_000)
   })
 
+  it('leaves its mark before there is anything to do, so the status page can tell that it runs', async () => {
+    const w = await many(0)
+    expect(await w.book.lastTick()).toBeNull()
+    await timed(w.listings.tick())
+    expect(await w.book.lastTick()).toMatchObject({ at: expect.any(Number), notes: [] })
+  })
+
   it('goes on when one coin’s RPC, books or payout fail', async () => {
     const w = await many(6, async (_m, b, i) => {
       if (i === 0) b.rpc.failing = Number.POSITIVE_INFINITY

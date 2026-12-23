@@ -475,7 +475,11 @@ export class Listings {
     const started = this.now()
     const notes: string[] = []
     const all = (await book.all()).filter(l => !config.blocked.has(l.mint))
-    if (all.length === 0) return notes
+    if (all.length === 0) {
+      // So /api/live/status shows that the minute runs before the first project needs it.
+      await book.noteTick(started, notes)
+      return notes
+    }
 
     await within(this.lookAt(all, started, notes), LOOKING_MS, this.sleep).catch(() => undefined)
 

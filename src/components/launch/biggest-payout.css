@@ -1,0 +1,13 @@
+/* A payout printed on a strip of the poster's paper (BiggestPayout.tsx). Flat inks, moved with a transform only. */
+.slip-slot { position: relative; z-index: 1; height: 14px; border-radius: 7px; background: var(--color-haze); border-bottom: 4px solid var(--color-red); }
+.slip-out { overflow: hidden; margin: -4px 12px 0; }
+.slip { padding: 26px 20px 20px; background: var(--color-ink); color: var(--color-abyss); font-family: var(--font-mono); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%; animation: slip-print 1.7s steps(17) backwards; }
+.slip-out:not(.on) > .slip { animation-play-state: paused; }
+.slip-line { border-bottom: 2px dashed var(--color-abyss); }
+.slip a:focus-visible { outline-color: var(--color-abyss); }
+@keyframes slip-print {
+  from { transform: translateY(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slip { animation: none; }
+}
