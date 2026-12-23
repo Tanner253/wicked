@@ -18,6 +18,7 @@ import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
 import { LIVE_TOKEN } from './public'
 import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
+import { paidOf } from './paid-to'
 import type { RawTransaction } from './parse'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
 import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
@@ -25,6 +26,7 @@ import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
 import type { Rules } from '@/engine/rules'
 import type { HandsBoard } from '@/lib/hands'
+import type { PaidWallet } from '@/lib/paid-wallet'
 import { applyVote, checkVoters, clockNow, countVotes, rulesNow, standings, votersNow, type Standings } from './vote'
 import { runTestPayout } from './testpay'
 
@@ -629,6 +631,11 @@ export async function handsBoard(live: Live, now = Date.now()): Promise<HandsBoa
 /** One of them, for its card. Null if the wallet isn't one. */
 export async function handCard(live: Live, wallet: string, now = Date.now()): Promise<HandCard | null> {
   return handOf(live.store, await standing(live, now), wallet)
+}
+
+/** Everything the pot ever paid one wallet. Null if it never paid it. */
+export async function paidTo(live: Live, wallet: string, now = Date.now()): Promise<PaidWallet | null> {
+  return paidOf(live.store, await standing(live, now), wallet)
 }
 
 /** Where any one wallet stands, including those too far down to be on the board. */

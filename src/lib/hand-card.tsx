@@ -81,7 +81,7 @@ export async function drawHand(slug: string, wallet: string): Promise<Response> 
 
   return new ImageResponse(
     (
-      <OgFrame mark={mark} tag={<span>{`$${token.ticker} · ${shortAddress(wallet)}`}</span>} footer={`${SITE_URL.replace(/^https?:\/\//, '')}/t/${slug}/hands`}>
+      <OgFrame mark={mark} tag={<span style={{ textTransform: 'none' }}>{`$${token.ticker} · ${shortAddress(wallet)}`}</span>} footer={`${SITE_URL.replace(/^https?:\/\//, '')}/t/${slug}/hands`}>
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 476, paddingRight: 28 }}>
           <div style={{ display: 'flex', ...label }}>{`#${d.place} of ${d.count} who never sold`}</div>
           <div style={{ display: 'flex', marginTop: 12, fontSize: 82, fontWeight: 800, letterSpacing: -3, lineHeight: 1, color: OG.mint }}>{lasted(d.now - d.hand.since)}</div>

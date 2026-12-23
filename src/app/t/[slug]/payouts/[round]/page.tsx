@@ -160,7 +160,15 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
               <li key={w.wallet} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-4">
                 <span className="font-mono text-sm text-mint">{ordinal(w.place)}</span>
                 <span className="min-w-0">
-                  <span className="block truncate font-mono text-ink-2"><Who wallet={w.wallet} /></span>
+                  <span className="block truncate font-mono text-ink-2">
+                    {IS_LIVE && !PRACTICE_RUN ? (
+                      <Link prefetch={false} href={`/t/${slug}/paid/${w.wallet}`} className="hover:underline" title="Everything it was paid">
+                        <Who wallet={w.wallet} />
+                      </Link>
+                    ) : (
+                      <Who wallet={w.wallet} />
+                    )}
+                  </span>
                   <span className="block font-mono text-xs text-red">{depth(w.drawdownPct)} below counted avg buy</span>
                 </span>
                 <span className="text-right font-mono">

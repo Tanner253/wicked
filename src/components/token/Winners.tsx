@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { PlatformStats } from '@/components/home/LiveSections'
 import { CarriedPots, InLineNow } from '@/components/home/NotPaidYet'
 import { CoinArt } from '@/components/site/CoinArt'
@@ -107,7 +108,8 @@ export function Winners() {
           </h2>
           <ol className="mt-3 divide-y divide-line border-y border-line">
             {most.map((w, i) => (
-              <li key={w.wallet} className="flex items-center gap-3 py-2.5">
+              <li key={w.wallet}>
+                <Row href={IS_LIVE && !PRACTICE_RUN ? `/t/${w.token.slug}/paid/${w.wallet}` : null}>
                 <span className="w-5 font-mono text-xs text-ink-3">{i + 1}</span>
                 <CoinArt token={w.token} size={24} />
                 <span className="min-w-0 flex-1">
@@ -115,12 +117,25 @@ export function Winners() {
                   <span className="block font-mono text-[11px] text-ink-3">{w.sub}</span>
                 </span>
                 <span className={`font-mono text-sm tabular ${GOT}`}>{PLUS + m.fmt(w.sol)}</span>
+                </Row>
               </li>
             ))}
           </ol>
         </section>
       </div>
     </div>
+  )
+}
+
+/** The demo's wallets are made up: they have no page of their own. */
+function Row({ href, children }: { href: string | null; children: ReactNode }) {
+  const look = 'flex items-center gap-3 py-2.5'
+  return href ? (
+    <Link prefetch={false} href={href} className={`${look} hover:bg-ink/[0.03]`}>
+      {children}
+    </Link>
+  ) : (
+    <div className={look}>{children}</div>
   )
 }
 

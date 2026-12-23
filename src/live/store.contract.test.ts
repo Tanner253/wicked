@@ -232,6 +232,14 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       await s.insertRound({ ...round(4), status: 'paid' })
       expect((await s.paidRounds(5)).map(r => r.round)).toEqual([4, 1])
       expect((await s.paidRounds(1)).map(r => r.round)).toEqual([4])
+      const won = (wallet: string) => ({ wallet, place: 1, sol: 0.1, tokens: 0, drawdownPct: -20 })
+      await s.insertRound({ ...round(5), status: 'paid', winners: [won('A'), won('B')] })
+      await s.insertRound({ ...round(6), status: 'failed', winners: [won('A')] })
+      await s.insertRound({ ...round(7), status: 'paid', winners: [won('A')] })
+      expect((await s.roundsPaying('A', 5)).map(r => r.round)).toEqual([7, 5])
+      expect((await s.roundsPaying('A', 1)).map(r => r.round)).toEqual([7])
+      expect((await s.roundsPaying('B', 5)).map(r => r.round)).toEqual([5])
+      expect(await s.roundsPaying('C', 5)).toEqual([])
     })
 
     it('keeps one record of each burn, the latest first', async () => {

@@ -1,0 +1,18 @@
+/* A wallet's payouts as sticks of dynamite (PaidWallet.tsx), each as tall as what it paid. Flat inks, moved with transforms only. */
+.paid-sticks { display: flex; align-items: flex-end; justify-content: safe center; gap: 4px; border-bottom: 1px solid var(--color-line); padding: 8px 0 10px; }
+.paid-sticks > li { display: grid; flex: 0 1 104px; min-width: 0; justify-items: center; gap: 6px; }
+.paid-sticks a { display: grid; justify-items: center; gap: 24px; width: 100%; }
+.paid-stick { position: relative; width: min(46px, 78%); height: max(34px, calc(var(--tall) * 190px)); border-radius: 5px; background: linear-gradient(90deg, var(--color-red) 68%, var(--color-accent) 68%); animation: paid-up 0.55s calc(var(--i) * 90ms) cubic-bezier(0.2, 1.4, 0.4, 1) backwards; transform-origin: 50% 100%; }
+/* The paper cap and the strap. */
+.paid-stick::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; border-radius: 5px 5px 0 0; background: var(--color-ink); }
+.paid-stick::after { content: ""; position: absolute; inset: 42% -1px auto; height: 7px; background: var(--color-abyss); }
+/* The fuse, its end green: this one has paid. */
+.paid-stick > i { position: absolute; left: 50%; bottom: 100%; width: 3px; height: 16px; background: var(--color-ink); transform: rotate(14deg); transform-origin: 50% 100%; }
+.paid-stick > i::before { content: ""; position: absolute; left: -4px; top: -7px; width: 11px; height: 11px; border-radius: 50%; background: var(--color-mint); }
+.paid-sticks a:hover .paid-stick { transform: translateY(-4px); transition: transform 0.15s; }
+@keyframes paid-up {
+  from { transform: scaleY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paid-stick { animation: none; }
+}

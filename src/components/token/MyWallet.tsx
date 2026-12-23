@@ -75,11 +75,11 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
   const lastWin = stand.holder?.lastWinRound
   const page = `/t/${slug}`
   const win = market.results.find(r => r.round === lastWin)?.winners.find(w => w.wallet === address)
-  // A payout from longer ago than this page knows: the total so far, and that round's own card.
+  // A payout from longer ago than this page knows: the total so far, with the wallet's own page and card.
   const post =
     win && lastWin != null
       ? myWin(page, ticker, lastWin, win)
-      : { text: `Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot so far.`, url: `${page}/payouts/${lastWin}`, picture: `${page}/payouts/${lastWin}/opengraph-image` }
+      : { text: `Got wicked, got paid: ${sol(won)} SOL from the $${ticker} pot so far.`, url: `${page}/paid/${address}`, picture: `${page}/paid/${address}/opengraph-image` }
   return (
     <section id="qualify" aria-label="Do I qualify?" className="scroll-mt-40 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-deep px-4 py-2">
       <p className="font-mono text-sm text-ink-2">
@@ -122,6 +122,9 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
       {won > 0 && lastWin != null && (
         <p className="flex basis-full flex-wrap items-center gap-x-4 border-t border-line text-sm">
           <span className="font-semibold text-mint tabular">The pot has paid you {money.fmt(won)}.</span>
+          <Link prefetch={false} href={`${page}/paid/${address}`} className={LINK}>
+            Every payout →
+          </Link>
           <ShareX {...post} url={location.origin + post.url} className={LINK}>
             Share it on X ↗
           </ShareX>

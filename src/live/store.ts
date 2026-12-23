@@ -349,6 +349,8 @@ export interface LiveStore {
   rounds(limit: number): Promise<RoundDoc[]>
   /** The latest rounds that paid somebody, newest first. */
   paidRounds(limit: number): Promise<RoundDoc[]>
+  /** The latest rounds that paid this wallet, newest first. */
+  roundsPaying(wallet: string, limit: number): Promise<RoundDoc[]>
   /** Notes a finished burn. The same one again changes nothing. */
   saveBurn(burn: BurnDoc): Promise<void>
   /** The latest burns, newest first. */
@@ -599,6 +601,9 @@ export class MemoryStore implements LiveStore {
   }
   async paidRounds(limit: number) {
     return [...this.roundDocs.values()].filter(r => r.status === 'paid').sort((a, b) => b.round - a.round).slice(0, limit).map(clone)
+  }
+  async roundsPaying(wallet: string, limit: number) {
+    return (await this.paidRounds(Number.POSITIVE_INFINITY)).filter(r => r.winners.some(w => w.wallet === wallet)).slice(0, limit)
   }
   private burnDocs = new Map<string, BurnDoc>()
   async saveBurn(burn: BurnDoc) {

@@ -368,6 +368,11 @@ export class MongoStore implements LiveStore {
     return docs.map(d => strip(d) as RoundDoc)
   }
 
+  async roundsPaying(wallet: string, limit: number): Promise<RoundDoc[]> {
+    const docs = await this.roundsCol.find({ mint: this.mint, status: 'paid', 'winners.wallet': wallet }).sort({ round: -1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as RoundDoc)
+  }
+
   private get burnsCol(): Collection<Doc<BurnDoc>> {
     return this.db.collection('v2_burns')
   }
