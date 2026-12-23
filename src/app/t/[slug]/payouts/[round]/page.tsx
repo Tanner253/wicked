@@ -71,10 +71,14 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
   const today = await rulesToday(token)
   const cap = capOf(r.potBefore, r.winners, rules)
   const top = status === 'paid' ? r.winners[0] : undefined
+  const several = r.winners.length > 1
+  const total = r.winners.reduce((s, w) => s + w.sol, 0)
   const where = IS_LIVE ? 'on Wicked' : 'in the Wicked demo'
   const url = `${SITE_URL}/t/${slug}/payouts/${r.round}`
   const text = top
-    ? `Round ${r.round} on $${token.ticker} ${where}: the deepest bag was down ${depth(top.drawdownPct)} and got paid +${sol(top.sol)} SOL. ${BRAND.line}`
+    ? several
+      ? `Round ${r.round} on $${token.ticker} ${where}: ${r.winners.length} holders who were down got paid +${sol(total)} SOL. The deepest bag was down ${depth(top.drawdownPct)}. ${BRAND.line}`
+      : `Round ${r.round} on $${token.ticker} ${where}: the deepest bag was down ${depth(top.drawdownPct)} and got paid +${sol(top.sol)} SOL. ${BRAND.line}`
     : `Round ${r.round} on $${token.ticker} ${where}: nobody was paid, so the whole pot carried over.`
   const practice = r.practice
   const headline = top
@@ -93,7 +97,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         src={`/t/${slug}/payouts/${r.round}/opengraph-image`}
         width={1200}
         height={630}
-        alt={top ? `Share card: +${sol(top.sol)} SOL to ${shortAddress(top.wallet)} in round ${r.round}` : `Share card: round ${r.round} rolled over`}
+        alt={top ? `Share card: +${sol(total)} SOL to ${several ? `${r.winners.length} holders` : shortAddress(top.wallet)} in round ${r.round}` : `Share card: round ${r.round} rolled over`}
         className="block h-auto w-full rounded-lg border border-line"
       />
       <Link href="/how-it-works" className="mt-4 block rounded-lg bg-accent px-4 py-3 text-center font-semibold text-white hover:bg-accent-2">
@@ -125,13 +129,19 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
         <h1 className="display mt-2 text-4xl font-semibold sm:text-5xl">{headline}</h1>
         {top && (
           <p className="mt-5 font-mono">
-            <span className={`block text-5xl tabular sm:text-6xl ${GOT}`}>{got(top.sol)}</span>
+            <span className={`block text-5xl tabular sm:text-6xl ${GOT}`}>{got(total)}</span>
             <span className="mt-1 block text-sm text-ink-3">
-              {PRACTICE_RUN ? 'would have gone ' : ''}to #{top.place}, {shortAddress(top.wallet)}, {depth(top.drawdownPct)} below its counted average buy
+              {PRACTICE_RUN ? 'would have gone ' : ''}
+              {several ? `to ${r.winners.length} wallets. The deepest was` : `to #${top.place}, ${shortAddress(top.wallet)},`} {depth(top.drawdownPct)} below its counted average buy
             </span>
+            {r.sig && (
+              <a href={solscanTx(r.sig)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-accent-text hover:underline">
+                The transaction ↗
+              </a>
+            )}
           </p>
         )}
-        <p className="mt-5 max-w-xl text-ink-2">
+        <p className={`max-w-xl text-ink-2 ${top && r.sig ? 'mt-2' : 'mt-5'}`}>
           {top
             ? r.winners.length === 1
               ? `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallet furthest below its counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'was'} paid from it, at most what it was down.`

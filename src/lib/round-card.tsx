@@ -15,9 +15,11 @@ const CHART = { w: 580, h: 300 }
 
 /**
  * The share card for one payout round, drawn from the round's own price data:
- * the wallet that was paid `place`, or how the pot rolled over.
+ * the wallet that was paid `only`, everyone who was paid if none is asked for,
+ * or how the pot rolled over.
  */
-export async function roundCard(slug: string, round: number, place = 1): Promise<ImageResponse> {
+export async function roundCard(slug: string, round: number, only?: number): Promise<ImageResponse> {
+  const place = only ?? 1
   const token = findListed(slug)
   let data = null
   if (token && IS_LIVE) {
@@ -43,6 +45,9 @@ export async function roundCard(slug: string, round: number, place = 1): Promise
   const { result: r, prices, from, payoutPrice, buys } = data
   const status = r.status ?? (r.winners.length ? 'paid' : 'rollover')
   const top = status === 'paid' ? (r.winners.find(w => w.place === place) ?? r.winners[0]) : undefined
+  // A round that paid several is about all of them. Its chart follows the deepest.
+  const everyone = top != null && only == null && r.winners.length > 1
+  const paid = everyone ? r.winners.reduce((s, w) => s + w.sol, 0) : (top?.sol ?? 0)
   const entry = top ? payoutPrice / (1 + top.drawdownPct / 100) : null
   const host = SITE_URL.replace(/^https?:\/\//, '')
   const label = { fontFamily: OG.mono, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' as const, color: OG.ink3 }
@@ -63,18 +68,20 @@ export async function roundCard(slug: string, round: number, place = 1): Promise
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 470, paddingRight: 32 }}>
           {top ? (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${ordinal(top.place)} place`}</div>
+              <div style={{ display: 'flex', ...label }}>{`${PRACTICE_RUN ? 'Would have been paid' : 'Paid'} when round ${r.round} ended · ${everyone ? `${r.winners.length} holders` : `${ordinal(top.place)} place`}`}</div>
               <div style={{ display: 'flex', alignItems: 'baseline', marginTop: 14, fontFamily: OG.mono, fontWeight: 600, color: PRACTICE_RUN ? OG.amber : OG.mint }}>
-                <span style={{ fontSize: 96, letterSpacing: -5 }}>{`${PRACTICE_RUN ? '' : '+'}${sol(top.sol)}`}</span>
+                <span style={{ fontSize: 96, letterSpacing: -5 }}>{`${PRACTICE_RUN ? '' : '+'}${sol(paid)}`}</span>
                 <span style={{ marginLeft: 14, position: 'relative', top: -18, fontSize: 34, color: OG.ink2 }}>SOL</span>
               </div>
               <div style={{ display: 'flex', marginTop: 14, fontSize: 29, fontWeight: 600, lineHeight: 1.2 }}>
-                {`${shortAddress(top.wallet)} was ${depth(top.drawdownPct)} below its counted average buy at 0:00, and never sold or sent.`}
+                {everyone
+                  ? `${r.winners.length} holders shared it. The deepest was ${depth(top.drawdownPct)} below its counted average buy at 0:00.`
+                  : `${shortAddress(top.wallet)} was ${depth(top.drawdownPct)} below its counted average buy at 0:00, and never sold or sent.`}
               </div>
               {/* The left column fits about 40 mono characters: the cap note gets its own line. */}
               <div style={{ display: 'flex', flexDirection: 'column', marginTop: 22, fontFamily: OG.mono, fontSize: 18, color: OG.ink3 }}>
-                <span>{`pot ${sol(r.potBefore)} SOL · ${r.winners.length} ${PRACTICE_RUN ? 'picked' : 'paid'} · burn ${sol(r.split.burn)} SOL`}</span>
-                {capOf(r.potBefore, r.winners, rulesWith(tokenRules(token), r.ran)).capped[r.winners.indexOf(top)] && (
+                <span>{`pot ${sol(r.potBefore)} SOL · ${everyone ? '' : `${r.winners.length} ${PRACTICE_RUN ? 'picked' : 'paid'} · `}burn ${sol(r.split.burn)} SOL`}</span>
+                {!everyone && capOf(r.potBefore, r.winners, rulesWith(tokenRules(token), r.ran)).capped[r.winners.indexOf(top)] && (
                   <span style={{ marginTop: 6, color: OG.amber }}>{`${ordinal(top.place)} capped at what it was down`}</span>
                 )}
               </div>

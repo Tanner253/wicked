@@ -48,8 +48,11 @@ describe('the card of one payout', () => {
     expect(seen.asked).toEqual([])
   })
 
-  it('still draws the round itself, paid or rolled over', async () => {
-    expect((await roundCard('wick', 40)).status).toBe(200)
+  it('draws the round itself: everyone it paid, just the one, or nobody', async () => {
+    const picture = async (place?: number) => Buffer.from(await (await roundCard('wick', 40, place)).arrayBuffer()).toString('base64')
+    expect(await picture()).not.toBe(await picture(1))
+    seen.paid = 1
+    expect(await picture()).toBe(await picture(1))
     seen.paid = 0
     expect((await roundCard('wick', 40)).status).toBe(200)
   })
