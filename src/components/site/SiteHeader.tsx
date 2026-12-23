@@ -14,7 +14,7 @@ export function SiteHeader() {
           <BrandMark size={30} />
           <span className="display hidden text-lg font-semibold min-[430px]:inline">Wicked</span>
         </Link>
-        <nav aria-label="Main" className="-mx-1 flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] sm:ml-4">
+        <nav aria-label="Main" className="-mx-1 flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] md:ml-4">
           <Suspense fallback={<NavLinks />}>
             <ActiveNavLinks />
           </Suspense>

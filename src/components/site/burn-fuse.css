@@ -34,6 +34,13 @@
   .stick.labelled { width: 206px; margin-right: 0; }
 }
 
+/* Just wider than a phone: a smaller stick, or it would lie on the coin's address. */
+@media (min-width: 640px) and (max-width: 719px) {
+  .stick,
+  .stick.labelled { width: 142px; }
+  .stick-art { inset: 7px auto auto 0; width: 142px; height: 30px; background-size: 142px 30px; }
+}
+
 .stick-burst {
   position: absolute;
   left: 50%;

@@ -29,10 +29,10 @@ export function NavLinks({ path = null }: { path?: string | null }) {
         key={item.href}
         href={item.href}
         aria-current={on ? 'page' : undefined}
-        className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-[3px] text-[13px] sm:px-2.5 sm:text-sm whitespace-nowrap ${on ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
+        className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-[3px] text-[13px] md:px-2 md:text-sm lg:px-2.5 whitespace-nowrap ${on ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
       >
-        <span className="sm:hidden">{item.short}</span>
-        <span className="hidden sm:inline">{item.label}</span>
+        <span className="lg:hidden">{item.short}</span>
+        <span className="hidden lg:inline">{item.label}</span>
       </Link>
     )
   })
