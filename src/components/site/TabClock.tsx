@@ -12,7 +12,6 @@ export function TabClock() {
   const universe = useLiveUniverse()
   useEffect(() => {
     if (!universe || !LIVE_TOKEN) return
-    const ticker = LIVE_TOKEN.ticker
     let own = ''
     let ours = ''
     let timer: ReturnType<typeof setInterval> | undefined
@@ -25,9 +24,11 @@ export function TabClock() {
     }
     const look = () => {
       if (!document.hidden) return back()
-      const m = universe.market
+      const feed = universe.looking()
+      const m = feed.market
       if (!m || timer) return
       const { round } = m
+      const ticker = feed.symbol ?? ''
       const endsAt = Date.now() + m.msLeft
       own = document.title
       const say = () => {

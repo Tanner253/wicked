@@ -13,6 +13,7 @@ import { claimBooks, creditTrades, PracticeChain } from './practice'
 import type { StoredHolder } from './fold'
 import { boardOf, handOf, type HandCard } from './hands-board'
 import { findProblems, type Problem } from './health'
+import { MongoListings } from './listings-mongo'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
 import { LIVE_TOKEN } from './public'
@@ -44,6 +45,12 @@ export interface Live {
   testWallet?: SolanaChain | null
   rpc: RawRpc | null
   deps: SettleDeps
+  /** What alerts call the coin, when it isn't the site's own. */
+  label?: string
+  /** Trades and transfers kept for it, when there is a limit. */
+  maxEvents?: number
+  /** True while the database is too full to store more of its trades. $WICK's own never ask. */
+  noRoom?: () => Promise<boolean>
 }
 
 let cached: Promise<Live> | null = null
@@ -117,6 +124,8 @@ async function open(config: LiveConfig): Promise<Live> {
       chain,
       rpc,
       rules: config.rules,
+      // Listings buy this coin to burn it. Between the two their wallets hold some, and no pot is for them.
+      neverPaid: async () => (await (await MongoListings.open(config.mongoUri!, config.mongoDb)).all('active')).map(l => l.wallet),
       config: {
         payoutsEnabled: config.payoutsEnabled,
         excludeWallets: config.excludeWallets,
@@ -156,6 +165,10 @@ const WORTH_MS = 5_000
 const MAX_FETCH = 30_000
 /** A practice run stops storing trades at this many: it shares its database, and nobody asked it to keep a busy coin's for good. */
 const PRACTICE_EVENTS = 250_000
+/** Why a listing stops: anybody can send a coin around for next to nothing, and every coin shares one database. */
+export const TOO_MUCH = 'more than is kept for one coin'
+/** Why every listing stops: what they store may never take the room $WICK's own rounds need. */
+export const NO_ROOM = 'the database has no room for more trades'
 /** How long before 0:00 the leaders' token accounts are first checked, so a payout has little left to look up. */
 const AUDIT_BEFORE_MS = 150_000
 const AUDIT_LEADERS = 10
@@ -195,7 +208,9 @@ async function refreshWallet(live: Live, now: number) {
 
 async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
   const { store, config } = live
-  if (config.practiceRun && (await store.eventCount()) > PRACTICE_EVENTS) throw new Error(`the practice run stopped at ${PRACTICE_EVENTS} stored trades`)
+  if (config.practiceRun && (await store.eventCount(PRACTICE_EVENTS)) > PRACTICE_EVENTS) throw new Error(`the practice run stopped at ${PRACTICE_EVENTS} stored trades`)
+  if (live.maxEvents && (await store.eventCount(live.maxEvents)) > live.maxEvents) throw new Error(`${TOO_MUCH}: it has over ${live.maxEvents} trades and transfers`)
+  if (await live.noRoom?.()) throw new Error(NO_ROOM)
   // A real coin's fees are claimed. A practice run works them out from the trades themselves.
   const onNew = config.practiceRun ? (txs: RawTransaction[]) => creditTrades(store, txs, config.mint, config.rules, now) : undefined
   const before = live.rpc!.bulk
@@ -214,7 +229,7 @@ async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
  * ledger isn't there yet, or a payout hits a passing fault, it tries again for
  * a while instead of leaving the winners to the next trigger.
  */
-export async function settleIfDue(live: Live, now = Date.now(), polled = false): Promise<SettleReport | null> {
+export async function settleIfDue(live: Live, now = Date.now(), polled = false, retryMs = RETRY_FOR_MS): Promise<SettleReport | null> {
   const meta = await metaOf(live, now)
   if (roundLengthChanged(meta, rulesNow(live.config.rules, meta).roundMinutes)) return null
   const { start, rules } = clockNow(live.config.rules, meta, now)
@@ -232,7 +247,7 @@ export async function settleIfDue(live: Live, now = Date.now(), polled = false):
   }
 
   let report = await settleDue(live.deps)
-  while ((report.retry || (report.waiting && polling)) && Date.now() - now < RETRY_FOR_MS) {
+  while ((report.retry || (report.waiting && polling)) && Date.now() - now < retryMs) {
     await sleep(1_500)
     if (report.waiting && live.rpc) await poll(live, Date.now(), DUE_MS, true)
     report = await settleDue(live.deps)
@@ -284,16 +299,29 @@ export async function afterView(live: Live) {
   ])
 }
 
+/** How much of a minute one coin may use when it shares the tick with others (listings-server.ts). */
+export interface Turn {
+  /** Fetching trades, and looking for released fees. */
+  pollMs: number
+  /** Trying a payout again after a passing fault. */
+  retryMs: number
+  /** Past this moment nothing that can wait is started. */
+  by: number
+}
+
 /**
  * The scheduled tick: catch up, pay, burn, and report what needs attention.
  * Runs after the response is sent, because free schedulers hang up long before
  * a payout confirms. What it did is kept in meta and shown by /api/live/status.
  */
-export async function tick(live: Live) {
+export async function tick(live: Live, turn?: Turn) {
   const now = Date.now()
   const { store, config } = live
+  // Only the site's own coin has a vote. A listing keeps the settings its creator signed.
+  const hasVote = !turn
   const notes: string[] = []
-  const step = async <T>(name: string, run: () => Promise<T>): Promise<T | undefined> => {
+  const step = async <T>(name: string, run: () => Promise<T>, canWait = false): Promise<T | undefined> => {
+    if (canWait && turn && Date.now() > turn.by) return
     try {
       return await run()
     } catch (err) {
@@ -308,38 +336,45 @@ export async function tick(live: Live) {
   // settling margin here rather than leave an unwatched round to the next minute.
   const due = lastEndedRound(now, start, rules.roundMinutes)
   const wait = roundEnd(due, start, rules.roundMinutes) + INGEST_MARGIN_MS + 500 - now
-  if (live.rpc && meta.lastSettledRound < due && wait > 0) await sleep(wait)
+  if (!turn && live.rpc && meta.lastSettledRound < due && wait > 0) await sleep(wait)
 
   const at = Date.now()
   const [polled, released] = await Promise.all([
     live.rpc
       ? step('poll', async () => {
           await store.setMeta({ lastSyncAt: at })
-          return poll(live, at, TICK_MS, true)
+          return poll(live, at, turn?.pollMs ?? TICK_MS, true)
         })
       : undefined,
-    live.rpc && live.wallet ? step('released fees', async () => creditReleasedFees(store, live.rpc!, live.wallet!.payer, meta.start, at, live.config.rules, { own: [...(await excluded(live)), ...(meta.launchers ?? [])] })) : undefined,
+    live.rpc && live.wallet
+      ? step('released fees', async () => creditReleasedFees(store, live.rpc!, live.wallet!.payer, meta.start, at, live.config.rules, {
+            own: [...(await excluded(live)), ...(meta.launchers ?? [])],
+            // A listing's project pays its wallet's network fees: what it sends for them must not end up in the pot.
+            ...(turn && { maxMs: turn.pollMs, gifts: false }),
+          }))
+      : undefined,
   ])
   if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
   notes.push(...(released ?? []))
-  notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null)))?.notes ?? []))
+  notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null, turn?.retryMs)))?.notes ?? []))
   if (live.testWallet) notes.push(...((await step('test payout', () => runTestPayout(store, live.testWallet!, meta.start))) ?? []))
-  notes.push(...((await step('claim', () => finishClaim(live.deps))) ?? []))
-  notes.push(...((await step('vote', async () => [...(await applyVote(store, config.rules)), ...(await countVotes(store, config.rules, async () => standings(store, await voteInput(live))))])) ?? []))
-  notes.push(...((await step('burn', () => runBurn(live.deps))) ?? []))
-  notes.push(...((await step('audit', () => auditLeaders(live, now + 50_000))) ?? []))
+  notes.push(...((await step('claim', () => finishClaim(live.deps), true)) ?? []))
+  if (hasVote) notes.push(...((await step('vote', async () => [...(await applyVote(store, config.rules)), ...(await countVotes(store, config.rules, async () => standings(store, await voteInput(live))))])) ?? []))
+  notes.push(...((await step('burn', () => runBurn(live.deps), true)) ?? []))
+  notes.push(...((await step('audit', () => auditLeaders(live, turn?.by ?? now + 50_000), true)) ?? []))
   // A minute missed here is made up for in the next one.
-  if (live.chain && !config.practiceRun) await step('voters', async () => checkVoters(store, live.chain!, await votersNow(store, await voteInput(live)), { now: Date.now(), by: now + 52_000, secret: config.cronSecret ?? config.mongoUri! }))
-  await step('fees', () => refreshFees(live, at))
-  await step('wallet', () => refreshWallet(live, at))
+  if (hasVote && live.chain && !config.practiceRun) await step('voters', async () => checkVoters(store, live.chain!, await votersNow(store, await voteInput(live)), { now: Date.now(), by: now + 52_000, secret: config.cronSecret ?? config.mongoUri! }))
+  await step('fees', () => refreshFees(live, at), true)
+  await step('wallet', () => refreshWallet(live, at), true)
   await step('alerts', async () => {
-    const sent = await alertOn(store, config.alerts, await problems(live), `$${LIVE_TOKEN?.ticker ?? ''}`.trim(), Date.now())
+    const sent = await alertOn(store, config.alerts, await problems(live), live.label ?? `$${LIVE_TOKEN?.ticker ?? ''}`.trim(), Date.now())
     if (sent.length) notes.push(`alerted: ${sent.join(', ')}`)
   })
   await store.setMeta({ lastTickNotes: notes.slice(-20) })
 
   // Page views pay a round too, but with nobody watching it would wait for the next call: the last one before 0:00 stays and pays it.
-  const stay = live.rpc ? stayFor(now, start, rules.roundMinutes) : null
+  // Not on a listing's turn: it is short, and the coins after it are waiting.
+  const stay = live.rpc && !turn ? stayFor(now, start, rules.roundMinutes) : null
   if (stay != null) {
     await sleep(stay - Date.now())
     const before = notes.length
@@ -391,8 +426,13 @@ export interface LiveRound {
  */
 export async function liveRound(n: number, place = 1): Promise<LiveRound | null> {
   'use cache'
+  return roundOf(n, getLive, place)
+}
+
+/** Only ever called inside `use cache`, which is what the cache lives are for. */
+export async function roundOf(n: number, open: () => Promise<Live | null>, place = 1): Promise<LiveRound | null> {
   if (!Number.isInteger(n) || n < 1) return null
-  const live = await getLive()
+  const live = await open()
   if (!live) {
     cacheLife('seconds')
     return null
@@ -420,7 +460,7 @@ export async function liveRound(n: number, place = 1): Promise<LiveRound | null>
   return { result, prices, from, payoutPrice: doc.price, buys }
 }
 
-let snap: { at: number; value: Promise<Standing> } | null = null
+const snaps = new WeakMap<Live, { at: number; value: Promise<Standing> }>()
 const SNAP_MS = 1_500
 
 /**
@@ -431,13 +471,13 @@ const SNAP_MS = 1_500
  */
 const HOLDER_OVERLAP_MS = 60_000
 const HOLDER_FULL_MS = 10 * 60_000
-let holderCache: { mint: string; byWallet: Map<string, StoredHolder>; syncedAt: number; fullAt: number } | null = null
+const holderCaches = new WeakMap<Live, { byWallet: Map<string, StoredHolder>; syncedAt: number; fullAt: number }>()
 
 async function cachedHolders(live: Live, now = Date.now()): Promise<StoredHolder[]> {
-  const c = holderCache
-  if (!c || c.mint !== live.config.mint || now - c.fullAt > HOLDER_FULL_MS) {
+  const c = holderCaches.get(live)
+  if (!c || now - c.fullAt > HOLDER_FULL_MS) {
     const all = await live.store.holders()
-    holderCache = { mint: live.config.mint, byWallet: new Map(all.map(h => [h.wallet, h])), syncedAt: now, fullAt: now }
+    holderCaches.set(live, { byWallet: new Map(all.map(h => [h.wallet, h])), syncedAt: now, fullAt: now })
     return all
   }
   const changed = await live.store.holdersChangedSince(c.syncedAt - HOLDER_OVERLAP_MS)
@@ -447,9 +487,9 @@ async function cachedHolders(live: Live, now = Date.now()): Promise<StoredHolder
 }
 
 /** A finished round's receipt, exactly as it was fingerprinted. */
-export async function liveReceipt(n: number): Promise<string | null> {
+export async function liveReceipt(n: number, open: () => Promise<Live | null> = getLive): Promise<string | null> {
   if (!Number.isInteger(n) || n < 1) return null
-  const live = await getLive()
+  const live = await open()
   const doc = await live?.store.round(n)
   if (!live || !doc?.receipt || !FINAL_STATUSES.has(doc.status)) return null
   return live.store.receipt(n, doc.receipt)
@@ -458,8 +498,17 @@ export async function liveReceipt(n: number): Promise<string | null> {
 /** Wallets never shown in line or paid. The coin's creator is read once per instance; until it can be, the rest still apply. */
 async function excluded(live: Live): Promise<string[]> {
   const creator = await live.chain?.coinCreator().catch(() => null)
-  return [live.chain?.payer, live.config.platformWallet, creator, ...live.config.excludeWallets].filter((w): w is string => !!w)
+  let more = skipped.get(live)
+  if (live.deps.neverPaid && (!more || Date.now() - more.at > SKIPPED_MS)) {
+    const before = more?.wallets ?? []
+    more = { at: Date.now(), wallets: await live.deps.neverPaid().catch(() => before) }
+    skipped.set(live, more)
+  }
+  return [live.chain?.payer, live.config.platformWallet, creator, ...live.config.excludeWallets, ...(more?.wallets ?? [])].filter((w): w is string => !!w)
 }
+/** What `neverPaid` last said, for showing the line. A payout asks again. */
+const skipped = new WeakMap<Live, { at: number; wallets: readonly string[] }>()
+const SKIPPED_MS = 60_000
 
 /** The state every page polls. Shared within an instance for 1.5 seconds. */
 export function snapshot(live: Live, now = Date.now()): Promise<LiveSnapshot> {
@@ -467,6 +516,7 @@ export function snapshot(live: Live, now = Date.now()): Promise<LiveSnapshot> {
 }
 
 function standing(live: Live, now: number): Promise<Standing> {
+  const snap = snaps.get(live)
   if (snap && now - snap.at < SNAP_MS) return snap.value
   const value = Promise.all([cachedHolders(live, now), excluded(live)]).then(([holders, exclude]) =>
     buildSnapshot(live.store, {
@@ -480,8 +530,8 @@ function standing(live: Live, now: number): Promise<Standing> {
       exclude,
     }),
   )
-  snap = { at: now, value }
-  value.catch(() => (snap = null))
+  snaps.set(live, { at: now, value })
+  value.catch(() => snaps.delete(live))
   return value
 }
 

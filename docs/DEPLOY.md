@@ -102,6 +102,8 @@ On the fee-split route the coin's on-chain creator is the split's account, not t
 
 A number outside its allowed range is ignored and the default is used. The ranges are in [`src/live/config.ts`](../src/live/config.ts).
 
+Settings for other projects' coins (`LISTINGS_OPEN`, `LISTING_WALLET_SEED` and the rest) are in [LISTINGS.md](LISTINGS.md).
+
 ### Reward settings
 
 `TOPBLAST_LISTING` is JSON, for example `{"winners":5,"split":"balanced"}`. Values are plain numbers, except `split`.

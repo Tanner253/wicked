@@ -9,7 +9,7 @@ import { ART } from '@/lib/brand'
 import { useCoinProfile } from '@/lib/use-coin-profile'
 
 /** A token's banner, at the 3 to 1 shape the token lists use: ours for $WICK, the coin's own, or one drawn from its price. */
-export function TokenBanner({ token, market, className = '' }: { token: DemoToken; market: MarketView | null; className?: string }) {
+export function TokenBanner({ token, market, className = '' }: { token: DemoToken; market: Pick<MarketView, 'prices'> | null; className?: string }) {
   const profile = useCoinProfile(token.platform ? null : mintOf(token))
   const src = token.platform ? ART.banner : (profile?.banner ?? null)
   const [broken, setBroken] = useState<string | null>(null)

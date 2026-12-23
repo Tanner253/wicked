@@ -35,7 +35,7 @@ const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : [])
 
 /** One line of plain text: control and direction-changing characters out, so a name can't rearrange the page's text. */
-function text(v: unknown, max: number): string | null {
+export function text(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null
   const clean = v.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()
   return clean ? [...clean].slice(0, max).join('') : null
@@ -51,6 +51,13 @@ function https(v: unknown): string | null {
 function image(v: unknown): string | null {
   const url = https(v)
   return url && IMAGE_HOSTS.has(new URL(url).hostname) ? url : null
+}
+
+/** Whether a picture may be loaded from here, following a redirect: one of the hosts above, or a name under one, as the gateways use. */
+export function artHost(v: string): boolean {
+  const url = https(v)
+  const host = url && new URL(url).hostname
+  return !!host && [...IMAGE_HOSTS].some(h => host === h || host.endsWith(`.${h}`))
 }
 
 function ticker(v: unknown): string | null {

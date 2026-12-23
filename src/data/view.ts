@@ -79,6 +79,8 @@ export interface MarketView {
   buysOf(wallet: string): readonly { at: number; sol: number }[]
   /** The demo's named cast (Top Ticker, Paper Hands...). Live wallets have no persona. */
   wallet(address: string): { persona: PersonaKey } | undefined
+  /** Live mode: where to ask about a wallet that isn't on the board. */
+  walletUrl?(address: string): string
   /** The visitor's demo wallet, if they have one in this market. */
   readonly youAddress: string | null
   /** Wallets holding the token, when the view knows more holders than ranked() returns. */

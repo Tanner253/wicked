@@ -546,7 +546,7 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 /** The picture in one or two sentences, for the wallet in focus. */
 function Caption({ focus, round, me, cap, fmt, from, why, first }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number; why: string | null; first: Next | null }) {
   if (!focus) {
-    if (round) return <>Round {round.round}: nobody qualified, so the pot carried over.</>
+    if (round) return <>Round {round.round}: nobody qualified, so the pot rolled over.</>
     return (
       <>
         If the price stays here, nobody qualifies at 0:00{why && `: ${why}`}.

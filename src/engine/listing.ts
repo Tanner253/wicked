@@ -22,10 +22,14 @@ export interface ListingSettings {
   minPot: 0 | 0.1 | 0.25 | 0.5 | 1
 }
 
-export type SplitStyle = 'top' | 'balanced' | 'even'
-
-/** $WICK a project burns from its own wallet to list a coin, once. Nobody receives it. */
+/**
+ * What it takes to list a coin: this many $WICK, burned by the project itself
+ * from its own wallet (live/burn-check.ts). Nobody receives them. Our own
+ * practice coin is the only one that skips it.
+ */
 export const LISTING_BURN_WICK = 10_000
+
+export type SplitStyle = 'top' | 'balanced' | 'even'
 
 export const SETTING_OPTIONS = {
   winners: [1, 2, 3, 5, 10],

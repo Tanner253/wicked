@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { burnTally, nextBurn } from './burn'
+import { burnedSince, burnTally, nextBurn, type Seen } from './burn'
 
 const market = (over: Partial<Parameters<typeof burnTally>[0][number]> = {}) => ({ burnedTokens: 0, burnSpentSol: 0, burnOwedSol: 0, minBurnSol: 0.2, ...over })
 
@@ -31,6 +31,60 @@ describe('burnTally', () => {
   })
   it('leaves out a market that never buys, but not what it set aside', () => {
     expect(burnTally([market({ burnOwedSol: 0.19, minBurnSol: undefined })], false)).toEqual({ tokens: 0, sol: 0.19, burnedSol: 0, fuse: 0, mark: 0 })
+  })
+})
+
+describe('burnedSince', () => {
+  const at = (slug: string, over: Parameters<typeof market>[0]) => ({ token: { slug }, market: market(over) })
+  const wick = at('wick', { burnedTokens: 1_000, burnSpentSol: 0.2 })
+
+  it('says nothing about a listing that only just turned up, or came back', () => {
+    const first = burnedSince(null, [wick], false)
+    expect(first).toMatchObject({ mark: 0, sol: 0 })
+    const second = burnedSince(first.seen, [wick, at('other', { burnedTokens: 9_000, burnSpentSol: 3 })], false)
+    expect(second).toMatchObject({ mark: 0, sol: 0 })
+    const third = burnedSince(second.seen, [wick], false)
+    expect(burnedSince(third.seen, [wick, at('other', { burnedTokens: 9_000, burnSpentSol: 3 })], false)).toMatchObject({ mark: 0, sol: 0 })
+  })
+  it('counts what any of them burned and set aside since', () => {
+    const { seen } = burnedSince(null, [wick, at('other', { burnedTokens: 9_000, burnSpentSol: 3 })], false)
+    const now = burnedSince(seen, [wick, at('other', { burnedTokens: 9_500, burnSpentSol: 3, burnOwedSol: 0.1 })], false)
+    expect(now.mark).toBe(500)
+    expect(now.sol).toBeCloseTo(0.1)
+  })
+  it('sees what anybody else burned, though we booked nothing', () => {
+    const { seen } = burnedSince(null, [wick], false, { supply: 997_000_000 })
+    expect(burnedSince(seen, [wick], false, { supply: 997_000_000 }).mark).toBe(0)
+    expect(burnedSince(seen, [wick], false, { supply: 996_990_000 }).mark).toBe(10_000)
+  })
+  it('counts a burn of ours once: when it is booked, or when the supply shows it, whichever the total follows', () => {
+    const bought = (by: string, tokens: number) => [at('wick', { burnedTokens: by === 'wick' ? 1_000 + tokens : 1_000 }), at('other', { burnedTokens: by === 'other' ? 9_000 + tokens : 9_000 })]
+    // A listing's buyback is gone from the same supply as one of $WICK's own.
+    for (const by of ['wick', 'other']) {
+      for (const elsewhere of [0, 50_000]) {
+        const supply = 1_000_000_000 - 10_000 - elsewhere
+        const steps = [
+          { listings: bought(by, 500.6), supply }, // booked, the supply not read again yet
+          { listings: bought(by, 500.6), supply: supply - 501 },
+          { listings: bought(by, 500.6), supply: supply - 501 },
+          { listings: bought(by, 0), supply }, // an older answer
+          { listings: bought(by, 500.6), supply: supply - 501 },
+        ]
+        let seen: Seen = burnedSince(null, bought(by, 0), false, { supply }).seen
+        const news = steps.map(s => {
+          const now = burnedSince(seen, s.listings, false, s)
+          seen = now.seen
+          return Math.round(now.mark)
+        })
+        expect(news).toEqual(elsewhere ? [0, 501, 0, 0, 0] : [501, 0, 0, 0, 0])
+      }
+    }
+  })
+  it('says nothing about the past when the supply is read for the first time', () => {
+    const { seen } = burnedSince(null, [wick], false, {})
+    const first = burnedSince(seen, [wick], false, { supply: 997_000_000 })
+    expect(first.mark).toBe(0)
+    expect(burnedSince(first.seen, [wick], false, { supply: 996_999_000 }).mark).toBe(1_000)
   })
 })
 

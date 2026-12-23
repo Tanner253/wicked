@@ -62,8 +62,8 @@ export interface LedgerEvent {
 interface RawInstruction {
   programIdIndex?: number
   programId?: string
-  /** The accounts it was given, as places in the transaction's key list. */
-  accounts?: number[]
+  /** The accounts it was given: places in the transaction's key list, or addresses if the RPC wrote them out. */
+  accounts?: (number | string)[]
   data?: string
 }
 

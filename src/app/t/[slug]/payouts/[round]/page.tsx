@@ -10,12 +10,11 @@ import { Skeleton } from '@/components/token/TokenViews'
 import { CARRIED, PRACTICED } from '@/lib/round-text'
 import { RoundCheck } from '@/components/market/RoundCheck'
 import { capOf } from '@/lib/cap'
-import { findListed } from '@/data/tokens'
+import { findAny, roundOn } from '@/data/listed'
 import { MAX_DEMO_ROUND, demoRound } from '@/demo/rounds'
 import { rulesToday, tokenRules } from '@/data/token-rules'
 import { rulesWith } from '@/engine/ballot'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN, solscanTx } from '@/live/public'
-import { liveRound } from '@/live/server'
 import { ART, BRAND } from '@/lib/brand'
 import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
@@ -26,12 +25,12 @@ const KIND = PRACTICE_RUN ? 'Practice round' : IS_LIVE ? 'Round' : 'Demo round'
 
 export async function generateMetadata({ params }: PageProps<'/t/[slug]/payouts/[round]'>): Promise<Metadata> {
   const { slug, round } = await params
-  const token = findListed(slug)
+  const token = await findAny(slug)
   if (!token) return {}
   // No title or share text for a round that can't exist.
   if (!/^[1-9]\d{0,5}$/.test(round) || (!IS_LIVE && Number(round) > MAX_DEMO_ROUND)) return {}
   const label = `${KIND} ${round}`
-  const description = `${PRACTICE_RUN ? 'Practice on another project’s coin: nothing was sent, do not buy. ' : IS_LIVE ? '' : 'Demo, simulated on the real rules. '}Round ${round} of $${token.ticker}: who ${PRACTICE_RUN ? 'would have been' : 'was'} paid, how far down they were and how much, or why the pot carried over.`
+  const description = `${PRACTICE_RUN ? 'Practice on another project’s coin: nothing was sent, do not buy. ' : IS_LIVE ? '' : 'Demo, simulated on the real rules. '}Round ${round} of $${token.ticker}: who ${PRACTICE_RUN ? 'would have been' : 'was'} paid, how far down they were and how much, or why the pot rolled over.`
   const social = `${label} on $${token.ticker} · Wicked`
   return {
     title: label,
@@ -54,12 +53,12 @@ export default function RoundPage({ params }: PageProps<'/t/[slug]/payouts/[roun
 
 async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'params'>) {
   const { slug, round } = await params
-  const token = findListed(slug)
+  const token = await findAny(slug)
   let r = null
   if (token && IS_LIVE) {
     // Live rounds come from the database, at request time.
     await connection()
-    r = (await liveRound(Number(round)))?.result ?? null
+    r = (await roundOn(token, Number(round)))?.result ?? null
   } else if (token) {
     r = (await demoRound(slug, Number(round)))?.result ?? null
   }
@@ -79,7 +78,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
     ? several
       ? `Round ${r.round} on $${token.ticker} ${where}: ${r.winners.length} holders who were down got paid +${sol(total)} SOL. The deepest bag was down ${depth(top.drawdownPct)}. ${BRAND.line}`
       : `Round ${r.round} on $${token.ticker} ${where}: the deepest bag was down ${depth(top.drawdownPct)} and got paid +${sol(top.sol)} SOL. ${BRAND.line}`
-    : `Round ${r.round} on $${token.ticker} ${where}: nobody was paid, so the whole pot carried over.`
+    : `Round ${r.round} on $${token.ticker} ${where}: nobody was paid, so the whole pot rolled over.`
   const practice = r.practice
   const headline = top
     ? `${r.winners.length} ${r.winners.length === 1 ? 'holder' : 'holders'} ${PRACTICE_RUN ? 'would have been paid' : 'got paid'}.`

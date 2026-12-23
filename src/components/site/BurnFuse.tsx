@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useListings } from '@/data/hooks'
-import { burnTally, nextBurn } from '@/lib/burn'
+import { burnedSince, burnTally, nextBurn, type Seen } from '@/lib/burn'
 import { compact, shortAddress } from '@/lib/format'
 import { LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { FuseScene } from './fuse-scene'
@@ -59,7 +59,7 @@ export function BurnFuse() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const slip = useRef<HTMLSpanElement>(null)
   const scene = useRef<FuseScene | null>(null)
-  const last = useRef<{ mark: number; sol: number; at: number } | null>(null)
+  const last = useRef<{ seen: Seen; at: number } | null>(null)
 
   useEffect(() => {
     const [el, box] = [canvas.current, lane.current]
@@ -75,25 +75,26 @@ export function BurnFuse() {
     }
   }, [])
 
-  const { mark, sol, fuse } = tally ?? { mark: null, sol: 0, fuse: 0 }
+  const fuse = tally?.fuse ?? 0
   // Before the paint, so the digits wait for the bang.
   useLayoutEffect(() => {
     const [el, before] = [root.current, last.current]
-    if (mark == null || !el) return
+    if (!listings || !el) return
     const now = Date.now()
-    if (!before) last.current = { mark, sol, at: now }
-    else if (mark > before.mark) {
-      last.current = { mark, sol, at: now }
-      slip.current!.textContent = PRACTICE_RUN ? 'Practice burn' : `+${compact(mark - before.mark)} $WICK burned`
+    const { mark, sol, seen } = burnedSince(before?.seen ?? null, listings, PRACTICE_RUN, wick)
+    if (!before) last.current = { seen, at: now }
+    else if (mark > 0) {
+      last.current = { seen, at: now }
+      slip.current!.textContent = PRACTICE_RUN ? 'Practice burn' : `+${compact(mark)} $WICK burned`
       el.dataset.fuse = 'lit'
       scene.current?.burst(() => (el.dataset.fuse = 'bang'))
-    } else if (sol - before.sol >= 0.0001 && now - before.at >= FLARE_EVERY_MS) {
+    } else if (sol >= 0.0001 && now - before.at >= FLARE_EVERY_MS) {
       // What came in since the last one, so a busy market doesn't keep it blazing.
-      last.current = { mark, sol, at: now }
-      scene.current?.flare(`+${(sol - before.sol).toFixed(4)} SOL`)
-    }
+      last.current = { seen, at: now }
+      scene.current?.flare(`+${sol.toFixed(4)} SOL`)
+    } else before.seen = { listings: new Map([...seen.listings, ...before.seen.listings]), gone: before.seen.gone ?? seen.gone }
     scene.current?.set(Math.min(0.97, fuse))
-  }, [mark, sol, fuse])
+  }, [listings, wick, fuse])
 
   // Once $WICK is out, the number is what has really been burned, 0 included: what is only set aside goes under it.
   const burned = tally != null && (LAUNCHED || tally.tokens > 0)

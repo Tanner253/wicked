@@ -1,11 +1,10 @@
 import { ImageResponse } from 'next/og'
 import { connection } from 'next/server'
-import { findListed } from '@/data/tokens'
+import { findAny, roundOn } from '@/data/listed'
 import { tokenRules } from '@/data/token-rules'
 import { rulesWith } from '@/engine/ballot'
 import { demoRound } from '@/demo/rounds'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
-import { liveRound } from '@/live/server'
 import { capOf } from '@/lib/cap'
 import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { OG, OG_SIZE, OgChart, OgFrame, ogArt, ogFonts } from '@/lib/og'
@@ -20,11 +19,11 @@ const CHART = { w: 580, h: 300 }
  */
 export async function roundCard(slug: string, round: number, only?: number): Promise<ImageResponse> {
   const place = only ?? 1
-  const token = findListed(slug)
+  const token = await findAny(slug)
   let data = null
   if (token && IS_LIVE) {
     await connection()
-    data = await liveRound(round, place)
+    data = await roundOn(token, round, place)
   } else if (token) {
     data = await demoRound(slug, round, place)
   }

@@ -46,11 +46,14 @@ export function useFastFeed(): void {
 }
 
 export function useListing(slug: string): Listing | null {
+  // Another project's coin gets a feed of its own for as long as somebody looks at it.
+  useEffect(() => (IS_LIVE ? getLiveUniverse().watch(slug) : undefined), [slug])
   return useUniverse()?.listing(slug) ?? null
 }
 
 /** Null until there is something to show: on the server, during hydration, and before the live feed's first answer. */
 export function useListings(): Listing[] | null {
+  useEffect(() => (IS_LIVE ? getLiveUniverse().watchAll() : undefined), [])
   const list = useUniverse()?.listings() ?? null
   return list && list.length > 0 ? list : null
 }

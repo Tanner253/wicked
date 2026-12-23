@@ -27,7 +27,7 @@ export function NotPaidYet() {
         <p className="mt-4 max-w-sm text-ink-2">
           The pot only pays holders who are down. At 0:00 you must have held for {m.rules.minHoldMinutes} minutes, never sold or sent, and be down at least {m.rules.minLossSol} SOL.
         </p>
-        <p className="mt-3 max-w-sm text-ink-2">Nobody met every rule when {done === 1 ? 'that round' : 'those rounds'} ended, so the whole pot carried over. It keeps growing until somebody does.</p>
+        <p className="mt-3 max-w-sm text-ink-2">Nobody met every rule when {done === 1 ? 'that round' : 'those rounds'} ended, so the whole pot rolled over. It keeps growing until somebody does.</p>
         <Link href={`/t/${FEATURED_SLUG}#qualify`} className="mt-2 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
           Check if you qualify →
         </Link>
@@ -72,7 +72,7 @@ export function CarriedPots({ market, className = '' }: { market: MarketView; cl
             <span className="h-4 bg-ink/25" style={{ width: `${Math.max(1, (r.potBefore / most) * 100)}%` }} />
             <span className="text-right text-ink-3">
               <span className="text-ink-2 tabular">{money.fmt(r.potBefore)}</span>
-              <span className="hidden sm:inline"> carried over</span>
+              <span className="hidden sm:inline"> rolled over</span>
               <span className="sm:hidden"> kept</span>
             </span>
           </li>

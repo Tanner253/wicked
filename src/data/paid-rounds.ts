@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { IS_LIVE } from '@/live/public'
 import type { LiveResult } from '@/live/snapshot'
 import { useLiveUniverse } from './hooks'
+import { apiOf } from './live-universe'
+import { FEATURED_SLUG } from './tokens'
 import { settledRounds, type MarketView, type RoundResult } from './view'
 
 /**
@@ -21,40 +23,42 @@ export interface PaidBefore {
 const STALE_ROUNDS = 8
 const RETRY_MS = 15_000
 
-let got: (PaidBefore & { settled: number }) | null = null
-let asking = false
-let failedAt = 0
+/** By coin. */
+const got = new Map<string, PaidBefore & { settled: number }>()
+const asking = new Set<string>()
+const failedAt = new Map<string, number>()
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => void listeners.delete(l)
 }
 
-async function ask(settled: number) {
-  if (asking || Date.now() - failedAt < RETRY_MS) return
-  asking = true
+async function ask(slug: string, settled: number) {
+  if (asking.has(slug) || Date.now() - (failedAt.get(slug) ?? 0) < RETRY_MS) return
+  asking.add(slug)
   try {
-    const res = await fetch('/api/live/payouts')
+    const res = await fetch(`${apiOf(slug)}/payouts`)
     if (!res.ok) throw new Error(String(res.status))
     const { rounds, all } = (await res.json()) as { rounds: LiveResult[]; all: boolean }
-    got = { rounds, all, settled }
+    got.set(slug, { rounds, all, settled })
     for (const l of listeners) l()
   } catch {
-    failedAt = Date.now()
+    failedAt.set(slug, Date.now())
   } finally {
-    asking = false
+    asking.delete(slug)
   }
 }
 
-/** Null while they are on their way. The demo keeps all its rounds itself. */
-export function usePaidBefore(): PaidBefore | null {
-  const m = useLiveUniverse()?.market
+/** One coin's, the site's own unless another is named. Null while they are on their way. The demo keeps all its rounds itself. */
+export function usePaidBefore(slug: string = FEATURED_SLUG): PaidBefore | null {
+  const m = useLiveUniverse()?.listing(slug)?.market
   const settled = m ? settledRounds(m) : 0
-  const now = useSyncExternalStore(subscribe, () => got, () => null)
+  const now = useSyncExternalStore(subscribe, () => got.get(slug) ?? null, () => null)
   useEffect(() => {
     // Every new answer from the feed comes by here, so a failed try is made again.
-    if (IS_LIVE && m && (!got || settled - got.settled >= STALE_ROUNDS)) void ask(settled)
-  }, [m, settled])
+    const last = got.get(slug)
+    if (IS_LIVE && m && (!last || settled - last.settled >= STALE_ROUNDS)) void ask(slug, settled)
+  }, [m, settled, slug])
   return now
 }
 

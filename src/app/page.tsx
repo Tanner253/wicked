@@ -12,6 +12,7 @@ import { FEATURED_SLUG } from '@/data/tokens'
 import { WICK_FEE_BURN_PCT } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { rulesInForce } from '@/data/token-rules'
+import { listingsOpen } from '@/live/listings-config'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { ART } from '@/lib/brand'
 
@@ -32,7 +33,7 @@ const steps = (rules: Rules) => [
   {
     n: '3',
     title: 'The wick burns down',
-    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} when a ${rules.roundMinutes}-minute round ends${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. ${rules.minPotSol > 0 ? `A pot under ${rules.minPotSol} SOL, or with nobody in line, rolls over and grows` : 'If nobody qualifies, it carries over'}. $WICK’s holders vote on how it pays.`,
+    body: `At 0:00 the pot pays the deepest qualifying holders in SOL: ${rules.shares.length} when a ${rules.roundMinutes}-minute round ends${IS_LIVE ? '' : ' by default, and each listing can pick its own'}. ${rules.minPotSol > 0 ? `A pot under ${rules.minPotSol} SOL, or with nobody in line, rolls over and grows` : 'If nobody qualifies, it rolls over'}. $WICK’s holders vote on how it pays.`,
   },
 ]
 
@@ -246,7 +247,7 @@ export default async function Home() {
             <Link href="/launch" className="rounded-lg bg-ink px-6 py-3 font-semibold text-abyss hover:bg-white">
               List a token
             </Link>
-            <span className="text-sm">Listings aren&rsquo;t open yet. See how it will work.</span>
+            <span className="text-sm">{listingsOpen() ? 'Your creator fees fill the pot. Listing burns 10,000 $WICK, once.' : 'Listings aren\u2019t open yet. See how it will work.'}</span>
           </div>
         </div>
       </section>

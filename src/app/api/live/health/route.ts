@@ -1,4 +1,5 @@
 import { connection } from 'next/server'
+import { getListings } from '@/live/listings-server'
 import { getLive, problems } from '@/live/server'
 
 /**
@@ -16,6 +17,8 @@ export async function GET(req: Request) {
   const live = await getLive().catch(() => null)
   if (!live) return Response.json({ ok: false, problems: [{ id: 'database', urgent: true, text: 'Live mode is off, or its database is unreachable.' }] }, { status: 503, headers })
   const found = await problems(live).catch(() => [{ id: 'database', urgent: true, text: 'The database did not answer.' }])
-  const ok = !found.some(p => p.urgent)
-  return Response.json({ ok, problems: found }, { status: ok ? 200 : 503, headers })
+  const listings = await getListings().then(l => l?.problems() ?? []).catch(() => [{ id: 'listings:down', urgent: true, text: 'Listings can’t be read.' }])
+  // What stops every listing counts here. One listing's own trouble is shown, and alerted on, but is not an outage.
+  const ok = ![...found, ...listings.filter(p => p.id.startsWith('listings:'))].some(p => p.urgent)
+  return Response.json({ ok, problems: [...found, ...listings] }, { status: ok ? 200 : 503, headers })
 }

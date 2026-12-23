@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, SETTING_OPTIONS, describeRules, parseSettings, rulesFor, wickRules, type ListingSettings } from './listing'
-import { splitPot } from './payout'
+import { smallestPot, splitPot, tooSmall } from './payout'
 import { DEFAULT_RULES } from './rules'
 
 function* everySetting(): Generator<ListingSettings> {
@@ -67,5 +67,18 @@ describe('listing settings', () => {
     expect(describeRules(rulesFor({ winners: 5 }))[0]).toBe('5 winners, split 40/25/15/12/8')
     expect(describeRules(rulesFor({ winners: 10 }))[0]).toBe('10 winners, split 28/18/13…3')
     expect(describeRules(wickRules())).toContain('15% of fees burn $WICK')
+  })
+})
+
+describe('the smallest pot a round pays from', () => {
+  it('is where the last place stops being too small to send, for every choice on the menu', () => {
+    for (const winners of SETTING_OPTIONS.winners) {
+      for (const split of SETTING_OPTIONS.split) {
+        const rules = rulesFor({ ...DEFAULT_SETTINGS, winners, split })
+        const from = smallestPot(rules, 0.01)
+        const none = (pot: number) => tooSmall(pot, splitPot(pot, winners, rules).winners, 0.01)
+        expect([none(from * 1.001), none(from * 0.999)], `${winners} ${split}`).toEqual([false, true])
+      }
+    }
   })
 })

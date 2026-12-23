@@ -1,9 +1,9 @@
 import { ImageResponse } from 'next/og'
 import { connection } from 'next/server'
-import { findListed } from '@/data/tokens'
+import { findAny, liveOf } from '@/data/listed'
 import { isAddress } from '@/live/address'
 import { IS_LIVE } from '@/live/public'
-import { getLive, handCard } from '@/live/server'
+import { handCard } from '@/live/server'
 import { BRAND } from './brand'
 import { axisLabels, chartGeometry, type PricePoint } from './chart'
 import { lasted, shortAddress } from './format'
@@ -61,8 +61,8 @@ async function notListed(): Promise<Response> {
 /** The share card of a wallet that never sold: how long, its place, and what it sat through. */
 export async function drawHand(slug: string, wallet: string): Promise<Response> {
   await connection()
-  const token = findListed(slug)
-  const live = IS_LIVE && token && isAddress(wallet) ? await getLive().catch(() => null) : null
+  const token = IS_LIVE && isAddress(wallet) ? await findAny(slug) : undefined
+  const live = token ? await liveOf(token).catch(() => null) : null
   const d = live && (await handCard(live, wallet).catch(() => null))
   if (!token || !d) return notListed()
   const [fonts, { mark }] = await Promise.all([ogFonts(), ogArt()])

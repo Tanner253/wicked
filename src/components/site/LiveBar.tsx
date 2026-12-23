@@ -13,15 +13,18 @@ const TAP = 'relative whitespace-nowrap text-accent-text before:absolute before:
 
 /**
  * Live mode's strip above the header: the feed's connection, whether payouts
- * are switched on, and a payout on its way out at 0:00.
+ * are switched on, and a payout on its way out at 0:00. On another project's
+ * page it is about that coin: its payouts have a switch of their own.
  */
 export function LiveBar() {
-  const universe = useLiveUniverse()
+  const universe = useLiveUniverse()?.looking()
   const m = universe?.market
   const state = universe?.state ?? 'connecting'
   const stage = m?.stage
   const money = useMoney()
   const last = m && lastPaidOf(m)
+  const slug = universe?.slug
+  const ours = slug === LIVE_TOKEN?.slug
 
   let dot = 'bg-ink-3'
   let text: React.ReactNode = 'Connecting to the live feed…'
@@ -36,7 +39,7 @@ export function LiveBar() {
     short = null
     text = (
       <>
-        <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> a listing, simulated. The ${LIVE_TOKEN?.ticker} trades are real; the pot is pretend, and the winners are who it would have paid.
+        <strong className="font-semibold text-amber">What you&rsquo;re seeing:</strong> a listing, simulated. The ${universe?.symbol} trades are real; the pot is pretend, and the winners are who it would have paid.
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades: rounds start once that&rsquo;s done.</span>}
         {m.snap.testPay && (
           <>
@@ -87,24 +90,29 @@ export function LiveBar() {
     short = (
       <>
         {n > 0 ? `${n} in line for the first payout.` : 'Nobody paid yet.'}{' '}
-        <Link href="/winners" className={TAP}>
-          See why →
-        </Link>
+        {/* Winners is about our own coin. Another project’s page gives its reasons itself. */}
+        {ours && (
+          <Link href="/winners" className={TAP}>
+            See why →
+          </Link>
+        )}
       </>
     )
     text = (
       <>
         <strong className="font-semibold text-ink">{n > 0 ? `Round ${m.round} could be the first payout:` : 'Why no payout yet?'}</strong>{' '}
-        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} at 0:00 if the price stays here.` : 'Nobody met every rule when a round ended, so the whole pot carries over and grows.'}{' '}
-        <Link href="/winners" className="whitespace-nowrap text-accent-text hover:underline">
-          {n > 0 ? 'Why none yet →' : 'See why →'}
-        </Link>
+        {n > 0 ? `${n} ${n === 1 ? 'wallet qualifies' : 'wallets qualify'} at 0:00 if the price stays here.` : 'Nobody met every rule when a round ended, so the whole pot rolls over and grows.'}{' '}
+        {ours && (
+          <Link href="/winners" className="whitespace-nowrap text-accent-text hover:underline">
+            {n > 0 ? 'Why none yet →' : 'See why →'}
+          </Link>
+        )}
       </>
     )
   } else if (m && last) {
     const paid = `Round ${last.round} paid ${last.winners.length} ${last.winners.length === 1 ? 'holder' : 'holders'} ${money.fmt(last.winners.reduce((sum, w) => sum + w.sol, 0))}.`
     const link = (
-      <Link href={`/t/${LIVE_TOKEN?.slug}/payouts/${last.round}`} className={TAP}>
+      <Link href={`/t/${slug}/payouts/${last.round}`} className={TAP}>
         See it →
       </Link>
     )
@@ -112,7 +120,7 @@ export function LiveBar() {
     // Once many rounds have rolled over, all payouts together say more than the last one.
     const ever = m.lastPaid && m.paidWallets ? `${m.paidWallets} ${m.paidWallets === 1 ? 'wallet' : 'wallets'} paid ${money.fmt(m.paidOutSol)} so far.` : null
     const all = (
-      <Link href="/winners" className={TAP}>
+      <Link href={ours ? '/winners' : `/t/${slug}/payouts`} className={TAP}>
         See who →
       </Link>
     )
@@ -135,7 +143,7 @@ export function LiveBar() {
     short = 'Live on Solana. Real trades, real payouts.'
     text = (
       <>
-        <strong className="font-semibold text-ink">Live on Solana.</strong> Real ${LIVE_TOKEN?.ticker} trades. When a round ends, the pot pays the deepest qualifying holders in SOL, or rolls over if nobody qualifies or it isn’t full yet.
+        <strong className="font-semibold text-ink">Live on Solana.</strong> Real ${universe?.symbol} trades. When a round ends, the pot pays the deepest qualifying holders in SOL, or rolls over if nobody qualifies or it isn’t full yet.
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades.</span>}
       </>
     )

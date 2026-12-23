@@ -9,6 +9,7 @@ import { rulesInForce } from '@/data/token-rules'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { LISTING_BURN_WICK, rulesFor, WICK_FEE_BURN_PCT, wickRules } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
+import { listingsOpen } from '@/live/listings-config'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 const { burnPct, platformPct } = DEFAULT_RULES
@@ -37,7 +38,7 @@ const hold = (roundMinutes: number) => [
 const LIST = [
   ['A reason not to sell', `${HOLDERS_PCT}% of each payout goes to holders who are down and never sold. One sale and they’re out.`],
   ['You pick how it pays', 'How many winners, how the pot is split, how often. The rules against cheating stay the same for everyone.'],
-  ['No keys, one burn', `You share your creator fees from your own wallet on pump.fun. Listing will burn ${LISTING_BURN_WICK.toLocaleString('en-US')} $WICK, once. After that the cost is ${burnPct + platformPct}% of what gets paid out.`],
+  ['No keys, one burn', `You share your creator fees from your own wallet on pump.fun. Listing ${listingsOpen() ? 'burns' : 'will burn'} ${LISTING_BURN_WICK.toLocaleString('en-US')} $WICK, once. After that the cost is ${burnPct + platformPct}% of what gets paid out.`],
 ]
 
 const SUPPLY: [string, string][] = [
@@ -111,7 +112,7 @@ export default async function TokenomicsPage() {
             id="list"
             title="If you list your token"
             rows={LIST}
-            note={LAUNCHED ? undefined : 'Listings aren’t open yet.'}
+            note={listingsOpen() ? undefined : 'Listings aren’t open yet.'}
             link={{ href: '/launch', label: 'See how listing works' }}
           />
         </div>

@@ -40,6 +40,9 @@ export const IS_LIVE = LIVE_MINT !== null
  */
 export const PRACTICE_RUN = IS_LIVE && ours === ''
 
+/** The one coin that is listed without burning $WICK: our own, for practice. Fixed when the site is built, so nothing a visitor sends can name another. */
+export const PRACTICE_MINT: string | null = BASE58.test(practice) ? practice : null
+
 const payoutWallet = process.env.NEXT_PUBLIC_PAYOUT_WALLET?.trim() ?? ''
 
 /**

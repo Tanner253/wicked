@@ -1,6 +1,9 @@
+import bs58 from 'bs58'
+
 /**
- * Asks a Solana wallet to sign a message, and nothing else: this file can't
- * build or send a transaction. Wallets are found through the Wallet Standard,
+ * Asks a Solana wallet to sign a message, or to look at one transaction our
+ * server wrote and send it itself. This file can't build a transaction, and
+ * nothing happens without the owner's yes in the wallet. Wallets are found through the Wallet Standard,
  * which every current Solana wallet speaks, so no wallet library is needed.
  * https://github.com/wallet-standard/wallet-standard
  */
@@ -17,12 +20,15 @@ interface StandardWallet {
 }
 type Connect = { connect(): Promise<{ accounts: readonly Account[] }> }
 type SignMessage = { signMessage(...inputs: { account: Account; message: Uint8Array }[]): Promise<readonly { signedMessage: Uint8Array; signature: Uint8Array }[]> }
+type SignAndSend = { signAndSendTransaction(...inputs: { account: Account; chain: string; transaction: Uint8Array }[]): Promise<readonly { signature: Uint8Array }[]> }
 
 export interface WalletApp {
   name: string
   icon: string
   /** The wallet asks its owner first. Rejects if they say no. */
   sign(message: (address: string) => string): Promise<{ address: string; message: string; signature: Uint8Array }>
+  /** Shows the owner the transaction made for their address, and sends it if they agree. Answers its signature in base58. Null in a wallet that can't. */
+  send: ((make: (address: string) => Promise<Uint8Array>) => Promise<string>) | null
 }
 
 const found = new Map<string, WalletApp>()
@@ -34,6 +40,7 @@ function register(...wallets: StandardWallet[]) {
   for (const w of wallets) {
     const connect = w.features['standard:connect'] as Connect | undefined
     const signer = w.features['solana:signMessage'] as SignMessage | undefined
+    const sender = w.features['solana:signAndSendTransaction'] as SignAndSend | undefined
     if (!connect || !signer || !w.chains.some(c => c.startsWith('solana:'))) continue
     found.set(w.name, {
       name: w.name,
@@ -48,6 +55,15 @@ function register(...wallets: StandardWallet[]) {
         if (out.signedMessage.length !== bytes.length || out.signedMessage.some((b, i) => b !== bytes[i])) throw new Error('wrapped')
         return { address: account.address, message, signature: out.signature }
       },
+      send:
+        sender && w.chains.includes('solana:mainnet')
+          ? async make => {
+              const [account] = (await connect.connect()).accounts
+              if (!account) throw new Error('no account')
+              const [out] = await sender.signAndSendTransaction({ account, chain: 'solana:mainnet', transaction: await make(account.address) })
+              return bs58.encode(out.signature)
+            }
+          : null,
     })
   }
   apps = [...found.values()].sort((a, b) => a.name.localeCompare(b.name))

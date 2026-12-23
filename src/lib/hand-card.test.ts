@@ -7,7 +7,8 @@ const NOW = Date.UTC(2026, 11, 23, 9)
 const MIN = 60_000
 const state = vi.hoisted(() => ({ asked: 0, minutes: 744 }))
 vi.mock('next/server', async original => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }))
-vi.mock('@/live/public', async original => ({ ...(await original<typeof import('@/live/public')>()), IS_LIVE: true, PRACTICE_RUN: false }))
+vi.mock('@/live/public', async original => ({ ...(await original<typeof import('@/live/public')>()), IS_LIVE: true, PRACTICE_RUN: false, LIVE_TOKEN: { slug: 'wick', mint: 'WICK', name: 'Wicked', ticker: 'WICK', tagline: '', seed: 0, ageMinutes: 0, hue: 0, platform: true } }))
+vi.mock('@/live/listings-server', () => ({ getListings: async () => null, getListing: async () => null, listingRound: async () => null, listingReceipt: async () => null }))
 vi.mock('@/live/server', () => ({
   getLive: async () => ({}),
   handCard: async (_: unknown, wallet: string): Promise<HandCard | null> => {

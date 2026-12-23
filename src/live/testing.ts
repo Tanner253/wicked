@@ -4,6 +4,7 @@ import bs58 from 'bs58'
 import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
 import type { Held } from './audit'
 import type { SignatureInfo, SignatureSource } from './backfill'
+import { MemoryListings, type ListingBook } from './listings'
 import type { RawTransaction } from './parse'
 import type { Chain, SignedTx, TxState } from './settle'
 import { MemoryStore, type LiveStore, type PendingTx } from './store'
@@ -16,23 +17,33 @@ import { MemoryStore, type LiveStore, type PendingTx } from './store'
 export interface TestStore {
   name: string
   open: () => Promise<LiveStore>
+  /** An empty list of listings, and a store for each one's books. */
+  openListings: () => Promise<{ book: ListingBook; storeOf: (mint: string) => Promise<LiveStore> }>
   close: () => Promise<void>
 }
 
 export async function testStores(): Promise<TestStore[]> {
-  const stores: TestStore[] = [{ name: 'memory', open: async () => new MemoryStore(), close: async () => {} }]
+  const stores: TestStore[] = [{ name: 'memory', open: async () => new MemoryStore(), openListings: async () => ({ book: new MemoryListings(), storeOf: async () => new MemoryStore() }), close: async () => {} }]
   const uri = process.env.TEST_MONGODB_URI
   if (!uri) return stores
   const { MongoClient } = await import('mongodb')
   const { MongoStore } = await import('./mongo')
+  const { MongoListings } = await import('./listings-mongo')
+  const extra: string[] = []
   const dbName = `tb_v2_test_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
   let n = 0
   stores.push({
     name: 'mongo',
     open: () => MongoStore.open(uri, dbName, `TestMint${n++}`),
+    openListings: async () => {
+      // Listings share one collection, so each test gets a database of its own.
+      const name = `${dbName}_${n++}`
+      extra.push(name)
+      return { book: await MongoListings.open(uri, name), storeOf: mint => MongoStore.open(uri, name, `listing:${mint}`, { listing: true }) }
+    },
     close: async () => {
       const c = await new MongoClient(uri).connect()
-      await c.db(dbName).dropDatabase()
+      for (const name of [dbName, ...extra]) await c.db(name).dropDatabase()
       await c.close()
       const g = globalThis as unknown as { __tbMongo?: Promise<InstanceType<typeof MongoClient>> }
       await (await g.__tbMongo)?.close()
@@ -42,7 +53,7 @@ export async function testStores(): Promise<TestStore[]> {
 }
 
 export const newWallet = () => Keypair.generate().publicKey.toBase58()
-const newSig = () => bs58.encode(randomBytes(64))
+export const newSig = () => bs58.encode(randomBytes(64))
 /** The address the fakes use for a wallet's token account. */
 export const accountOf = (wallet: string) => `${wallet}:account`
 

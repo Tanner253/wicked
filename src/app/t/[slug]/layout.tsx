@@ -3,8 +3,9 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { TokenHeader } from '@/components/token/TokenHeader'
+import { cardOf, findAny } from '@/data/listed'
 import { rulesToday } from '@/data/token-rules'
-import { LISTED, findListed } from '@/data/tokens'
+import { LISTED } from '@/data/tokens'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { BRAND } from '@/lib/brand'
 import { SITE_URL } from '@/lib/site'
@@ -16,11 +17,12 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: LayoutProps<'/t/[slug]'>): Promise<Metadata> {
-  const token = findListed((await params).slug)
+  const token = await findAny((await params).slug)
   if (!token) return {}
   const description = PRACTICE_RUN
     ? `A practice run of Wicked’s payouts on another project’s coin. $${token.ticker} is not $WICK and not ours: do not buy it for us. No payouts are sent.`
     : `${token.tagline} ${IS_LIVE ? 'Live' : 'Simulated'} round, pot and who is first in line for the next payout.`
+  const card = cardOf(token) ?? SITE_CARD
   const social = PRACTICE_RUN ? `Practice run on $${token.ticker}: do not buy · Wicked` : `${token.name} ($${token.ticker}) · Wicked`
   return {
     // Sub-pages read "Stats · Sunk Cost · Wicked"; the board itself "Sunk Cost ($SUNK) · Wicked".
@@ -31,8 +33,8 @@ export async function generateMetadata({ params }: LayoutProps<'/t/[slug]'>): Pr
     ...(PRACTICE_RUN ? { robots: { index: false } } : {}),
     // No url or canonical here: they would carry down to /payouts and /stats.
     // Setting openGraph here replaces the root's, image included, so the site card is named again.
-    openGraph: { type: 'website', siteName: 'Wicked', title: social, description, images: [SITE_CARD] },
-    twitter: { card: 'summary_large_image', title: social, description, images: [SITE_CARD] },
+    openGraph: { type: 'website', siteName: 'Wicked', title: social, description, images: [card] },
+    twitter: { card: 'summary_large_image', title: social, description, images: [card] },
   }
 }
 
@@ -49,7 +51,7 @@ export default function TokenLayout({ params, children }: LayoutProps<'/t/[slug]
 }
 
 async function Header({ params }: Pick<LayoutProps<'/t/[slug]'>, 'params'>) {
-  const token = findListed((await params).slug)
+  const token = await findAny((await params).slug)
   if (!token) notFound()
   return <TokenHeader token={token} site={SITE_URL} today={await rulesToday(token)} />
 }

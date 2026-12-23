@@ -467,6 +467,9 @@ export class MemoryStore implements LiveStore {
   readonly holderDocs = new Map<string, StoredHolder>()
   readonly roundDocs = new Map<number, RoundDoc>()
 
+  async eventCount(limit = Infinity) {
+    return Math.min(this.events.size, limit + 1)
+  }
   async meta(start: number, roundMinutes?: number) {
     this.metaDoc ??= emptyMeta(start, roundMinutes)
     return clone(this.metaDoc)

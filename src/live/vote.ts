@@ -1,10 +1,9 @@
 import { createHmac } from 'node:crypto'
-import { ed25519 } from '@noble/curves/ed25519.js'
-import bs58 from 'bs58'
 import { ballotOf, COUNT_EVERY_MS, leading, MAX_WEIGHT_SHARE, potName, QUORUM, reached, rulesWith, samePayout, SIGNED_FOR_MS, tally, voteMessage, type Ballot, type Quorum, type Tally } from '@/engine/ballot'
 import type { Rules } from '@/engine/rules'
 import { firstRoundStart, roundAt, roundEnd, roundMs } from './clock'
 import type { StoredHolder } from './fold'
+import { signedBy as signedText } from './listing-wallet'
 import { isWallet } from './parse'
 import type { Reader } from './practice'
 import type { BalanceCheck, LiveMeta, LiveStore } from './store'
@@ -210,21 +209,10 @@ export async function standings(store: LiveStore, o: VoteInput): Promise<Standin
   return { deciding, quorum: { voters: QUORUM.wallets, weight: Math.max(o.supply * QUORUM.supplyShare, unread) }, crowd: visitors }
 }
 
-/**
- * True if `wallet` signed exactly this vote, a moment ago. Strict on purpose:
- * eight addresses, the all-zero one among them, have no key at all, and Node's
- * own check takes made-up signatures for them (`zip215: false` turns those away).
- */
+/** True if `wallet` signed exactly this vote, a moment ago. */
 export function signedBy(v: { ballot: Ballot; wallet: string; at: number; signature: string; mint: string; ticker: string }, now = Date.now()): boolean {
   if (!Number.isSafeInteger(v.at) || v.at > now + 60_000 || v.at < now - SIGNED_FOR_MS) return false
-  try {
-    const signature = bs58.decode(v.signature)
-    const wallet = bs58.decode(v.wallet)
-    if (signature.length !== 64 || wallet.length !== 32) return false
-    return ed25519.verify(signature, new TextEncoder().encode(voteMessage(v)), wallet, { zip215: false })
-  } catch {
-    return false
-  }
+  return signedText(v.wallet, voteMessage(v), v.signature)
 }
 
 /**

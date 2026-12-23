@@ -10,7 +10,7 @@ import { Who } from './Who'
 import { WhyNobody } from './WhyNobody'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
-import { onlyLast } from '@/data/view'
+import { onlyLast, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
@@ -36,7 +36,7 @@ export function Winners() {
   if (!listings) return <div className="h-[600px] animate-pulse rounded-2xl bg-deep/60" />
 
   const all: Paid[] = listings.flatMap(({ token, market }) =>
-    paidRounds(market, before).flatMap(r => r.winners.map(w => ({ ...w, token, round: r.round, age: market.now - r.at }))),
+    paidRounds(market, token.slug === FEATURED_SLUG ? before : null).flatMap(r => r.winners.map(w => ({ ...w, token, round: r.round, age: market.now - r.at }))),
   )
   const biggest = [...all].sort((a, b) => b.sol - a.sol).slice(0, 10)
   const deepest = [...all].sort((a, b) => a.drawdownPct - b.drawdownPct).slice(0, 10)
@@ -60,7 +60,7 @@ export function Winners() {
   const paidEver = listings.some(l => l.market.paidOutSol > 0)
   // Live, every payout there was. A practice run knows only the latest rounds.
   const last = own && (!IS_LIVE || PRACTICE_RUN) ? onlyLast(own) : 0
-  const span = last > 0 ? `, last ${last} rounds` : before?.all === false ? ', lately' : ''
+  const span = last > 0 ? `, last ${last} rounds` : before?.all === false || listings.some(l => l.token.slug !== FEATURED_SLUG && settledRounds(l.market) > l.market.results.length) ? ', lately' : ''
 
   return (
     <div className="grid gap-16">
@@ -75,7 +75,7 @@ export function Winners() {
             <h2 className="display text-2xl font-semibold sm:text-3xl">Why nobody has been paid yet</h2>
             <p className="mt-3 max-w-xl text-ink-2">
               Nothing is lost: {m.fmt(listings.reduce((sum, l) => sum + l.market.pot, 0))} is waiting in the pot. A round pays when a holder meets every rule at 0:00. If nobody does, the whole pot
-              carries over and keeps growing.
+              rolls over and keeps growing.
             </p>
             {rules && (
               <p className="mt-3 max-w-xl text-ink-2">

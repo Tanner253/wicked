@@ -95,6 +95,20 @@ describe('giftTo', () => {
 for (const { name, open, close } of await testStores()) {
   afterAll(close)
   describe(`gifts to the pot (${name})`, () => {
+    it('are network fees where the wallet is another project’s: they never reach that pot, and its creator fees still do', async () => {
+      const store = await open()
+      await store.meta(START, 15)
+      await store.applyMeta({ feeWalk: { cursor: null, before: null } }, {}, { feeCursor: '' })
+      const rpc = new FakeRpc()
+      rpc.add(gift({ lamports: 5e7 }), PAYER)
+      rpc.add(release({ lamports: 1e9 }), PAYER)
+      rpc.add(gift({ lamports: 5e7 }), PAYER)
+      await creditReleasedFees(store, rpc, PAYER, START, NOW, { feeBurnPct: 0 }, { gifts: false })
+      const meta = await store.meta(START, 15)
+      expect(meta.potSol).toBeCloseTo(1, 9)
+      expect(meta.giftsSol ?? 0).toBe(0)
+    })
+
     it('go to the pot whole and once, beside fees that still give their burn share', async () => {
       const store = await open()
       await store.meta(START, 15)

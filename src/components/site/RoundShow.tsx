@@ -3,7 +3,7 @@
 import { ShareX } from '@/components/site/ShareX'
 import { myWin } from '@/lib/share'
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
 import { getLiveUniverse } from '@/data/live-universe'
 import { clock, depth, ordinal, shortAddress } from '@/lib/format'
@@ -14,7 +14,8 @@ import { LIVE_TOKEN, solscanTx } from '@/live/public'
 import { BAGHOLDER } from './Bagholder'
 import './round-show.css'
 
-const PAGE = `/t/${LIVE_TOKEN?.slug}`
+/** Whose round it is: the coin of the page, or else ours. */
+const Coin = createContext({ page: `/t/${LIVE_TOKEN?.slug}`, ticker: LIVE_TOKEN?.ticker ?? '' })
 
 /** Somebody is typing, or the site's opening is still playing: nothing may cover the page. */
 const busy = () => {
@@ -25,14 +26,23 @@ const busy = () => {
 /** The end of a round, over whatever page is open: the last minute, the check, and who was paid or that nobody was. */
 export function RoundShow() {
   const [view, setView] = useState<RoundView | null>(null)
+  const [coin, setCoin] = useState({ page: `/t/${LIVE_TOKEN?.slug}`, ticker: LIVE_TOKEN?.ticker ?? '' })
   const memory = useRef(newMemory())
   const look = useRef<() => void>(() => {})
 
   useEffect(() => {
     const universe = getLiveUniverse()
     let shown = ''
+    let slug = LIVE_TOKEN?.slug
     look.current = () => {
-      const market = universe.market
+      const feed = universe.looking()
+      const market = feed.market
+      // Another coin's rounds have numbers of their own, so nothing seen of the last one's counts.
+      if (market && feed.slug && feed.slug !== slug) {
+        slug = feed.slug
+        memory.current = newMemory()
+        setCoin({ page: `/t/${slug}`, ticker: feed.symbol ?? '' })
+      }
       const next = market ? roundView(market, memory.current, busy(), myWallet()) : null
       if (viewKey(next) === shown) return
       shown = viewKey(next)
@@ -53,7 +63,7 @@ export function RoundShow() {
   }, [near])
 
   return (
-    <>
+    <Coin value={coin}>
       <p className="sr-only" role="status">
         {view ? spoken(view) : ''}
       </p>
@@ -61,7 +71,7 @@ export function RoundShow() {
       {view?.kind === 'check' && <Checking key={view.round} view={view} onClose={() => close(`band:${view.round}`)} />}
       {view?.kind === 'nobody' && <Nobody key={view.result.round} view={view} onClose={() => close(`band:${view.result.round}`)} />}
       {view?.kind === 'paid' && (view.full ? <Paid view={view} onClose={() => close(`full:${view.result.round}`)} /> : <PaidStrip view={view} onClose={() => close(`strip:${view.result.round}`)} />)}
-    </>
+    </Coin>
   )
 }
 
@@ -69,7 +79,7 @@ export function RoundShow() {
 function spoken(v: RoundView): string {
   if (v.kind === 'last') return `Round ${v.round} ends in under a minute.`
   if (v.kind === 'check') return `Round ${v.round} is over. Checking who gets paid.`
-  if (v.kind === 'nobody') return `Round ${v.result.round}: nobody was paid. The pot carries over.`
+  if (v.kind === 'nobody') return `Round ${v.result.round}: nobody was paid. The pot rolls over.`
   return `Round ${v.result.round} paid ${v.result.winners.length} ${v.result.winners.length === 1 ? 'wallet' : 'wallets'}.`
 }
 
@@ -89,13 +99,14 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
   const money = useMoney()
   const mine = useMyWallet()
   const { secs, inLine, more } = view
+  const { page } = use(Coin)
   const place = mine ? inLine.indexOf(mine) + 1 : 0
   const n = inLine.length + more
   const counting = secs <= TEN
   return (
     <aside aria-label="The last minute of the round" className="rs-band rs-last" data-ten={counting || undefined}>
       <span aria-hidden className="rs-fuse" style={{ transform: `scaleX(${Math.max(0, secs - 1) / 60})` }} />
-      <Link href={PAGE} className="rs-row">
+      <Link href={page} className="rs-row">
         <span className="rs-clock" aria-hidden>
           {counting ? (
             // Printed like the poster: violet, red, then black on top, each second a new sheet.
@@ -118,7 +129,7 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
             ) : place > 0 ? (
               <b>You’re {ordinal(place)} in line. Selling puts you out.</b>
             ) : n === 0 ? (
-              'Nobody in line. It carries over unless that changes.'
+              'Nobody in line. It rolls over unless that changes.'
             ) : (
               <>
                 {/* No room for addresses on a phone. */}
@@ -170,6 +181,7 @@ function Checking({ view, onClose }: { view: Extract<RoundView, { kind: 'check' 
 function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }>; onClose: () => void }) {
   const money = useMoney()
   const { result: r, before } = view
+  const { page } = use(Coin)
   const rolled = !r.status || r.status === 'rollover'
   const grew = before != null && r.potBefore > before ? r.potBefore - before : null
   return (
@@ -184,7 +196,7 @@ function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }
               <>
                 {r.small ? `${money.fmt(r.potBefore)} of the ${money.fmt(r.small.min)} it takes to pay` : `All ${money.fmt(r.potBefore)} stays in the pot`}
                 {grew != null && <span className="text-amber">, {money.fmt(grew)} more than last round</span>}.{' '}
-                <Link href={`${PAGE}#qualify`} className="font-semibold whitespace-nowrap text-accent-text hover:underline">
+                <Link href={`${page}#qualify`} className="font-semibold whitespace-nowrap text-accent-text hover:underline">
                   Do you qualify? →
                 </Link>
               </>
@@ -257,9 +269,10 @@ function Paid({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; o
 
 function Actions({ view, total, mine }: { view: Extract<RoundView, { kind: 'paid' }>; total: number; mine: string | null }) {
   const { result: r } = view
+  const { page, ticker } = use(Coin)
   const win = r.winners.find(w => w.wallet === mine)
   const text = `Round ${r.round} on Wicked just paid ${r.winners.length} ${r.winners.length === 1 ? 'holder who was' : 'holders who were'} down: ${total.toFixed(3)} SOL, straight to ${r.winners.length === 1 ? 'the wallet' : 'their wallets'}.`
-  const post = win ? myWin(PAGE, LIVE_TOKEN?.ticker ?? '', r.round, win) : { text, url: `${PAGE}/payouts/${r.round}`, picture: `${PAGE}/payouts/${r.round}/opengraph-image` }
+  const post = win ? myWin(page, ticker, r.round, win) : { text, url: `${page}/payouts/${r.round}`, picture: `${page}/payouts/${r.round}/opengraph-image` }
   return (
     <div className="rs-actions" onClick={e => e.stopPropagation()}>
       {r.sig && (
@@ -278,11 +291,12 @@ function PaidStrip({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' 
   const money = useMoney()
   const mine = useMyWallet()
   const { result: r } = view
+  const { page } = use(Coin)
   const won = r.winners.find(w => w.wallet === mine)
   const total = r.winners.reduce((s, w) => s + w.sol, 0)
   return (
     <aside aria-label="The round’s payout" className={`rs-band ${won ? 'rs-won' : 'rs-paper'}`}>
-      <Link href={`${PAGE}/payouts/${r.round}`} prefetch={false} className="rs-row">
+      <Link href={`${page}/payouts/${r.round}`} prefetch={false} className="rs-row">
         <svg viewBox="0 0 90 182" aria-hidden className="rs-man">
           <path fillRule="evenodd" d={BAGHOLDER} />
         </svg>

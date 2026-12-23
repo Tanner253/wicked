@@ -64,12 +64,12 @@ export interface LiveConfig {
   alerts: AlertConfig
 }
 
-const env = (name: string) => {
+export const env = (name: string) => {
   const v = process.env[name]?.trim()
   return v ? v : null
 }
 
-const num = (name: string, fallback: number, min: number, max: number) => {
+export const num = (name: string, fallback: number, min: number, max: number) => {
   const n = Number(env(name))
   return Number.isFinite(n) && n >= min && n <= max && env(name) != null ? n : fallback
 }

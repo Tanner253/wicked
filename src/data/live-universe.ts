@@ -5,8 +5,10 @@ import type { Holder, RoundContext } from '@/engine/types'
 import { ServerClock } from '@/lib/server-clock'
 import type { Blocked } from '@/lib/why'
 import { roundAt, roundEnd, roundMs } from '@/live/clock'
-import { LIVE_TOKEN } from '@/live/public'
+import type { ListedToken } from '@/live/listing-public'
+import { LAUNCHED, LIVE_TOKEN } from '@/live/public'
 import type { LiveResult, LiveSnapshot } from '@/live/snapshot'
+import type { DemoToken } from '@/demo/tokens'
 import type { Listing } from './demo-universe'
 import type { MarketView } from './view'
 
@@ -20,6 +22,10 @@ import type { MarketView } from './view'
  * - right after each 0:00, then every 1.5 seconds until that round's payout
  *   shows (for at most a minute).
  * Every request costs hosting money, so this is the one place to tune it.
+ *
+ * Other projects' listings join once $WICK is live. One that is being looked at
+ * (`watch`) gets a feed of its own that works the same way; the lists
+ * (`watchAll`) get a short version of all of them in one request.
  */
 
 const FRAME_MS = 250
@@ -33,6 +39,11 @@ const PAYOUT_POLL_MS = 1_500
 const PAYOUT_WATCH_MS = 60_000
 /** First look after 0:00: long enough for the first trigger to start the payout. */
 const AFTER_ZERO_MS = 1_500
+/** The lists: all listings at a glance. */
+const CATALOG_MS = 30_000
+/** While there are none. Every page's header asks. */
+const NO_LISTINGS_MS = 5 * 60_000
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const RETRY_MS = [2_000, 5_000, 10_000, 30_000, 60_000]
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'] as const
 
@@ -67,6 +78,7 @@ export class LiveMarket implements MarketView {
     readonly snap: LiveSnapshot,
     /** Server clock minus this browser's clock. */
     private readonly offset: number,
+    private readonly api = '/api/live',
   ) {
     this.pot = snap.pot
     this.price = snap.price
@@ -162,11 +174,19 @@ export class LiveMarket implements MarketView {
     return undefined
   }
 
+  /** Where to ask about a wallet that isn't on the board. */
+  walletUrl(address: string) {
+    return `${this.api}/wallet/${address}`
+  }
+
   /** A payout going out right now. */
   get stage() {
     return this.snap.stage
   }
 }
+
+/** Where a coin's data comes from: the site's own, or another project's listing. */
+export const apiOf = (slug: string) => (slug === LIVE_TOKEN?.slug ? '/api/live' : `/api/live/coin/${slug}`)
 
 export type LiveState = 'connecting' | 'live' | 'reconnecting'
 
@@ -186,14 +206,66 @@ export class LiveUniverse {
   private lastInputAt = Date.now()
   /** How many live charts are on screen. */
   private followers = 0
+  /** Listings' own feeds, by address. */
+  private readonly others = new Map<string, LiveUniverse>()
+  /** Every listing at a glance, for the lists. */
+  private glances: Listing[] = []
+  private glancing = 0
+  private glancer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    private token: DemoToken | null = LIVE_TOKEN,
+    private readonly api = '/api/live',
+    /** The site's own feed, on a listing's. */
+    private readonly root: LiveUniverse | null = null,
+  ) {}
 
   listing(slug: string): Listing | null {
-    return LIVE_TOKEN && this.market && slug === LIVE_TOKEN.slug ? { token: LIVE_TOKEN, market: this.market } : null
+    if (slug !== this.token?.slug) return this.others.get(slug)?.listing(slug) ?? null
+    return this.market ? { token: this.token, market: this.market } : null
   }
 
   listings(): Listing[] {
-    const one = LIVE_TOKEN ? this.listing(LIVE_TOKEN.slug) : null
-    return one ? [one] : []
+    const one = this.token ? this.listing(this.token.slug) : null
+    return [...(one ? [one] : []), ...this.glances.map(l => this.listing(l.token.slug) ?? l)]
+  }
+
+  /** Keeps a listing's own feed running. Returns the release. Does nothing for the site's own coin, which always has one. */
+  watch = (slug: string): (() => void) | undefined => {
+    if (!LAUNCHED || slug === this.token?.slug || !ADDRESS.test(slug)) return
+    let feed = this.others.get(slug)
+    if (!feed) this.others.set(slug, (feed = new LiveUniverse(null, apiOf(slug), this)))
+    return feed.subscribe(() => undefined)
+  }
+
+  /** Keeps every listing's short version coming in. Returns the release. */
+  watchAll = (): (() => void) | undefined => {
+    if (!LAUNCHED) return
+    if (this.glancing++ === 0) void this.glance()
+    return () => {
+      if (--this.glancing > 0 || !this.glancer) return
+      clearTimeout(this.glancer)
+      this.glancer = null
+    }
+  }
+
+  private glance = async () => {
+    this.glancer = null
+    if (!this.hidden()) {
+      try {
+        const sent = Date.now()
+        const res = await fetch('/api/live/listings', { cache: 'no-store' })
+        if (!res.ok) throw new Error(String(res.status))
+        const { listings } = (await res.json()) as { listings: { token: ListedToken; snapshot: LiveSnapshot }[] }
+        const received = Date.now()
+        const late = (Number(res.headers.get('age')) || 0) * 1000 + (received - sent) / 2
+        this.glances = listings.map(l => ({ token: l.token, market: new LiveMarket(l.snapshot, l.snapshot.serverNow + late - received, apiOf(l.token.mint)) }))
+        this.bump()
+      } catch {
+        // The list stays as it was until the next look.
+      }
+    }
+    if (this.glancing > 0 && !this.glancer) this.glancer = setTimeout(this.glance, this.glances.length > 0 ? CATALOG_MS : NO_LISTINGS_MS)
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -233,6 +305,25 @@ export class LiveUniverse {
     return this.failures === 0 && this.market != null && this.market.now - this.market.snap.serverNow < 30_000
   }
 
+  /** The feed the page is about: the listing being looked at, or else the site's own coin. */
+  looking(): LiveUniverse {
+    return [...this.others.values()].find(feed => feed.listeners.size > 0) ?? this
+  }
+
+  get symbol(): string | null {
+    return this.token?.ticker ?? null
+  }
+
+  get slug(): string | null {
+    return this.token?.slug ?? null
+  }
+
+  /** A chart on screen is the listing's while one is being watched, and the site's own coin's otherwise. */
+  private charted(): boolean {
+    if (this.root) return this.root.followers > 0
+    return this.followers > 0 && this.looking() === this
+  }
+
   private hidden() {
     return globalThis.document?.visibilityState === 'hidden'
   }
@@ -266,7 +357,7 @@ export class LiveUniverse {
     const payoutOpen = m.stage != null || (m.round > 1 && lastShown < m.round - 1)
     if (payoutOpen && sinceEnd < PAYOUT_WATCH_MS) return PAYOUT_POLL_MS
     const trading = m.now - (m.trades[0]?.at ?? Number.NEGATIVE_INFINITY) < TRADING_MS
-    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : this.followers > 0 && trading ? CHART_POLL_MS : POLL_MS
+    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : this.charted() && trading ? CHART_POLL_MS : POLL_MS
     // Spread viewers out a little so they don't all ask in the same instant.
     return Math.min(base, m.msLeft + AFTER_ZERO_MS) + Math.random() * 600
   }
@@ -280,16 +371,17 @@ export class LiveUniverse {
     this.lastPollAt = Date.now()
     try {
       const sent = Date.now()
-      const res = await fetch('/api/live/state', { cache: 'no-store' })
+      const res = await fetch(`${this.api}/state`, { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
-      const snap = (await res.json()) as LiveSnapshot
+      const { token, ...snap } = (await res.json()) as LiveSnapshot & { token?: ListedToken }
+      this.token ??= token ?? null
       const received = Date.now()
       // The CDN may answer with a copy up to a few seconds old: its Age says how old.
       const age = Number(res.headers.get('age')) || 0
       const serverNowAtReceipt = snap.serverNow + age * 1000 + (received - sent) / 2
       const offset = this.serverClock.hear(serverNowAtReceipt - received)
       // Only move forward: an older cached copy never replaces a newer one.
-      if (!this.market || snap.serverNow >= this.market.snap.serverNow) this.market = new LiveMarket(snap, offset)
+      if (!this.market || snap.serverNow >= this.market.snap.serverNow) this.market = new LiveMarket(snap, offset, this.api)
       this.state = 'live'
       this.failures = 0
     } catch {

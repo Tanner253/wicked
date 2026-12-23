@@ -3,7 +3,8 @@ import type { LiveRound } from '@/live/server'
 
 const seen = vi.hoisted(() => ({ asked: [] as [number, number][], paid: 10 }))
 vi.mock('next/server', async original => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }))
-vi.mock('@/live/public', async original => ({ ...(await original<typeof import('@/live/public')>()), IS_LIVE: true, PRACTICE_RUN: false }))
+vi.mock('@/live/public', async original => ({ ...(await original<typeof import('@/live/public')>()), IS_LIVE: true, PRACTICE_RUN: false, LIVE_TOKEN: { slug: 'wick', mint: 'WICK', name: 'Wicked', ticker: 'WICK', tagline: '', seed: 0, ageMinutes: 0, hue: 0, platform: true } }))
+vi.mock('@/live/listings-server', () => ({ getListings: async () => null, getListing: async () => null, listingRound: async () => null, listingReceipt: async () => null }))
 vi.mock('@/live/server', () => ({
   liveRound: async (n: number, place = 1): Promise<LiveRound | null> => {
     seen.asked.push([n, place])

@@ -3,24 +3,13 @@
 import bs58 from 'bs58'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { CoinPicture } from '@/components/site/CoinArt'
-import { DEFAULT_SETTINGS, LISTING_BURN_WICK, SETTING_OPTIONS, rulesFor, sharesFor, splitLabel, type ListingSettings, type SplitStyle } from '@/engine/listing'
-import { splitPot } from '@/engine/payout'
+import { DEFAULT_SETTINGS, LISTING_BURN_WICK, rulesFor, type ListingSettings } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { lookupCoin, mintFrom, type CoinProfile, type Lookup } from '@/lib/coin-profile'
 import { IS_LIVE, pumpFunCoin } from '@/live/public'
-import { sol } from '@/lib/format'
+import { BannerPreview, RulesPreview, SettingsCard } from './Settings'
 
 const R = DEFAULT_RULES
-const SPLIT_NAME: Record<SplitStyle, string> = { top: 'Top-heavy', balanced: 'Balanced', even: 'Even' }
-const WINNER_HINT: Record<ListingSettings['winners'], string> = {
-  1: 'One payout a round, up to what that wallet is down. The rest stays in the pot.',
-  2: 'Two payouts a round.',
-  3: 'The default: three payouts a round.',
-  5: 'Smaller payouts, more holders paid each round.',
-  10: 'The most holders paid. Shares get small, so this suits a pot that fills fast.',
-}
-const BAR = ['bg-mint', 'bg-mint/75', 'bg-mint/55', 'bg-mint/40', 'bg-mint/25']
-const compactTokens = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
 
 function mintError(value: string): string | null {
   if (!value) return 'Paste the token’s mint address from pump.fun.'
@@ -80,11 +69,6 @@ export function LaunchForm() {
     fill(result.status === 'found' ? result.profile : null)
   }
 
-  const set = <K extends keyof ListingSettings>(key: K) => (value: ListingSettings[K]) => {
-    setSettings(s => ({ ...s, [key]: value }))
-    setSubmitted(false)
-  }
-
   const errors = {
     mint: mintError(mint.trim()),
     name: name.trim() ? null : 'Give the listing a name.',
@@ -92,10 +76,6 @@ export function LaunchForm() {
   }
   const valid = !errors.mint && !errors.name && !errors.ticker
   const rules = rulesFor(settings)
-  const shares = rules.shares
-  const round = rules.roundMinutes
-  const hold = rules.minHoldMinutes
-  const example = splitPot(1, shares.length, rules).winners
   const holdersPct = 100 - rules.burnPct - rules.platformPct
   const hue = [...(ticker || 'WICK')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
 
@@ -176,70 +156,13 @@ export function LaunchForm() {
           </div>
         </div>
 
-        <div className="grid gap-6 rounded-xl border border-line p-5 sm:p-6">
-          <div>
-            <h2 className="text-lg font-semibold">How to reward your holders</h2>
-            <p className="mt-1 text-sm text-ink-3">
-              Pick how your pot pays. The rules that stop manipulation are the same on every listing, and nothing here can loosen them.{' '}
-              <a href="/how-it-works#listing" className="text-accent-text hover:underline">
-                What stays fixed
-              </a>
-            </p>
-          </div>
-          <Choice
-            legend="Winners per round"
-            options={SETTING_OPTIONS.winners}
-            value={settings.winners}
-            onChange={set('winners')}
-            label={n => String(n)}
-            hint={WINNER_HINT[settings.winners]}
-          />
-          {settings.winners > 1 && (
-            <Choice
-              legend="Split between places"
-              options={SETTING_OPTIONS.split}
-              value={settings.split}
-              onChange={set('split')}
-              label={s => `${SPLIT_NAME[s]} ${splitLabel(sharesFor(settings.winners, s))}`}
-              hint="How the winners' share divides from first place down."
-            />
-          )}
-          <Choice
-            legend="Round length"
-            options={SETTING_OPTIONS.roundMinutes}
-            value={settings.roundMinutes}
-            onChange={set('roundMinutes')}
-            label={m => `${m} min`}
-            hint="Shorter rounds pay smaller pots more often."
-          />
-          <Choice
-            legend="Smallest pot that pays"
-            options={SETTING_OPTIONS.minPot}
-            value={settings.minPot}
-            onChange={set('minPot')}
-            label={n => (n > 0 ? `${n} SOL` : 'Any size')}
-            hint="Until the pot holds this much, every round rolls over. It pays less often, and more each time."
-          />
-          <div className="grid gap-6 border-t border-line pt-5">
-            <p className="text-xs text-ink-3">Stricter limits, if you want them. The defaults are the floor.</p>
-            <Choice
-              legend="Hold before a wallet can be paid"
-              options={SETTING_OPTIONS.holdMinutes}
-              value={settings.holdMinutes}
-              onChange={set('holdMinutes')}
-              label={m => `${m} min`}
-              hint="Longer holds make a pumped entry costlier to fake. Each buy then counts at no more than the average price over this long after it, so on a falling chart counted losses, and payouts, come out smaller."
-            />
-            <Choice
-              legend="Smallest bag that can be paid"
-              options={SETTING_OPTIONS.minBalance}
-              value={settings.minBalance}
-              onChange={set('minBalance')}
-              label={n => `${compactTokens(n)} tokens`}
-              hint="A bigger floor keeps dust wallets out of line."
-            />
-          </div>
-        </div>
+        <SettingsCard
+          settings={settings}
+          onChange={next => {
+            setSettings(next)
+            setSubmitted(false)
+          }}
+        />
 
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -265,7 +188,7 @@ export function LaunchForm() {
       <aside className="lg:sticky lg:top-36 lg:self-start">
         <p className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">Preview</p>
         <div className="mt-3 overflow-hidden rounded-2xl border border-line-strong bg-deep p-6">
-          {profile?.banner && <Banner key={profile.banner} src={profile.banner} />}
+          {coin && <BannerPreview mint={coin.mint} name={name} ticker={ticker || 'WICK'} className="-mx-6 -mt-6 mb-5" />}
           <div className="flex items-center gap-3">
             <CoinPicture src={profile?.image ?? null} ticker={ticker || 'WICK'} hue={hue} size={48} />
             <div className="min-w-0">
@@ -284,50 +207,11 @@ export function LaunchForm() {
               ))}
             </ul>
           )}
-          <dl className="mt-6 grid grid-cols-2 gap-4 font-mono text-sm">
-            <div>
-              <dt className="text-[11px] tracking-wider text-ink-3 uppercase">Pays every</dt>
-              <dd className="text-xl">{round} min</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] tracking-wider text-ink-3 uppercase">Hold first</dt>
-              <dd className="text-xl">{hold} min</dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-[11px] tracking-wider text-ink-3 uppercase">Smallest bag paid</dt>
-              <dd className="text-xl">{rules.minBalance.toLocaleString('en-US')} tokens</dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-[11px] tracking-wider text-ink-3 uppercase">
-                {shares.length === 1 ? '1 winner a round' : `${shares.length} winners a round`}
-              </dt>
-              <dd className="mt-2 flex h-2 gap-px overflow-hidden rounded-full">
-                {shares.map((s, i) => (
-                  <span key={i} className={BAR[Math.min(i, BAR.length - 1)]} style={{ width: `${s * 100}%` }} />
-                ))}
-              </dd>
-              <dd className="mt-3 grid gap-1 text-xs">
-                <span className="text-ink-3">From a 1 SOL pot, when every place is filled:</span>
-                {example.map((w, i) => (
-                  <span key={i} className="flex justify-between">
-                    <span className="text-ink-2">#{i + 1} · {Math.round(shares[i] * 100)}%</span>
-                    <span className="text-mint tabular">+{sol(w)} SOL</span>
-                  </span>
-                ))}
-                <span className="flex justify-between text-ink-3">
-                  <span>burns $WICK · platform</span>
-                  <span className="tabular">
-                    {sol(splitPot(1, shares.length, rules).burn)} · {sol(splitPot(1, shares.length, rules).platform)} SOL
-                  </span>
-                </span>
-                <span className="text-ink-3">Each winner is paid at most what it is down; the rest stays in the pot.</span>
-              </dd>
-            </div>
-          </dl>
+          <RulesPreview rules={rules} />
         </div>
         <ol className="mt-6 grid gap-3 text-sm text-ink-3">
           <li>
-            <span className="font-mono text-accent-text">1 ·</span> Pick your rewards and create the listing here.
+            <span className="font-mono text-accent-text">1 ·</span> Pick your rewards, sign them for free, and burn {LISTING_BURN_WICK.toLocaleString('en-US')} $WICK. A burn can’t be undone.
           </li>
           <li>
             <span className="font-mono text-accent-text">2 ·</span> In pump.fun, share creator fees with the pot address you get. You sign that from
@@ -366,60 +250,5 @@ function CoinStatus({ result, hue }: { result: Lookup | { status: 'looking' }; h
       </p>
       {warning && <p className="mt-1 text-sm text-amber">{warning}</p>}
     </>
-  )
-}
-
-function Banner({ src }: { src: string }) {
-  const [broken, setBroken] = useState(false)
-  if (broken) return null
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- the picture is on the token list's servers, not ours
-    <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="-mx-6 -mt-6 mb-5 aspect-3/1 w-[calc(100%+3rem)] max-w-none object-cover" />
-  )
-}
-
-/** One setting as a row of radio buttons: a real fieldset, so keyboards and screen readers get a group. */
-function Choice<T extends string | number>({
-  legend,
-  options,
-  value,
-  onChange,
-  label,
-  hint,
-}: {
-  legend: string
-  options: readonly T[]
-  value: T
-  onChange: (value: T) => void
-  label: (value: T) => string
-  hint: string
-}) {
-  const name = useId()
-  const hintId = useId()
-  return (
-    <fieldset>
-      <legend className="text-sm font-medium">{legend}</legend>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {options.map(opt => (
-          <label key={String(opt)} className="cursor-pointer">
-            <input
-              type="radio"
-              name={name}
-              value={String(opt)}
-              checked={opt === value}
-              onChange={() => onChange(opt)}
-              aria-describedby={hintId}
-              className="peer sr-only"
-            />
-            <span className="inline-flex min-h-11 items-center rounded-lg border border-line px-3.5 font-mono text-sm text-ink-2 peer-checked:border-accent-text peer-checked:bg-accent/20 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text hover:border-line-strong">
-              {label(opt)}
-            </span>
-          </label>
-        ))}
-      </div>
-      <p id={hintId} className="mt-1.5 text-xs text-ink-3">
-        {hint}
-      </p>
-    </fieldset>
   )
 }

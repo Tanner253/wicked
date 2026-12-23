@@ -184,7 +184,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             </h2>
             {inLine.length === 0 ? (
               <>
-                <p className="mt-2 text-sm text-ink-2">Nobody qualifies at 0:00, so nothing is paid and the whole pot carries over.</p>
+                <p className="mt-2 text-sm text-ink-2">Nobody qualifies at 0:00, so nothing is paid and the whole pot rolls over.</p>
                 {next.length > 0 && (
                   <>
                     <h3 className="mt-4 text-sm font-semibold">Who a dip puts in line first</h3>
@@ -351,7 +351,8 @@ function PotRules({ market, votes }: { market: MarketView; votes: boolean }) {
           </Link>
         </li>
       </ul>
-      {IS_LIVE && !PRACTICE_RUN && PAYOUT_WALLET && <AddToPot wallet={PAYOUT_WALLET} given={market.giftsSol ? money.fmt(market.giftsSol) : null} />}
+      {/* Another project's pot has a wallet of its own, where SOL somebody sends is for network fees. */}
+      {IS_LIVE && !PRACTICE_RUN && votes && PAYOUT_WALLET && <AddToPot wallet={PAYOUT_WALLET} given={market.giftsSol ? money.fmt(market.giftsSol) : null} />}
     </details>
     </>
   )
@@ -383,15 +384,15 @@ function TradeFeed({ market, me, onPick, picked }: { market: MarketView; me: str
 
 const OUTCOMES: [string, string][] = [
   ['paid', 'The round’s winners were paid in one transaction.'],
-  ['rolled over', 'Nobody qualified, or the pot didn’t hold enough to pay yet. It carried over and grew.'],
-  ['practice', 'Payouts were off. It shows who it would have paid; nothing was sent and the pot carried over.'],
-  ['missed', 'No payout ran for the round. The pot carried over.'],
-  ['failed', 'The payout transaction did not land, so nothing left the pot. It carried over.'],
+  ['rolled over', 'Nobody qualified, or the pot didn’t hold enough to pay yet. It stayed and grew.'],
+  ['practice', 'Payouts were off. It shows who it would have paid; nothing was sent and the pot rolled over.'],
+  ['missed', 'No payout ran for the round. The pot rolled over.'],
+  ['failed', 'The payout transaction did not land, so nothing left the pot. It rolled over.'],
 ]
 
 export function TokenPayouts({ slug }: { slug: string }) {
   const listing = useListing(slug)
-  const before = usePaidBefore()
+  const before = usePaidBefore(slug)
   const [every, setEvery] = useState(false)
   if (!listing) return <Loading />
   const { market } = listing
@@ -444,7 +445,7 @@ export function TokenPayouts({ slug }: { slug: string }) {
 
 export function TokenStats({ slug }: { slug: string }) {
   const listing = useListing(slug)
-  const before = usePaidBefore()
+  const before = usePaidBefore(slug)
   const money = useMoney()
   if (!listing) return <Loading />
   const { market } = listing

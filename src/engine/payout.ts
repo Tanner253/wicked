@@ -22,6 +22,10 @@ export const RENT_EXEMPT_SOL = 0.00089088
 /** True when a pot can't be paid out: it is under the minimum, or someone's share is too small to send. */
 export const tooSmall = (pot: number, shares: readonly number[], minPot: number) => pot < minPot || shares.some(s => s < RENT_EXEMPT_SOL)
 
+/** The smallest pot a round pays from when every place is filled: what its rules ask for, or what makes the last place big enough to send. Under it the whole pot carries over. */
+export const smallestPot = (rules: Rules, minPot: number) =>
+  Math.max(minPot, rules.minPotSol, RENT_EXEMPT_SOL / (Math.min(...rules.shares) * (rules.payoutPct / 100) * (1 - (rules.burnPct + rules.platformPct) / 100)))
+
 /**
  * Splits creator fees the moment they arrive: the fee burn comes off first,
  * whether or not a round ever pays anyone, and only the rest is the pot's.

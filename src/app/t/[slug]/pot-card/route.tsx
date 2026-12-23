@@ -1,8 +1,8 @@
 import { ImageResponse } from 'next/og'
 import { connection } from 'next/server'
-import { findListed } from '@/data/tokens'
+import { findAny, liveOf } from '@/data/listed'
 import { roundAt } from '@/live/clock'
-import { getLive, snapshot } from '@/live/server'
+import { snapshot } from '@/live/server'
 import { sol } from '@/lib/format'
 import { OG, OG_SIZE, OgFrame, ogArt, ogFonts, potSvg } from '@/lib/og'
 import { potFill } from '@/lib/pot-fill'
@@ -21,8 +21,8 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
   // Every viewer must share one cached copy: a query string would make its own.
   if (new URL(req.url).search) return no(400, 'no query parameters')
   const { slug } = await params
-  const token = findListed(slug)
-  const live = token ? await getLive().catch(() => null) : null
+  const token = await findAny(slug)
+  const live = token ? await liveOf(token).catch(() => null) : null
   if (!token || !live) return no(404, 'no live pot here', 60)
   const [s, fonts, { mark }] = await Promise.all([snapshot(live).catch(() => null), ogFonts(), ogArt()])
   if (!s) return Response.json({ error: 'state unavailable, retrying' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })

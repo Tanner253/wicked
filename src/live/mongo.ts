@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { MongoBulkWriteError, MongoClient, MongoServerError, type Collection, type Db, type Document } from 'mongodb'
 import type { AuditMark } from './audit'
 import type { StoredHolder } from './fold'
@@ -24,6 +25,8 @@ function client(uri: string): Promise<MongoClient> {
   })
   return g.__tbMongo
 }
+/** Shared with the listings' own store (listings-mongo.ts). */
+export const mongoClient = client
 
 type Doc<T> = T & { _id: string; mint: string }
 
@@ -49,11 +52,15 @@ export class MongoStore implements LiveStore {
   private constructor(
     private readonly mint: string,
     private readonly db: Db,
+    /** What this coin's marks in v2_seen start with. */
+    private readonly seenPrefix: string,
   ) {}
 
-  static async open(uri: string, dbName: string | undefined, mint: string): Promise<MongoStore> {
+  static async open(uri: string, dbName: string | undefined, mint: string, { listing = false } = {}): Promise<MongoStore> {
     const db = (await client(uri)).db(dbName)
-    const store = new MongoStore(mint, db)
+    // Anybody can have a coin listed, and can make one whose address starts with the same eight characters as another.
+    // Sharing marks, it could hide a sale from that coin's ledger. A listing's marks start with a hash, which can't be matched.
+    const store = new MongoStore(mint, db, listing ? createHash('sha256').update(mint).digest('base64url').slice(0, 16) : mint.slice(0, 8))
     indexed ??= store.ensureIndexes().catch(() => (indexed = null))
     await indexed
     return store
@@ -61,7 +68,7 @@ export class MongoStore implements LiveStore {
 
   /** Only looks at the coin's meta, if it has one: no indexes, nothing created. Pages are built with this. */
   static async peek(uri: string, dbName: string | undefined, mint: string): Promise<LiveMeta | null> {
-    return new MongoStore(mint, (await client(uri)).db(dbName)).peekMeta()
+    return new MongoStore(mint, (await client(uri)).db(dbName), mint.slice(0, 8)).peekMeta()
   }
 
   private get eventsCol(): Collection<Doc<LedgerEvent>> {
@@ -169,9 +176,14 @@ export class MongoStore implements LiveStore {
     }
   }
 
-  /** Every coin's events together, from the collection's own counter: free, and close enough for a limit. */
-  eventCount(): Promise<number> {
-    return this.eventsCol.estimatedDocumentCount()
+  /**
+   * Every coin's events together, from the collection's own counter: free, and
+   * close enough for a limit. Only once that is over `limit` are this coin's
+   * own counted, as far as one past it, so listings never use up its limit.
+   */
+  async eventCount(limit?: number): Promise<number> {
+    const all = await this.eventsCol.estimatedDocumentCount()
+    return limit == null || all <= limit ? all : this.eventsCol.countDocuments({ mint: this.mint }, { limit: limit + 1 })
   }
 
   async eventsOf(wallets: readonly string[]): Promise<LedgerEvent[]> {
@@ -253,7 +265,7 @@ export class MongoStore implements LiveStore {
    * make that millions a day, so a mark is kept short: 24 of a signature's
    * characters still tell more apart than anyone could ever make collide.
    */
-  private seenId = (sig: string) => `${this.mint.slice(0, 8)}${sig.slice(0, 24)}`
+  private seenId = (sig: string) => `${this.seenPrefix}${sig.slice(0, 24)}`
 
   async knownSignatures(sigs: readonly string[]): Promise<Set<string>> {
     if (sigs.length === 0) return new Set()

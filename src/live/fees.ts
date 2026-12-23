@@ -1,4 +1,5 @@
 import bs58 from 'bs58'
+import { firstBytes } from './base58'
 import { splitFees } from '@/engine/payout'
 import { PUMP_AMM_PROGRAM, PUMP_PROGRAM } from '@/engine/pump/events'
 import type { Rules } from '@/engine/rules'
@@ -58,7 +59,7 @@ export function releasedTo(tx: RawTransaction, payer: string): number {
   const releases = [...(tx.transaction.message.instructions ?? []), ...(tx.meta.innerInstructions ?? []).flatMap(g => g.instructions)].some(ix => {
     const program = ix.programId ?? (ix.programIdIndex != null ? keys[ix.programIdIndex] : undefined)
     if ((program !== PUMP_PROGRAM && program !== PUMP_AMM_PROGRAM) || !ix.data) return false
-    return RELEASES.has(Buffer.from(bs58.decode(ix.data).subarray(0, 8)).toString('hex'))
+    return RELEASES.has(firstBytes(ix.data, 8).toString('hex'))
   })
   if (!releases) return 0
   return Math.max(0, (tx.meta.postBalances?.[at] ?? 0) - (tx.meta.preBalances?.[at] ?? 0))
@@ -80,7 +81,9 @@ export function giftTo(tx: RawTransaction, payer: string, own: readonly string[]
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
     // Transfer is from, to. TransferWithSeed is from, its base, to.
     const to = { 2: 1, 11: 2 }[view.getUint32(0, true)]
-    if (to == null || ix.accounts[to] !== at || own.includes(keys[ix.accounts[0]])) continue
+    // Places in the key list, or the addresses themselves, by how the RPC wrote the transaction down.
+    const who = (a: number | string) => (typeof a === 'number' ? keys[a] : a)
+    if (to == null || who(ix.accounts[to]) !== payer || own.includes(who(ix.accounts[0]))) continue
     sent += view.getBigUint64(4, true)
   }
   // Never more than the wallet really gained.
@@ -101,7 +104,14 @@ export async function creditReleasedFees(
   start: number,
   now: number,
   rules: Pick<Rules, 'feeBurnPct'>,
-  { maxFetch = 2_000, maxMs = 15_000, own = [] }: { maxFetch?: number; maxMs?: number; /** The operator's wallets. */ own?: readonly string[] } = {},
+  { maxFetch = 2_000, maxMs = 15_000, own = [], gifts: giving = true }: {
+    maxFetch?: number
+    maxMs?: number
+    /** The operator's wallets. */
+    own?: readonly string[]
+    /** False where SOL sent there is for network fees, and so never the pot's. */
+    gifts?: boolean
+  } = {},
 ): Promise<string[]> {
   const meta = await store.meta(start)
   const cursor = meta.feeCursor
@@ -140,7 +150,7 @@ export async function creditReleasedFees(
 
     for (let i = 0; i === 0 || i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK)
-      const { lamports, gifts, read, lost } = await readReleases(rpc, chunk, payer, own, now)
+      const { lamports, gifts, read, lost } = await readReleases(rpc, chunk, payer, giving ? own : null, now)
       budget -= chunk.filter(s => s.err == null).length
       const done = last && i + CHUNK >= rows.length && read === chunk.length
       const at = read > 0 ? chunk[read - 1].signature : before
@@ -167,8 +177,8 @@ export async function creditReleasedFees(
   return [...notes, "fees released by others: still going through the payout wallet's transactions"]
 }
 
-/** What these rows released and gave, up to the first one the RPC can't show yet, and how many rows that covers. */
-async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[], payer: string, own: readonly string[], now: number): Promise<{ lamports: number; gifts: number; read: number; lost: number }> {
+/** What these rows released, and gave unless `own` is null, up to the first one the RPC can't show yet, and how many rows that covers. */
+async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[], payer: string, own: readonly string[] | null, now: number): Promise<{ lamports: number; gifts: number; read: number; lost: number }> {
   let lamports = 0
   let gifts = 0
   let lost = 0
@@ -181,7 +191,7 @@ async function readReleases(rpc: SignatureSource, rows: readonly SignatureInfo[]
       if (s.err == null && tx == null) lost++
       if (!tx) continue
       lamports += releasedTo(tx, payer)
-      gifts += giftTo(tx, payer, own)
+      if (own) gifts += giftTo(tx, payer, own)
     }
   }
   return { lamports, gifts, read: rows.length, lost }

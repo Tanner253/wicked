@@ -40,7 +40,7 @@ function whyNot(market: MarketView, stand: ReturnType<typeof useWallet>, least: 
 /** Every wallet that never sold, as unlit fuses under the price they were held through. With `wallet`, that one comes first. */
 export function DiamondHands({ slug, wallet }: { slug: string; wallet?: string }) {
   const listing = useListing(slug)
-  const board = useHands(listing?.market ?? null)
+  const board = useHands(slug, listing?.market ?? null)
   const mine = useMyWallet()
   if (!listing || !board) return <div className="h-[760px] animate-pulse rounded-2xl bg-deep/60" aria-busy="true" aria-label="Loading who never sold" />
   return <Board board={board} market={listing.market} slug={slug} ticker={listing.token.ticker} wallet={wallet} mine={mine} />

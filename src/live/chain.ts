@@ -106,8 +106,11 @@ export type FeeRoute =
 
 export interface SolanaChainOptions {
   rpcUrl: string
-  secretKey: string
+  /** As text from the environment, or the key itself for a listing's wallet, which is never written down as text. */
+  secretKey: string | Keypair
   mint: string
+  /** The coin buybacks buy and burn: $WICK, whichever coin the fees come from. The coin itself when unset. */
+  burnMint?: string | null
   priorityMicroLamports: number
   jupiterUrl: string
   jupiterKey: string | null
@@ -118,17 +121,25 @@ export class SolanaChain implements Chain {
   private readonly key: Keypair
   private readonly conn: Connection
   private readonly mint: PublicKey
+  private readonly toBurn: PublicKey | null
   private readonly sdk: OnlinePumpSdk
-  private mintInfo: { programId: PublicKey; decimals: number } | null = null
+  private readonly mintInfo = new Map<string, { programId: PublicKey; decimals: number }>()
 
   constructor(private readonly opts: SolanaChainOptions) {
-    this.key = parseSecretKey(opts.secretKey)
+    this.key = typeof opts.secretKey === 'string' ? parseSecretKey(opts.secretKey) : opts.secretKey
     this.payer = this.key.publicKey.toBase58()
     // web3.js has no timeout of its own: a hung RPC would hold the function until it is killed.
     const withTimeout = (url: RequestInfo | URL, init?: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) })
     this.conn = new Connection(opts.rpcUrl, { commitment: 'confirmed', fetch: withTimeout as never })
     this.mint = new PublicKey(opts.mint)
+    this.toBurn = opts.burnMint === null ? null : new PublicKey(opts.burnMint ?? opts.mint)
     this.sdk = new OnlinePumpSdk(this.conn)
+  }
+
+  /** Never falls back to the coin itself: a listing without $WICK to burn must not buy its own. */
+  private get burnMint(): PublicKey {
+    if (!this.toBurn) throw new Error('the coin that buybacks buy is not live')
+    return this.toBurn
   }
 
   /** Newest slot any answer came from. A balance from before it would miss a claim that already landed. */
@@ -389,7 +400,7 @@ export class SolanaChain implements Chain {
     const signal = () => AbortSignal.timeout(RPC_TIMEOUT_MS)
     const params = new URLSearchParams({
       inputMint: NATIVE_MINT.toBase58(),
-      outputMint: this.mint.toBase58(),
+      outputMint: this.burnMint.toBase58(),
       amount: String(lamports),
       slippageBps: '500',
       restrictIntermediateTokens: 'true',
@@ -430,8 +441,8 @@ export class SolanaChain implements Chain {
   private async checkSwap(tx: VersionedTransaction, lamports: number, minTokens: number) {
     const fault = swapFault(tx, this.payer)
     if (fault) throw new Error(`buyback refused: ${fault}`)
-    const { programId, decimals } = await this.tokenMint()
-    const account = getAssociatedTokenAddressSync(this.mint, this.key.publicKey, false, programId)
+    const { programId, decimals } = await this.tokenMint(this.burnMint)
+    const account = getAssociatedTokenAddressSync(this.burnMint, this.key.publicKey, false, programId)
     const [before, held] = await Promise.all([this.walletSol(), this.conn.getAccountInfo(account, 'confirmed')])
     const sim = await this.simulate(tx, account)
     if (sim.err) throw new Error(`the buyback would fail: ${JSON.stringify(sim.err)}`)
@@ -444,14 +455,14 @@ export class SolanaChain implements Chain {
   }
 
   async buildBurn(tokens: number): Promise<SignedTx> {
-    const { programId, decimals } = await this.tokenMint()
-    const ata = getAssociatedTokenAddressSync(this.mint, this.key.publicKey, false, programId)
+    const { programId, decimals } = await this.tokenMint(this.burnMint)
+    const ata = getAssociatedTokenAddressSync(this.burnMint, this.key.publicKey, false, programId)
     const held = BigInt((await this.conn.getTokenAccountBalance(ata, 'confirmed')).value.amount)
     const wanted = BigInt(Math.floor(tokens * 10 ** decimals))
     // Never more than the buybacks bought, never more than the wallet holds.
     const amount = wanted < held ? wanted : held
     if (amount <= 0n) throw new Error('nothing to burn')
-    return this.sign([createBurnCheckedInstruction(ata, this.mint, this.key.publicKey, amount, decimals, [], programId)], 20_000)
+    return this.sign([createBurnCheckedInstruction(ata, this.burnMint, this.key.publicKey, amount, decimals, [], programId)], 20_000)
   }
 
   /**
@@ -530,15 +541,15 @@ export class SolanaChain implements Chain {
     const tx = await this.confirmed(sig)
     if (!tx?.meta) return null
     if (tx.meta.err) return 0
-    const mint = this.mint.toBase58()
+    const mint = this.burnMint.toBase58()
     const sum = (list: typeof tx.meta.postTokenBalances) =>
       (list ?? []).filter(b => b.mint === mint && b.owner === this.payer).reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), 0n)
-    const { decimals } = await this.tokenMint()
+    const { decimals } = await this.tokenMint(this.burnMint)
     return Number(sum(tx.meta.postTokenBalances) - sum(tx.meta.preTokenBalances)) / 10 ** decimals
   }
 
   async tokenBalances(wallets: readonly string[], atLeast: number): Promise<Map<string, Held>> {
-    const { decimals } = await this.tokenMint()
+    const { decimals } = await this.tokenMint(this.mint)
     const read = wallets.map(async (w): Promise<[string, Held]> => {
       const res = await this.notBefore(atLeast, config => this.conn.getTokenAccountsByOwner(new PublicKey(w), { mint: this.mint }, config))
       const raw = res.value.reduce((sum, { account }) => sum + amountIn(account.data), 0n)
@@ -549,14 +560,15 @@ export class SolanaChain implements Chain {
     return new Map((await Promise.allSettled(read)).flatMap(x => (x.status === 'fulfilled' ? [x.value] : [])))
   }
 
-  private async tokenMint() {
-    if (!this.mintInfo) {
-      const info = await this.conn.getParsedAccountInfo(this.mint, 'confirmed')
-      const data = info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined
-      if (!info.value || data?.parsed?.info?.decimals == null) throw new Error('token mint not found')
-      this.mintInfo = { programId: info.value.owner, decimals: data.parsed.info.decimals }
-    }
-    return this.mintInfo
+  private async tokenMint(mint: PublicKey) {
+    const known = this.mintInfo.get(mint.toBase58())
+    if (known) return known
+    const info = await this.conn.getParsedAccountInfo(mint, 'confirmed')
+    const data = info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined
+    if (!info.value || data?.parsed?.info?.decimals == null) throw new Error('token mint not found')
+    const found = { programId: info.value.owner, decimals: data.parsed.info.decimals }
+    this.mintInfo.set(mint.toBase58(), found)
+    return found
   }
 
   private async compile(ixs: TransactionInstruction[], units: number) {
@@ -683,7 +695,7 @@ export class RawRpc {
   }
 
   signatures(address: string, opts: { before?: string; until?: string; limit: number; minContextSlot?: number }) {
-    return this.call<{ signature: string; err: unknown; slot: number; blockTime?: number | null }[]>('getSignaturesForAddress', [address, { ...opts, commitment: 'confirmed' }])
+    return this.call<{ signature: string; err: unknown; slot: number; blockTime?: number | null; memo?: string | null }[]>('getSignaturesForAddress', [address, { ...opts, commitment: 'confirmed' }])
   }
 
   /**
@@ -691,8 +703,8 @@ export class RawRpc {
    * show one to a client that doesn't say it understands them. The parts the
    * parser reads are the same in every version so far.
    */
-  async transaction(signature: string) {
-    const tx = await this.call<RawTransaction | null>('getTransaction', [signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }])
+  async transaction(signature: string, commitment: 'confirmed' | 'finalized' = 'confirmed') {
+    const tx = await this.call<RawTransaction | null>('getTransaction', [signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment }])
     // Without its results it says nothing about balances: as good as not shown yet.
     return tx?.meta ? tx : null
   }

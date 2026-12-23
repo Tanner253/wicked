@@ -38,15 +38,16 @@ const ASK_AGAIN_MS = 30_000
 export function useWallet(address: string | null, market: MarketView, ranked: readonly Ranked[]): Stand {
   const row = address ? ranked.find(r => r.holder.wallet === address) : undefined
   const ask = IS_LIVE && address != null && !row
+  const url = ask ? (market.walletUrl?.(address) ?? `/api/live/wallet/${address}`) : null
   const [got, setGot] = useState<{ address: string; answer: WalletAnswer | 'error' } | null>(null)
   const { round } = market
 
   useEffect(() => {
-    if (!ask || !address) return
+    if (!url || !address) return
     const stop = new AbortController()
     const look = () => {
       if (document.visibilityState === 'hidden') return
-      fetch(`/api/live/wallet/${address}`, { signal: stop.signal })
+      fetch(url, { signal: stop.signal })
         .then(r => (r.ok ? (r.json() as Promise<WalletAnswer>) : Promise.reject(new Error(String(r.status)))))
         .then(answer => setGot({ address, answer }))
         // An answer from a moment ago is better than none.
@@ -63,7 +64,7 @@ export function useWallet(address: string | null, market: MarketView, ranked: re
       stop.abort()
     }
     // A new round changes everybody's place.
-  }, [ask, address, round])
+  }, [url, address, round])
 
   if (row) return standOfRow(row, market)
   if (!ask) return NOTHING

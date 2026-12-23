@@ -3,6 +3,8 @@ import { wickRules } from '@/engine/listing'
 
 const live = vi.hoisted(() => ({ on: true, pot: 0.09, results: [] as unknown[] }))
 vi.mock('next/server', async original => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }))
+vi.mock('@/live/public', async original => ({ ...(await original<typeof import('@/live/public')>()), IS_LIVE: true, LIVE_TOKEN: { slug: 'wick', mint: 'WICK', name: 'Wicked', ticker: 'WICK', tagline: '', seed: 0, ageMinutes: 0, hue: 0, platform: true } }))
+vi.mock('@/live/listings-server', () => ({ getListings: async () => null, getListing: async () => null, listingRound: async () => null, listingReceipt: async () => null }))
 vi.mock('@/live/server', () => ({
   getLive: async () => (live.on ? {} : null),
   snapshot: async () => {

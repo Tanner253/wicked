@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import { receiptMemo } from '@/engine/receipt'
 import { AddressLookupTableAccount, Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from '@solana/web3.js'
-import { AuthorityType, createApproveInstruction, createCloseAccountInstruction, createSetAuthorityInstruction, createSyncNativeInstruction, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
+import { AuthorityType, createApproveInstruction, createCloseAccountInstruction, createSetAuthorityInstruction, createSyncNativeInstruction, getAssociatedTokenAddressSync, decodeBurnCheckedInstruction, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
 import bs58 from 'bs58'
 import { PUMP_SDK } from '@pump-fun/pump-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -215,6 +215,35 @@ describe('reading the chain', () => {
     const account = (executable: boolean) => ({ data: ['', 'base64'], executable, lamports: 1, owner: SystemProgram.programId.toBase58(), rentEpoch: 0, space: 0 })
     const url = await rpc({ getMultipleAccounts: () => ({ context: { slot: 1 }, value: [account(false), account(true), null] }) })
     expect([...(await chainAt(url).cannotReceive([a, b, c]))]).toEqual([b])
+  })
+})
+
+describe('a listing’s burn share', () => {
+  it('burns $WICK, never the listed coin, with a key that was never text', async () => {
+    const [coin, wick, wallet] = [Keypair.generate(), Keypair.generate(), Keypair.generate()]
+    const asked: string[] = []
+    const row = (mint: Keypair, amount: string) => ({ accountIndex: 1, mint: mint.publicKey.toBase58(), owner: wallet.publicKey.toBase58(), uiTokenAmount: { amount, decimals: 6, uiAmount: null, uiAmountString: '' } })
+    const url = await rpc({
+      getAccountInfo: params => {
+        asked.push(params[0] as string)
+        return { context: { slot: 1 }, value: { data: { program: 'spl-token-2022', parsed: { type: 'mint', info: { decimals: 6 } }, space: 82 }, executable: false, lamports: 1, owner: TOKEN_2022_PROGRAM_ID.toBase58(), rentEpoch: 0, space: 82 } }
+      },
+      getTokenAccountBalance: () => ({ context: { slot: 1 }, value: { amount: '5000000', decimals: 6, uiAmount: 5, uiAmountString: '5' } }),
+      getLatestBlockhash: () => ({ context: { slot: 1 }, value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 } }),
+      getTransaction: () => ({
+        slot: 5, blockTime: 1, version: 'legacy',
+        transaction: { signatures: [SIG], message: { accountKeys: [wallet.publicKey.toBase58()], header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 0 }, instructions: [], recentBlockhash: SIG } },
+        meta: { err: null, fee: 5_000, preBalances: [10], postBalances: [5], preTokenBalances: [row(coin, '0')], postTokenBalances: [row(coin, '7000000'), row(wick, '3000000')], logMessages: [], innerInstructions: [] },
+      }),
+    })
+    const chain = new SolanaChain({ rpcUrl: url, secretKey: wallet, mint: coin.publicKey.toBase58(), burnMint: wick.publicKey.toBase58(), priorityMicroLamports: 1, jupiterUrl: 'http://127.0.0.1:1', jupiterKey: null })
+    expect(chain.payer).toBe(wallet.publicKey.toBase58())
+    expect(await chain.tokensReceived(SIG)).toBe(3)
+    const { raw } = await chain.buildBurn(3)
+    const message = TransactionMessage.decompile(VersionedTransaction.deserialize(Buffer.from(raw, 'base64')).message)
+    const burn = decodeBurnCheckedInstruction(message.instructions.at(-1)!, TOKEN_2022_PROGRAM_ID)
+    expect([burn.keys.mint.pubkey.toBase58(), burn.data.amount]).toEqual([wick.publicKey.toBase58(), 3_000_000n])
+    expect(asked).toEqual([wick.publicKey.toBase58()])
   })
 })
 

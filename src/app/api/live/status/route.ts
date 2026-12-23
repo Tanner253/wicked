@@ -2,6 +2,7 @@ import { connection } from 'next/server'
 import { describeRules } from '@/engine/listing'
 import { firstRoundStart, roundAt, roundEnd } from '@/live/clock'
 import { alertsConfigured } from '@/live/alerts'
+import { getListings } from '@/live/listings-server'
 import { liveConfig, payoutAddress } from '@/live/config'
 import { getLive, problems } from '@/live/server'
 import { roundLengthChanged } from '@/live/settle'
@@ -152,6 +153,7 @@ export async function GET(req: Request) {
   ]
   const now = await problems(live)
   out.problems = now.map(p => p.text)
+  out.listings = await getListings().then(l => l?.overview() ?? null).catch(() => 'could not be read')
   out.blockers = blockers
   out.readyToEnable = blockers.length === 0
   out.ready = out.readyToEnable && config.payoutsEnabled

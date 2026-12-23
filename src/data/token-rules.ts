@@ -6,9 +6,9 @@ import { liveConfig } from '@/live/config'
 import { IS_LIVE, LIVE_TOKEN } from '@/live/public'
 import { votedRules } from '@/live/server'
 
-/** The rules a listing runs under: TOPBLAST_LISTING for the live token, the demo listing's own settings otherwise. */
+/** The rules a listing runs under: TOPBLAST_LISTING for the live token, the listing's own settings otherwise. */
 export function tokenRules(token: DemoToken): Rules {
-  if (IS_LIVE) return liveConfig()?.rules ?? DEFAULT_RULES
+  if (LIVE_TOKEN && token.slug === LIVE_TOKEN.slug) return liveConfig()?.rules ?? DEFAULT_RULES
   return rulesOf(token)
 }
 
@@ -26,5 +26,5 @@ export async function rulesInForce(): Promise<Rules> {
   return (await Promise.race([votedRules().catch(() => null), late])) ?? own
 }
 
-/** The same for one token's page. */
-export const rulesToday = async (token: DemoToken): Promise<Rules> => (IS_LIVE ? rulesInForce() : tokenRules(token))
+/** The same for one token's page. Only the site's own coin has a vote: another project's keeps the settings it signed. */
+export const rulesToday = async (token: DemoToken): Promise<Rules> => (LIVE_TOKEN && token.slug === LIVE_TOKEN.slug ? rulesInForce() : tokenRules(token))

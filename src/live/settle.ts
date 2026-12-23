@@ -73,7 +73,7 @@ export interface Chain {
   /** A signed fee claim, or null when there is too little to claim. `fault` says why the fees themselves can't be claimed, when only stray SOL can. */
   buildClaim(): Promise<(SignedTx & { fault?: string }) | null>
   buildPayout(transfers: readonly { to: string; lamports: number }[], memo: string): Promise<SignedTx>
-  /** A swap of that much SOL for the coin. Throws if a trial run shows it bringing fewer than `minTokens`. */
+  /** A swap of that much SOL for the coin that is burned ($WICK). Throws if a trial run shows it bringing fewer than `minTokens`. */
   buildBuyback(lamports: number, minTokens: number): Promise<SignedTx>
   buildBurn(tokens: number): Promise<SignedTx>
   /**
@@ -100,6 +100,8 @@ export interface SettleConfig {
   platformWallet: string | null
   burnEnabled: boolean
   minBurnSol: number
+  /** Most SOL one buyback spends. The rest waits for the next one: a big one moves a thin market, and somebody else pockets the difference. */
+  maxBuySol?: number
   reserveSol: number
   /** The chain is a stand-in that sends nothing (practice.ts). Receipts say so. */
   practiceRun?: boolean
@@ -115,6 +117,10 @@ export interface SettleDeps {
   rules: Rules
   config: SettleConfig
   now?: () => number
+  /** More wallets never paid, read for each round: a listing's team, and other listings' payout wallets. If they can't be read, the round waits. */
+  neverPaid?: () => Promise<readonly string[]>
+  /** What the burned coin costs, SOL per token, when it isn't this coin. Throws while that isn't known: no buyback goes out unchecked. */
+  burnPrice?: () => Promise<number>
 }
 
 export interface SettleReport {
@@ -306,7 +312,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     if (paying && creator && isProgram(creator) && !d.config.excludeWallets?.length && !m.launchers?.length) {
       throw new Error('TOPBLAST_EXCLUDE is empty, so the wallet that launched the coin could be paid. Set it to that wallet')
     }
-    const exclude = new Set([chain?.payer, d.config.platformWallet, creator, ...(m.launchers ?? []), ...(d.config.excludeWallets ?? [])].filter(Boolean))
+    const exclude = new Set([chain?.payer, d.config.platformWallet, creator, ...(m.launchers ?? []), ...(d.config.excludeWallets ?? []), ...((await d.neverPaid?.()) ?? [])].filter(Boolean))
     // Cap every lot that matured, then read the holders. They are read after 0:00, but
     // judging them at endsAt leaves later buys fresh, so those can't deepen a loss.
     await matureAll(store, d.rules, now, m.ingestedUntil)
@@ -634,11 +640,12 @@ export async function runBurn(d: SettleDeps): Promise<string[]> {
   if (m.unburnedTokens > 1e-6) {
     next = { ...(await chain.buildBurn(m.unburnedTokens)), sentAt: now, stage: 'burn', sol: 0, tokens: m.unburnedTokens }
   } else if (m.burnOwedSol >= d.config.minBurnSol) {
+    const spend = Math.min(m.burnOwedSol, d.config.maxBuySol ?? Infinity)
     // A fifth of what the price says leaves room for a market so thin that the buyback moves it, not for a swap that gives the SOL away.
     // The averaged price: the last trade alone could be a speck at any price.
-    const { price } = await closeOf(d.store, d.rules, now, m.lastPrice)
-    const minTokens = price > 0 ? (m.burnOwedSol / price) * 0.2 : 0
-    next = { ...(await chain.buildBuyback(lamports(m.burnOwedSol), minTokens)), sentAt: now, stage: 'buy', sol: m.burnOwedSol, tokens: 0 }
+    const price = d.burnPrice ? await d.burnPrice() : (await closeOf(d.store, d.rules, now, m.lastPrice)).price
+    const minTokens = price > 0 ? (spend / price) * 0.2 : 0
+    next = { ...(await chain.buildBuyback(lamports(spend), minTokens)), sentAt: now, stage: 'buy', sol: spend, tokens: 0 }
   }
   if (!next) return notes
   // Building it takes a while. A run that overlapped this one may have finished a whole buyback since the balance

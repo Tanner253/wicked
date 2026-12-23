@@ -7,7 +7,9 @@ import { getLive, tick } from '@/live/server'
 /**
  * Called every minute by Vercel's cron (vercel.json), with `Authorization: Bearer CRON_SECRET`.
  * Catches the ledger up with the chain, pays any round that has ended, runs the
- * buyback and burn, and sends alerts. Safe to call as often as you like.
+ * buyback and burn, and sends alerts, for the site's own coin. Listings have a
+ * call of their own (live/listings/tick), so none of them can hold this one up.
+ * Safe to call as often as you like.
  *
  * Answers at once and works afterwards, so a scheduler with a short timeout
  * never records a payout in progress as a failure. The answer says what the

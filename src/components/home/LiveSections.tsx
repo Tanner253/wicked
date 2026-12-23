@@ -8,6 +8,7 @@ import { Sparkline } from '@/components/market/Sparkline'
 import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
 import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
+import { FEATURED_SLUG } from '@/data/tokens'
 import { settledRounds } from '@/data/view'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
@@ -144,7 +145,7 @@ export function RecentPayouts({ limit = 6 }: { limit?: number }) {
   if (!listings || (IS_LIVE && !before && listings.some(l => l.market.paidOutSol > 0))) return <div className="h-72 animate-pulse rounded-2xl bg-deep/60" />
 
   const rows = listings
-    .flatMap(l => paidRounds(l.market, before).map(r => ({ l, r, age: l.market.now - r.at })))
+    .flatMap(l => paidRounds(l.market, l.token.slug === FEATURED_SLUG ? before : null).map(r => ({ l, r, age: l.market.now - r.at })))
     .sort((a, b) => a.age - b.age)
     .slice(0, limit)
 

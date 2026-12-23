@@ -52,6 +52,8 @@ export interface SignatureInfo {
   slot?: number
   /** Unix seconds. */
   blockTime?: number | null
+  /** What its memo instructions say, if it has any. */
+  memo?: string | null
 }
 
 export interface SignatureSource {

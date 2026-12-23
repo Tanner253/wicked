@@ -112,7 +112,7 @@ const faq = (winners: number, minPot: number) => [
     : []),
   {
     q: 'How fast does a payout arrive?',
-    a: 'The line is kept current as trades happen, so the likely winners are known before the round ends. At 0:00 Wicked takes the closing price, checks on-chain that the leaders still hold their tokens and never sent any away, and sends one transaction that pays all of them in SOL, with a priority fee. It is built to land within a minute of 0:00 and shows as paid with the transaction linked. If somebody floods a leader’s wallet with junk transactions, the round waits up to 6 minutes while they are checked. A leader who still can’t be checked keeps their place and their share stays in the pot, so nobody moves up. If a send fails, it is retried with the same transaction, so a round can never pay twice; after 10 minutes it shows as failed and the pot carries over. Failed and rolled-over rounds are listed too.',
+    a: 'The line is kept current as trades happen, so the likely winners are known before the round ends. At 0:00 Wicked takes the closing price, checks on-chain that the leaders still hold their tokens and never sent any away, and sends one transaction that pays all of them in SOL, with a priority fee. It is built to land within a minute of 0:00 and shows as paid with the transaction linked. If somebody floods a leader’s wallet with junk transactions, the round waits up to 6 minutes while they are checked. A leader who still can’t be checked keeps their place and their share stays in the pot, so nobody moves up. If a send fails, it is retried with the same transaction, so a round can never pay twice; after 10 minutes it shows as failed and the pot rolls over. Failed and rolled-over rounds are listed too.',
   },
   {
     q: 'Can the team or insiders win?',
@@ -277,7 +277,7 @@ export default async function HowItWorksPage() {
           <p className="mt-4 max-w-sm text-ink-2">
             A round that fills every place pays out {r.payoutPct}% of the pot. The other {100 - r.payoutPct}% seeds the next round, and so does the share of
             any empty place. Over its life a wallet is never paid more than it is down: the rest of its share stays in the pot, and the burn and platform
-            shares shrink with it. If nobody qualifies{minPotSol > 0 ? `, or it holds less than ${minPotSol} SOL` : ''}, the whole pot carries over.
+            shares shrink with it. If nobody qualifies{minPotSol > 0 ? `, or it holds less than ${minPotSol} SOL` : ''}, the whole pot rolls over.
           </p>
         </div>
         <div>
@@ -368,7 +368,7 @@ export default async function HowItWorksPage() {
           </div>
           <div className="border-l-2 border-line-strong pl-3">
             <dt className="font-semibold">What is at risk</dt>
-            <dd className="mt-1 text-ink-3">Only fees not yet paid out: what came in since the last payout, plus anything carried over.</dd>
+            <dd className="mt-1 text-ink-3">Only fees not yet paid out: what came in since the last payout, plus anything rolled over.</dd>
           </div>
           <div className="border-l-2 border-amber pl-3">
             <dt className="font-semibold">Planned</dt>

@@ -222,6 +222,9 @@ async function chartPrices(store: LiveStore, now: number): Promise<{ at: number;
 
 const marksOf = (h: StoredHolder | undefined): BuyMark[] => (h?.buys ?? []).map(b => ({ at: b.at, sol: sig(b.sol) }))
 
+/** Payouts one answer lists: far more than there are. If there ever were more, the oldest would be left out. */
+export const MOST_PAID = 300
+
 /** A settled round as the site shows it. */
 export function toResult(d: RoundDoc): LiveResult {
   const paid = d.status === 'paid'

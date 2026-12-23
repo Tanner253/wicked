@@ -43,6 +43,42 @@ export function burnTally(markets: readonly Burning[], practice: boolean, wick?:
   return { tokens, sol, burnedSol, fuse, mark: practice ? pretend : tokens }
 }
 
+/** What was seen of every listing's burns, by its page, and of what is gone from $WICK's supply. */
+export interface Seen {
+  listings: ReadonlyMap<string, { mark: number; sol: number }>
+  /** Null until the supply has been read. */
+  gone: number | null
+}
+
+/**
+ * What was burned and set aside since `before`, on the same total as the
+ * header's: a burn of ours is booked at once and leaves the supply too, so it
+ * must not be news a second time when that is read. A listing that only just
+ * turned up brings its past along, and that is no news either: listings arrive
+ * a moment after $WICK, and one can be missing from an answer.
+ */
+export function burnedSince(before: Seen | null, listings: readonly { token: { slug: string }; market: Burning }[], practice: boolean, wick?: Pick<MarketView, 'supply'>): { mark: number; sol: number; seen: Seen } {
+  const old = before?.listings ?? new Map<string, { mark: number; sol: number }>()
+  const now = new Map(old)
+  let sol = 0
+  let [marks, marksThen] = [0, 0]
+  for (const l of listings) {
+    const t = burnTally([l.market], practice)
+    const then = old.get(l.token.slug) ?? t
+    sol += Math.max(0, t.sol - then.sol)
+    // Nothing comes back from being burned: a lower number is an older answer.
+    now.set(l.token.slug, { mark: Math.max(t.mark, then.mark), sol: t.sol })
+  }
+  for (const [slug, t] of now) {
+    marks += t.mark
+    marksThen += (old.get(slug) ?? t).mark
+  }
+  const gone = wick?.supply == null ? (before?.gone ?? null) : Math.max(before?.gone ?? 0, TOKEN_SUPPLY - wick.supply)
+  const mark = Math.max(marks, gone ?? 0) - Math.max(marksThen, before?.gone ?? gone ?? 0)
+  // The supply comes in whole tokens and our own burns don't, so less than one is only rounding.
+  return { mark: mark >= 1 ? mark : 0, sol, seen: { listings: now, gone } }
+}
+
 /** The line under the total: how far off the next burn is. Null without one to wait for. */
 export function nextBurn({ tokens, fuse }: Pick<BurnTally, 'tokens' | 'fuse'>, minSol: number | null): string | null {
   if (!minSol) return null
