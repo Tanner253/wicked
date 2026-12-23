@@ -47,6 +47,8 @@ const OLD_HOSTS = ['gotwicked.vercel.app', 'topblast-v2.vercel.app']
 const PRACTICE = !process.env.NEXT_PUBLIC_TOKEN_MINT?.trim() && !!process.env.NEXT_PUBLIC_PRACTICE_MINT?.trim()
 
 const nextConfig: NextConfig = {
+  // Vercel tells only the server where the site lives. The browser needs it too: the game puts it in the posts and on the pictures it makes.
+  env: { VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL ?? '' },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
