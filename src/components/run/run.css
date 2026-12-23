@@ -150,7 +150,7 @@
 /* The ways out say so. */
 .run-word { display: flex; align-items: center; gap: 5px; width: auto; padding: 0 13px; color: var(--color-ink); font-size: 0.9375rem; font-weight: 700; white-space: nowrap; }
 .run-word svg { width: 18px; height: 18px; margin-left: -3px; }
-.run-fresh { min-height: 44px; padding: 0 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+.run-fresh { position: relative; z-index: 1; min-height: 44px; padding: 0 12px; background: var(--color-abyss); font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
 .run-fresh:hover { text-decoration-thickness: 2px; }
 
 /* Paused: the game behind goes to dots, and his blindfold is drawn across all of it. */
