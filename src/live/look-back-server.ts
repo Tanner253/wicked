@@ -6,6 +6,8 @@ import { dayOf, readTrading, type LookBack } from '@/lib/look-back'
 import { CoinReader } from './coin-check'
 import { errorText } from './errors'
 import { listingsConfig, shut } from './listings-config'
+import { getListings } from './listings-server'
+import type { Wanted } from './listings'
 import { imitates } from './look-alike'
 import { LIVE_TOKEN } from './public'
 
@@ -28,6 +30,17 @@ export async function lookBack(mint: string): Promise<LookBack> {
   } catch (err) {
     throw new Error(`no look back at this coin: ${errorText(err)}`)
   }
+}
+
+/** How many holders signed for a pot for this coin. Null when that can't be said right now. */
+export async function wantsFor(mint: string): Promise<number | null> {
+  return (await getListings().then(all => all?.wants(mint)).catch(() => null)) ?? null
+}
+
+export async function mostWanted(): Promise<Wanted[]> {
+  'use cache'
+  cacheLife({ stale: 60, revalidate: 60, expire: 600 })
+  return (await getListings().catch(err => Promise.reject(new Error(errorText(err)))))?.mostWanted(6) ?? []
 }
 
 async function look(mint: string, at: number): Promise<LookBack> {

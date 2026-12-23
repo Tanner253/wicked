@@ -1,6 +1,6 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
-import { LISTING_BURN_WICK, parseSettings } from '@/engine/listing'
+import { DEFAULT_SETTINGS, LISTING_BURN_WICK, parseSettings } from '@/engine/listing'
 import { isAddress, signatureIn } from './address'
 import { BurnReader, readBurn, type BurnSource, type ListingBurn } from './burn-check'
 import { RawRpc, SolanaChain } from './chain'
@@ -10,11 +10,11 @@ import { alertOn } from './alerts'
 import { errorText, hideSecrets } from './errors'
 import type { Problem } from './health'
 import { CLOCK_AHEAD_MS, MAX_TEAM, SIGNATURE_GOOD_MS, listingMessage } from './listing-message'
-import { MIN_SHARE_BPS, hueOf, type CoinLook, type ListedToken, type ListingProgress, type PublicListing } from './listing-public'
+import { MIN_SHARE_BPS, hueOf, type CoinLook, type ListedToken, type ListingProgress, type PublicListing, type Wanting } from './listing-public'
 import { openWallet, signedBy } from './listing-wallet'
 import { NOT_LIVE_YET, configFor, listingsConfig, needsBurn, shut, type ListingsConfig } from './listings-config'
 import { MongoListings } from './listings-mongo'
-import type { ListingBook, ListingDoc } from './listings'
+import type { ListingBook, ListingDoc, Wanted } from './listings'
 import { imitates } from './look-alike'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
@@ -25,6 +25,7 @@ import { NO_ROOM, TOO_MUCH, getLive, liveReceipt, problems, roundOf, snapshot, t
 import type { LiveSnapshot } from './snapshot'
 import { FINAL_STATUSES, type LiveMeta, type LiveStore } from './store'
 import { rulesNow } from './vote'
+import { wantMessage } from './want-message'
 
 /**
  * Other projects' coins. Each one runs on everything $WICK runs on (server.ts:
@@ -51,6 +52,8 @@ const LOOKS = { window: MIN, each: 20, all: 1_200 }
 const SIGNINGS = { window: 10 * MIN, each: 10, all: 6_000 }
 /** Those by a wallet that does control its coin. Counted apart, so signatures by anybody else can't use these up. */
 const OWNERS = { window: 10 * MIN, each: 10, all: 600 }
+/** Holders asking for a pot. Each costs two looks at the chain. */
+const WANTS = { window: 10 * MIN, each: 10, all: 1_200 }
 const BUILDS = { window: 10 * MIN, each: 20, all: 1_200 }
 /** Transactions pointed at as a burn. A page asks every five seconds until its burn is final. No limit for everybody together: any signature would use it up, and then nobody's burn could be counted. */
 const CHECKS = { window: 10 * MIN, each: 240, all: Infinity }
@@ -87,6 +90,8 @@ const TURN = { pollMs: 8_000, retryMs: 6_000 }
 const ALERT_AFTER_MS = 35_000
 /** Two ticks that start this close together are one minute's, and a coin gets one turn from them. */
 const ANOTHER_TICK_MS = 5_000
+/** Signatures a coin needs before it is shown to people who didn't look for it. */
+const WANTED_FROM = 3
 /** Waiting listings looked at in one minute. An old one is looked at once an hour. */
 const LOOKS_PER_TICK = 12
 const LOOKING_MS = 10_000
@@ -170,10 +175,44 @@ export class Listings {
     const listing = await this.d.book.get(address)
     if (listing) {
       const { name, ticker, owner } = listing
-      return { coin: { mint: address, name, ticker, owner }, problem: null, burnNeeded, listing: await this.publicOf(await this.refresh(listing)) }
+      return { coin: { mint: address, name, ticker, owner }, problem: null, burnNeeded, listing: await this.publicOf(await this.refresh(listing)), wants: await this.d.book.wants(address) }
     }
-    const [facts, full] = await Promise.all([this.d.coins.coin(address), this.full(address)])
-    return { coin: facts.owner ? { mint: address, name: facts.name, ticker: facts.ticker, owner: facts.owner } : null, problem: this.problemWith(facts, null) ?? (full ? FULL : null), burnNeeded, listing: null }
+    const [facts, full, wants] = await Promise.all([this.d.coins.coin(address), this.full(address), this.d.book.wants(address)])
+    return { coin: facts.owner ? { mint: address, name: facts.name, ticker: facts.ticker, owner: facts.owner } : null, problem: this.problemWith(facts, null) ?? (full ? FULL : null), burnNeeded, listing: null, wants }
+  }
+
+  // --- Holders who ask for a pot ---
+
+  /** Counts a holder who wants a pot for a coin that isn't here yet. The signature proves the wallet, the chain proves the bag. */
+  async want(mint: unknown, input: Record<string, unknown>, caller: string): Promise<Wanting> {
+    const { config, book, coins } = this.d
+    const address = this.entry(mint)
+    const { wallet, signature, at } = input
+    if (typeof wallet !== 'string' || !isAddress(wallet) || typeof signature !== 'string' || typeof at !== 'number' || !Number.isSafeInteger(at)) throw new Refused('The signature is missing.')
+    const now = this.now()
+    await this.limit('want', WANTS, caller, () => {
+      if (at < now - SIGNATURE_GOOD_MS || at > now + CLOCK_AHEAD_MS) throw new Refused('That signature is too old, or your clock was off. Sign again.')
+      if (!signedBy(wallet, wantMessage({ site: config.site, mint: address, wallet, at }), signature)) throw new Refused('That signature doesn’t match this coin and wallet. Sign again.')
+    })
+    if ((await book.get(address))?.status === 'active') throw new Refused('This coin is on Wicked already. Reload the page to see its pot.', 409)
+    const [facts, bag] = await Promise.all([coins.coin(address), coins.bag(wallet, address)])
+    const problem = this.problemWith(facts, null)
+    if (problem) throw new Refused(problem)
+    if (facts.owner === wallet) throw new Refused('That wallet controls this coin’s creator fees. It doesn’t have to ask: it can list the coin itself.', 409)
+    const least = DEFAULT_SETTINGS.minBalance
+    if (bag < least) throw new Refused(`That wallet holds less than ${least.toLocaleString('en-US')} $${facts.ticker}, so a pot couldn’t pay it. Sign with the wallet that holds yours.`, 403)
+    if ((await spaceUsed(book, config, now)) >= NEARLY) throw new Refused('There is no room for more signatures right now. Try again tomorrow.', 503)
+    return book.addWant({ mint: address, wallet, at, signature }, facts)
+  }
+
+  wants(mint: string): Promise<number> {
+    return this.d.book.wants(mint)
+  }
+
+  /** The coins most holders ask for, without those that are here already or were taken off. */
+  async mostWanted(limit: number): Promise<Wanted[]> {
+    const [found, here] = await Promise.all([this.d.book.mostWanted(WANTED_FROM, limit * 3), this.active()])
+    return found.filter(w => !this.d.config.blocked.has(w.mint) && !here.some(l => l.mint === w.mint)).slice(0, limit)
   }
 
   /**
@@ -869,7 +908,7 @@ export async function getListings(): Promise<Listings | null> {
     const ours = await getLive()
     hideSecrets([process.env.LISTING_WALLET_SEED?.trim(), ...(process.env.LISTING_WALLET_SEED_OLD ?? '').split(/[\s,]+/)])
     const book = await MongoListings.open(config.base.mongoUri!, config.base.mongoDb)
-    const noRpc: CoinSource = { coin: () => Promise.reject(new Error('no RPC')), sol: () => Promise.reject(new Error('no RPC')) }
+    const noRpc: CoinSource = { coin: () => Promise.reject(new Error('no RPC')), sol: () => Promise.reject(new Error('no RPC')), bag: () => Promise.reject(new Error('no RPC')) }
     return new Listings({
       config,
       book,

@@ -9,6 +9,7 @@ import { firstRoundStart, roundEnd } from './clock'
 import type { CoinFacts, CoinSource } from './coin-check'
 import type { StoredHolder } from './fold'
 import { listingMessage, type ListingTerms } from './listing-message'
+import { wantMessage } from './want-message'
 import { readSeeds } from './listing-wallet'
 import type { ListingsConfig } from './listings-config'
 import { Listings, openListing, type ListingDeps } from './listings-server'
@@ -38,6 +39,8 @@ export function newCreator(): Creator {
 export class FakeCoins implements CoinSource {
   readonly coins = new Map<string, CoinFacts>()
   readonly balances = new Map<string, number>()
+  /** Tokens, by wallet and coin. */
+  readonly bags = new Map<string, number>()
   looks = 0
   /** Thrown by the next looks, while set. */
   down: Error | null = null
@@ -59,6 +62,10 @@ export class FakeCoins implements CoinSource {
   async sol(address: string) {
     if (this.down) throw this.down
     return this.balances.get(address) ?? 0
+  }
+  async bag(wallet: string, mint: string) {
+    if (this.down) throw this.down
+    return this.bags.get(`${wallet}:${mint}`) ?? 0
   }
 }
 
@@ -185,6 +192,12 @@ export function listingsWorld(over: Partial<ListingDeps> & { secret?: string; st
     const { settings, team, signedAt } = terms
     return { mint, settings, team, signedAt, signer: creator.address, signature: creator.sign(listingMessage(terms)) }
   }
+  /** A holder with a bag of `mint`, and what their browser sends to ask for a pot. */
+  const asker = (mint: string, tokens = 50_000, at = Date.now()) => {
+    const who = newCreator()
+    coins.bags.set(`${who.address}:${mint}`, tokens)
+    return { wallet: who.address, at, signature: who.sign(wantMessage({ site: SITE, mint, wallet: who.address, at })) }
+  }
   /** Lists a coin all the way to its first round: signed, burned for, fees pointed at its wallet. The next look at the chain starts it. */
   const start = async (change: Partial<ListingTerms> = {}, facts: Partial<CoinFacts> = {}) => {
     const creator = newCreator()
@@ -202,7 +215,7 @@ export function listingsWorld(over: Partial<ListingDeps> & { secret?: string; st
     await book.takeCheck(mint, Number.MAX_SAFE_INTEGER, 1)
     return { mint, wallet, creator }
   }
-  return { listings, config, book, coins, burns, books, secret, request, start }
+  return { listings, config, book, coins, burns, books, secret, request, asker, start }
 }
 
 export const MIN = 60_000

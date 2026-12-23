@@ -1,8 +1,10 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { StartListing } from '@/components/launch/StartListing'
 import { Flyer } from '@/components/what-if/Flyer'
+import { MostWanted } from '@/components/what-if/MostWanted'
 import { FIRST } from '@/components/what-if/words'
 import { pageMeta } from '@/lib/page-meta'
 import { listingsOpen } from '@/live/listings-config'
@@ -24,7 +26,7 @@ export default function WhatIfPage() {
           <StartListing words={FIRST} />
         </div>
         <p className="mt-10 max-w-xl text-sm text-ink-2">
-          Then put the flyer up where the coin’s creator will see it. Is it your coin?{' '}
+          Do you hold it? Sign for a pot on its flyer, then put the flyer up where the coin’s creator will see it. Is it your coin?{' '}
           <Link href="/launch" className="font-semibold text-accent-text hover:underline">
             List it here
           </Link>
@@ -42,6 +44,9 @@ export default function WhatIfPage() {
         seen="Last seen in your coin’s creator fees, in the last 24 hours. Would have been set aside for holders who are down and never sold."
         small="Paste a coin to fill this in."
       />
+      <Suspense fallback={null}>
+        <MostWanted />
+      </Suspense>
     </div>
   )
 }

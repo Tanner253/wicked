@@ -85,6 +85,11 @@ export function ListingFlow({ mint, site, initial }: { mint: string; site: strin
   return (
     <>
       {coin && <CoinHead mint={mint} name={coin.name} ticker={coin.ticker} />}
+      {!listing && !problem && look && 'wants' in look && look.wants > 0 && (
+        <p className="mt-5 max-w-2xl border-l-4 border-mint pl-4 text-ink">
+          <strong className="font-semibold">{look.wants === 1 ? 'One holder has' : `${look.wants.toLocaleString('en-US')} holders have`} signed for this pot already.</strong> They’re waiting for it.
+        </p>
+      )}
       {problem || !coin || !owner ? (
         <Refusal text={problem ?? 'This coin can’t be listed.'} />
       ) : (

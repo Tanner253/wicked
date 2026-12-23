@@ -1,4 +1,4 @@
-/* A flyer like the ones for lost cats, on the poster's paper (Flyer.tsx). Flat inks; nothing moves but the paper going up. */
+/* A flyer like the ones for lost cats, on the poster's paper (Flyer.tsx). Flat inks; nothing moves but the paper going up and the tabs coming off. */
 .flyer { position: relative; width: 100%; max-width: 30rem; transform: rotate(-1.2deg); color: var(--color-abyss); animation: flyer-up .5s steps(6) backwards; }
 .flyer-paper { padding: 26px 26px 18px; background: var(--color-ink); }
 .flyer-lost { font-size: clamp(5.5rem, 27vw, 9.6rem); font-weight: 800; line-height: .8; letter-spacing: -.055em; text-align: center; }
@@ -6,14 +6,32 @@
 .flyer-photo > :first-child { display: grid; width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 0; font-size: 44px !important; }
 .flyer-photo::after { content: ""; position: absolute; left: 50%; top: -17px; width: 58px; height: 20px; transform: translateX(-50%) rotate(4deg); background: var(--color-red); }
 .flyer-tabs { display: grid; grid-template-columns: repeat(9, 1fr); }
-.flyer-tabs > li { display: grid; place-items: center; height: 112px; background: var(--color-ink); border-left: 2px dashed var(--color-abyss); border-top: 2px dashed var(--color-abyss); font-family: var(--font-mono); font-size: 12px; font-weight: 600; writing-mode: vertical-rl; }
-.flyer-tabs > li:first-child { border-left: 0; }
-/* Somebody already took one. */
-.flyer-tabs > li:nth-child(6) { height: 9px; border-left: 0; color: transparent; clip-path: polygon(0 0, 100% 0, 100% 60%, 82% 100%, 60% 50%, 38% 90%, 18% 45%, 0 80%); }
-.flyer-tabs > li:nth-child(3) { transform-origin: top; transform: rotate(3deg); }
+.flyer-tabs > li { position: relative; height: 112px; }
+.flyer-tabs span { display: grid; place-items: center; width: 100%; height: 100%; background: var(--color-ink); border-left: 2px dashed var(--color-abyss); border-top: 2px dashed var(--color-abyss); font-family: var(--font-mono); font-size: 12px; font-weight: 600; writing-mode: vertical-rl; transform-origin: top; }
+.flyer-tabs > li:first-child span { border-left: 0; }
+.flyer-tabs > li:nth-child(4) span { transform: rotate(3deg); }
+/* A holder took this one: it comes off once, and leaves the torn edge behind. */
+.flyer-tabs > .gone::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; background: var(--color-ink); clip-path: polygon(0 0, 100% 0, 100% 60%, 82% 100%, 60% 50%, 38% 90%, 18% 45%, 0 80%); }
+.flyer-tabs > .gone span { visibility: hidden; pointer-events: none; animation: tab-off .9s cubic-bezier(.45, 0, .9, .55) calc(.35s + var(--turn) * .09s) backwards; }
+@keyframes tab-off {
+  from { visibility: visible; }
+  18% { transform: rotate(-9deg); }
+  32% { transform: rotate(7deg); }
+  99% { visibility: visible; transform: translateY(230px) rotate(38deg); }
+}
+.flyer-stamp { width: fit-content; margin: 16px 0 4px; padding: 5px 12px 6px; transform: rotate(-2.5deg); border: 3px solid #a81f2d; color: #a81f2d; font-family: var(--font-mono); font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+/* A row of small ones: coins whose holders signed for a pot (MostWanted.tsx). */
+.wanted { display: block; padding: 14px 14px 12px; background: var(--color-ink); color: var(--color-abyss); text-align: center; transition: transform .15s; }
+li:nth-child(odd) > .wanted { transform: rotate(-1.4deg); }
+li:nth-child(3n + 2) > .wanted { transform: rotate(1.2deg); }
+.wanted:hover, .wanted:focus-visible { transform: rotate(0) translateY(-4px); }
+.wanted-word { display: block; font-size: 1.65rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.wanted-photo { display: block; width: 96px; margin: 10px auto 0; background: var(--color-abyss); border: 4px solid #fff; }
+.wanted-photo > :first-child { display: grid; width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 0; font-size: 32px !important; }
 @keyframes flyer-up {
   from { transform: translateY(-26px) rotate(3deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flyer { animation: none; }
+  .flyer, .flyer-tabs > .gone span { animation: none; }
+  .wanted { transition: none; }
 }

@@ -77,6 +77,14 @@ export interface CoinLook {
   /** Listing it takes a burn of $WICK. */
   burnNeeded: boolean
   listing: PublicListing | null
+  /** How many of its holders signed for a pot. */
+  wants: number
+}
+
+/** The answer to a holder who asked for a pot: how many have by now, and whether this wallet is a new one. */
+export interface Wanting {
+  n: number
+  first: boolean
 }
 
 /** A flat colour for the coin's generated art, from its ticker. */

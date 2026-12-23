@@ -32,6 +32,8 @@ export interface CoinSource {
   coin(mint: string): Promise<CoinFacts>
   /** SOL a wallet holds. */
   sol(address: string): Promise<number>
+  /** Tokens of one coin a wallet holds, over all its accounts. */
+  bag(wallet: string, mint: string): Promise<number>
 }
 
 /** What pump.fun pays a coin's creator out of its trades. */
@@ -89,6 +91,11 @@ export class CoinReader implements CoinSource {
 
   async sol(address: string) {
     return (await this.conn.getBalance(new PublicKey(address), 'confirmed')) / 1e9
+  }
+
+  async bag(wallet: string, mint: string) {
+    const { value } = await this.conn.getParsedTokenAccountsByOwner(new PublicKey(wallet), { mint: new PublicKey(mint) }, 'confirmed')
+    return value.reduce((sum, a) => sum + Number(a.account.data.parsed.info.tokenAmount.uiAmountString), 0)
   }
 
   /** Read fresh from pump.fun's own accounts, because it changes its tables now and then. */

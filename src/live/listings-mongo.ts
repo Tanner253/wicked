@@ -1,7 +1,8 @@
 import { MongoServerError, type Collection, type Db } from 'mongodb'
 import type { ListingBurn } from './burn-check'
-import { newDoc, termsOf, type ListingBook, type ListingDoc, type NewListing, type Saved, type Seen } from './listings'
+import { newDoc, termsOf, type ListingBook, type ListingDoc, type NewListing, type Saved, type Seen, type Wanted } from './listings'
 import { mongoClient } from './mongo'
+import type { Want } from './want-message'
 
 /** Listings in MongoDB: one document per coin, whose id is the coin's address, so a coin can't be listed twice. */
 
@@ -37,6 +38,8 @@ export class MongoListings implements ListingBook {
       this.hitsCol.createIndex({ until: 1 }, { expireAfterSeconds: 0 }),
       this.burnsCol.createIndex({ mint: 1, at: 1 }),
       this.col.createIndex({ heldUntil: 1 }),
+      this.wantsCol.createIndex({ mint: 1 }),
+      this.wantedCol.createIndex({ n: -1 }),
     ])
   }
 
@@ -46,6 +49,13 @@ export class MongoListings implements ListingBook {
   /** One document per burn, whose id is the transaction, so no transaction can count twice. */
   private get burnsCol(): Collection<ListingBurn & { _id: string }> {
     return this.db.collection('v2_listing_burns')
+  }
+  /** One document per coin and wallet, so no wallet counts twice. */
+  private get wantsCol(): Collection<Want & { _id: string; signature: string }> {
+    return this.db.collection('v2_listing_wants')
+  }
+  private get wantedCol(): Collection<Wanted & { _id: string }> {
+    return this.db.collection('v2_listing_wanted')
   }
   private get hitsCol(): Collection<{ _id: string; n: number; until: Date }> {
     return this.db.collection('v2_listing_hits')
@@ -121,6 +131,32 @@ export class MongoListings implements ListingBook {
 
   async noteSlow(mint: string, at: number) {
     await this.col.updateOne({ _id: mint }, { $set: { slowAt: at } })
+  }
+
+  async addWant({ mint, wallet, at, signature }: Want & { signature: string }, { name, ticker }: Pick<Wanted, 'name' | 'ticker'>) {
+    await this.ready()
+    const first = await this.wantsCol.insertOne({ _id: `${mint}:${wallet}`, mint, wallet, at, signature }).then(
+      () => true,
+      err => {
+        if (err instanceof MongoServerError && err.code === DUPLICATE) return false
+        throw err
+      },
+    )
+    // Counted, not added to, so a server that stopped halfway leaves nothing wrong behind. It never goes down.
+    const n = await this.wantsCol.countDocuments({ mint })
+    const put = () => this.wantedCol.updateOne({ _id: mint }, { $set: { mint, name, ticker }, $max: { n } }, { upsert: true })
+    // Two first ones at once: one inserts, the other meets the duplicate and updates it.
+    await put().catch(err => (err instanceof MongoServerError && err.code === DUPLICATE ? put() : Promise.reject(err)))
+    return { n, first }
+  }
+
+  async wants(mint: string) {
+    return (await this.wantedCol.findOne({ _id: mint }))?.n ?? 0
+  }
+
+  async mostWanted(least: number, limit: number) {
+    const rows = await this.wantedCol.find({ n: { $gte: least } }).sort({ n: -1 }).limit(limit).toArray()
+    return rows.map(({ mint, name, ticker, n }) => ({ mint, name, ticker, n }))
   }
 
   async hit(key: string, windowMs: number, now: number) {

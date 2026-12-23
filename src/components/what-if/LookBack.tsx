@@ -3,19 +3,22 @@ import { StartListing } from '@/components/launch/StartListing'
 import { ShareX } from '@/components/site/ShareX'
 import { DEFAULT_RULES } from '@/engine/rules'
 import { ANOTHER } from './words'
-import { WORTH_SAYING_SOL, about, aboutUsd, lastHours, lookBackPost, rhythm, type LookBack as Look } from '@/lib/look-back'
+import { WORTH_SAYING_SOL, about, aboutUsd, lastHours, lookBackPost, rhythm, wantPost, type LookBack as Look } from '@/lib/look-back'
 import { SITE_URL } from '@/lib/site'
 import { CoinPhoto } from './CoinPhoto'
 import { Flyer } from './Flyer'
+import { WantPot } from './WantPot'
 
 const { burnPct, platformPct } = DEFAULT_RULES
 const MAIN = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 font-semibold text-white hover:bg-accent-2'
 const PLAIN = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-line-strong px-5 font-semibold hover:border-ink-3'
 export const dated = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-/** One coin's last day of trading, as what its pot would have held. */
-export function LookBack({ look }: { look: Look }) {
+/** One coin's last day of trading, as what its pot would have held. `wants`: how many holders signed for one, or null if that isn't known now. */
+export function LookBack({ look, wants }: { look: Look; wants: number | null }) {
   const { mint, ticker, day } = look
+  const page = `/what-if/${mint}`
+  const share = { url: `${SITE_URL}${page}`, picture: `${page}/opengraph-image`, className: MAIN }
   if (look.page) {
     return (
       <Words title={`$${ticker} is already on Wicked.`} body="Its pot is real, so there is nothing to guess: every round and every payout is on its page.">
@@ -35,7 +38,6 @@ export function LookBack({ look }: { look: Look }) {
       </Words>
     )
   }
-  const page = `/what-if/${mint}`
   const hours = lastHours(day.hours)
   const rows = [
     { label: `Traded on pump.fun, ${hours}`, sol: day.volumeSol },
@@ -56,18 +58,24 @@ export function LookBack({ look }: { look: Look }) {
           </>
         }
         small={`An estimate from public trading data, ${dated(look.at)}. $${ticker} isn’t listed on Wicked.`}
+        wants={wants ?? 0}
       />
       <div>
         <h1 className="display text-4xl font-semibold break-words sm:text-5xl">What ${ticker}’s holders missed.</h1>
         <p className="mt-3 max-w-xl text-ink-2">{rhythm(day, day.hours)}</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
-          <ShareX text={lookBackPost(ticker, day.holdersSol, day.hours)} url={`${SITE_URL}${page}`} picture={`${page}/opengraph-image`} className={MAIN}>
+          <ShareX {...share} text={lookBackPost(ticker, day.holdersSol, day.hours)}>
             Share the flyer
           </ShareX>
           <Link href={`/launch/${mint}`} className={PLAIN}>
             It’s my coin. List it
           </Link>
         </div>
+        <WantPot mint={mint} ticker={ticker} site={new URL(SITE_URL).host} n={wants}>
+          <ShareX {...share} text={wantPost(ticker, wants ?? 1)}>
+            Share the flyer
+          </ShareX>
+        </WantPot>
         <h2 className="mt-10 font-mono text-[11px] tracking-wider text-ink-3 uppercase">How it adds up</h2>
         <dl className="mt-3 max-w-xl">
           {rows.map(r => (

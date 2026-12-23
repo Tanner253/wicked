@@ -1,5 +1,6 @@
 import type { ListingSettings } from '@/engine/listing'
 import type { ListingBurn } from './burn-check'
+import type { Want } from './want-message'
 
 /**
  * Where listings are kept: other projects' coins, each with its own payout
@@ -57,6 +58,14 @@ export interface ListingDoc {
 export type NewListing = Pick<ListingDoc, 'mint' | 'wallet' | 'seedId' | 'name' | 'ticker' | 'settings' | 'team' | 'owner' | 'signedAt' | 'signature'>
 export type Seen = Pick<ListingDoc, 'shareBps' | 'locked' | 'walletSol' | 'feesSeen' | 'ownerNow' | 'heldUntil'>
 
+/** A coin whose holders asked for a pot, and how many of them did. */
+export interface Wanted {
+  mint: string
+  name: string
+  ticker: string
+  n: number
+}
+
 /** `locked`: round 1 has started. `stale`: newer terms were signed already. */
 export type Saved = 'created' | 'changed' | 'locked' | 'stale'
 
@@ -82,6 +91,12 @@ export interface ListingBook {
   /** Takes the listing's turn in the tick, if its last began before `before`. One caller gets it. */
   takeTurn(mint: string, before: number, now: number): Promise<boolean>
   noteSlow(mint: string, at: number): Promise<void>
+  /** Keeps a holder's signature for a pot. One wallet counts once per coin, however often it signs. */
+  addWant(want: Want & { signature: string }, coin: Pick<Wanted, 'name' | 'ticker'>): Promise<{ n: number; first: boolean }>
+  /** How many wallets signed for this coin. */
+  wants(mint: string): Promise<number>
+  /** The coins most wallets signed for, at least `least` of them. */
+  mostWanted(least: number, limit: number): Promise<Wanted[]>
   /** Counts one more of something in the current window, and says how many that makes. */
   hit(key: string, windowMs: number, now: number): Promise<number>
   /** How big the whole database is, $WICK's own books included. Null when it won't say. */
@@ -115,6 +130,7 @@ export class MemoryListings implements ListingBook {
   readonly docs = new Map<string, ListingDoc>()
   readonly burns = new Map<string, ListingBurn>()
   private readonly hits = new Map<string, number>()
+  readonly wantsOf = new Map<string, Wanted & { by: Map<string, string> }>()
 
   async get(mint: string) {
     return structuredClone(this.docs.get(mint) ?? null)
@@ -171,6 +187,20 @@ export class MemoryListings implements ListingBook {
   }
   async noteSlow(mint: string, at: number) {
     Object.assign(this.docs.get(mint) ?? {}, { slowAt: at })
+  }
+  async addWant({ mint, wallet, signature }: Want & { signature: string }, { name, ticker }: Pick<Wanted, 'name' | 'ticker'>) {
+    const doc = this.wantsOf.get(mint) ?? { mint, name, ticker, n: 0, by: new Map<string, string>() }
+    this.wantsOf.set(mint, doc)
+    const first = !doc.by.has(wallet)
+    if (first) doc.by.set(wallet, signature)
+    Object.assign(doc, { name, ticker, n: doc.by.size })
+    return { n: doc.n, first }
+  }
+  async wants(mint: string) {
+    return this.wantsOf.get(mint)?.n ?? 0
+  }
+  async mostWanted(least: number, limit: number) {
+    return [...this.wantsOf.values()].filter(w => w.n >= least).sort((a, b) => b.n - a.n).slice(0, limit).map(({ mint, name, ticker, n }) => ({ mint, name, ticker, n }))
   }
   async hit(key: string, windowMs: number, now: number) {
     const id = `${key}:${Math.floor(now / windowMs)}`

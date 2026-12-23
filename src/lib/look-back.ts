@@ -134,5 +134,9 @@ export const lastHours = (hours: number) => (hours === 1 ? 'last hour' : `last $
 
 export const aboutUsd = (sol: number, solUsd: number) => (sol * solUsd >= 1 ? `$${about(sol * solUsd < 10 ? Math.round(sol * solUsd) : sol * solUsd)}` : 'under $1')
 
+/** What a holder posts after signing for a pot. */
+export const wantPost = (ticker: string, n: number) =>
+  `${n > 1 ? `${n.toLocaleString('en-US')} $${ticker} holders have` : `I hold $${ticker} and I’ve`} signed for a Wicked pot: SOL for holders who are down and never sold, out of the coin’s own creator fees. Hold it too? Take a tab.`
+
 export const lookBackPost = (ticker: string, holdersSol: number, hours: number) =>
   `If $${ticker} was on Wicked, the ${lastHours(hours)} of trading would have put about ${about(holdersSol)} SOL aside for holders who are down and never sold.`

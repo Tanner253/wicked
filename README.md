@@ -115,7 +115,7 @@ npm run build
 | `src/app/`, `src/components/` | The pages and the API routes |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How trades come in, how a round is settled, what happens when something fails |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Running it for a real coin: every setting and check |
-| [docs/LISTINGS.md](docs/LISTINGS.md) | Letting other pump.fun coins run their own pot here: the burn, the wallets, the settings, and how to test it. Switched off for now |
+| [docs/LISTINGS.md](docs/LISTINGS.md) | Other pump.fun coins running their own pot here: the burn, the wallets, the settings, how to test it, and how holders ask for a pot. Open at [gotwicked.fun/launch](https://gotwicked.fun/launch) |
 | [SECURITY.md](SECURITY.md) | What you have to trust, attacks considered, and where to start an audit |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, tests, and what a good issue looks like |
 

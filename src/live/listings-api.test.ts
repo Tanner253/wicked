@@ -21,10 +21,11 @@ vi.mock('./listings-server', async original => ({
   },
 }))
 
-const [list, status, coin, burn, burnTx, minute, catalog, state, wallet, card] = await Promise.all([
+const [list, status, coin, want, burn, burnTx, minute, catalog, state, wallet, card] = await Promise.all([
   import('@/app/api/listings/route'),
   import('@/app/api/listings/[mint]/route'),
   import('@/app/api/listings/[mint]/coin/route'),
+  import('@/app/api/listings/[mint]/want/route'),
   import('@/app/api/listings/[mint]/burn/route'),
   import('@/app/api/listings/[mint]/burn/transaction/route'),
   import('@/app/api/live/listings/tick/route'),
@@ -42,6 +43,7 @@ const everyRoute = (mint: string) => [
   () => status.GET(get(), at({ mint })),
   () => coin.GET(get(), at({ mint })),
   () => burn.POST(send({ signature: newSig() }), at({ mint })),
+  () => want.POST(send({ wallet: newWallet(), signature: newSig(), at: Date.now() }), at({ mint })),
   () => burnTx.POST(send({ from: newWallet() }), at({ mint })),
   () => catalog.GET(get()),
   () => state.GET(get(), at({ mint })),
@@ -61,7 +63,7 @@ describe('the listing routes', () => {
     const creator = newCreator()
     const mint = coins.add(creator.address)
     const look = await coin.GET(get(), at({ mint }))
-    expect(await look.json()).toEqual({ coin: { mint, name: 'Sunk Cost', ticker: 'SUNK', owner: creator.address }, problem: null, burnNeeded: true, listing: null })
+    expect(await look.json()).toEqual({ coin: { mint, name: 'Sunk Cost', ticker: 'SUNK', owner: creator.address }, problem: null, burnNeeded: true, listing: null, wants: 0 })
     expect((await status.GET(get(), at({ mint }))).status).toBe(404)
 
     const made = await post(request(mint, creator))
@@ -104,11 +106,22 @@ describe('the listing routes', () => {
     broken = new Error(`mongodb://${['user', secret].join(':')}@host refused`)
     answers.push(await post(request(fresh, creator)))
     for (const route of everyRoute(mint)) answers.push(await route())
-    expect(answers.slice(-8).map(a => a.status)).toEqual(Array(8).fill(503))
+    expect(answers.slice(-9).map(a => a.status)).toEqual(Array(9).fill(503))
     for (const a of answers) {
       const text = (await a.text()) + JSON.stringify([...a.headers])
       for (const s of secrets) expect(text).not.toContain(s)
     }
+  })
+
+  it('count a holder who asks for a pot, and say no more than how many have', async () => {
+    const { coins, asker } = world!
+    const mint = coins.add(newWallet())
+    const signed = asker(mint)
+    const res = await want.POST(send(signed), at({ mint }))
+    expect([res.status, res.headers.get('cache-control'), await res.json()]).toEqual([200, 'no-store', { n: 1, first: true }])
+    expect(await (await coin.GET(get(), at({ mint }))).json()).toMatchObject({ wants: 1 })
+    const other = await want.POST(send({ ...signed, wallet: newWallet() }), at({ mint }))
+    expect([other.status, await other.json()]).toEqual([400, { error: expect.stringMatching(/doesn’t match/) }])
   })
 
   it('refuse what isn’t a listing before reading it', async () => {

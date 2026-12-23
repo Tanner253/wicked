@@ -7,7 +7,7 @@ import { LookBack } from '@/components/what-if/LookBack'
 import { Skeleton } from '@/components/token/TokenViews'
 import { isAddress } from '@/live/address'
 import { listingsOpen } from '@/live/listings-config'
-import { lookBack } from '@/live/look-back-server'
+import { lookBack, wantsFor } from '@/live/look-back-server'
 
 /** Anybody can type an address into the link, so the words here promise nothing: the flyer says how it stands. */
 export async function generateMetadata({ params }: PageProps<'/what-if/[mint]'>): Promise<Metadata> {
@@ -39,8 +39,8 @@ async function Result({ params }: Pick<PageProps<'/what-if/[mint]'>, 'params'>) 
   const { mint } = await params
   if (!isAddress(mint) || !listingsOpen()) notFound()
   await connection()
-  const look = await lookBack(mint).catch(() => null)
-  if (look) return <LookBack look={look} />
+  const [look, wants] = await Promise.all([lookBack(mint).catch(() => null), wantsFor(mint)])
+  if (look) return <LookBack look={look} wants={wants} />
   return (
     <div role="alert" className="max-w-2xl">
       <h1 className="display text-4xl font-semibold">We can’t look this coin up right now.</h1>

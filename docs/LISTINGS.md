@@ -29,6 +29,16 @@ Until round 1 the same wallet can sign other settings. If the coin's fees change
 - Skipped only for the coin in `NEXT_PUBLIC_PRACTICE_MINT`, which is fixed when the site is built.
 - **Before you set `LISTINGS_OPEN=true`, take `NEXT_PUBLIC_PRACTICE_MINT` out of Vercel** unless it is a coin of your own. If the practice run's coin is still in it, whoever controls that coin can list it without burning.
 
+## Holders who ask for a pot
+
+`/what-if/<mint>` shows any pump.fun coin what its last 24 hours of creator fees would have put aside, as a flyer. A holder can sign on it for a pot:
+
+- It is a free text, no transaction (`src/live/want-message.ts`). The wallet must hold at least 1,000 of the coin when it signs, and can't be the one that controls its fees.
+- One wallet counts once per coin, for good, also if it sells later. Somebody with many wallets can count many times, so read it as interest, not as a vote.
+- Only the number is shown: on the flyer and its share card, where a tab is gone for each, and to whoever opens `/launch/<mint>` to list the coin. It changes nothing about the listing.
+- From three signatures a coin that isn't listed can appear under "Most wanted" on `/what-if`. `LISTINGS_BLOCKED` takes one off.
+- Kept in `v2_listing_wants` (coin, wallet, time, signature) and `v2_listing_wanted` (the counts). Signing stops when the database is 80% full.
+
 ## Settings
 
 | Variable | What it does |
