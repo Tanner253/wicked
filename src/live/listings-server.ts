@@ -476,8 +476,8 @@ export class Listings {
     const notes: string[] = []
     const all = (await book.all()).filter(l => !config.blocked.has(l.mint))
     if (all.length === 0) {
-      // So /api/live/status shows that the minute runs before the first project needs it.
-      await book.noteTick(started, notes)
+      // So /api/live/status shows that the minute runs before the first project needs it. While sign-up is closed, nothing is written.
+      if (config.open !== 'closed') await book.noteTick(started, notes)
       return notes
     }
 
