@@ -5,14 +5,14 @@ import Link from 'next/link'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { castVote, serverNow, useVote } from '@/data/use-vote'
 import { ballotOf, leading, MAX_WEIGHT_SHARE, potName, QUESTIONS, reached, sameBallot, samePayout, SPLIT_NAMES, voteMessage, type Ballot, type Question } from '@/engine/ballot'
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, sharesFor, splitLabel } from '@/engine/listing'
+import { DEFAULT_SETTINGS, SETTING_OPTIONS, sharesFor } from '@/engine/listing'
 import type { Rules } from '@/engine/rules'
 import { clock, compact, shortAddress } from '@/lib/format'
 import { openIn, subscribeWallets, walletApps, whyNotSigned, type WalletApp } from '@/lib/wallet'
 import { IS_LIVE, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import type { VoteView } from '@/live/server'
 
-const ASK: Record<Question, string> = { winners: 'How many win each round?', split: 'How do they share it?', roundMinutes: 'How long is a round?', minPot: 'How full before it pays?' }
+const ASK: Record<Question, string> = { winners: 'How many win each round?', split: 'How do they share it?', roundMinutes: 'How long is a round?', minPot: 'How much SOL before it pays?' }
 const NONE: readonly WalletApp[] = []
 
 /** `pot` is false for votes from before the pot's size was asked for: they never said. */
@@ -219,40 +219,58 @@ function Status({ view, failed, holders }: { view: VoteView | null; failed: bool
   )
 }
 
-/** One question: its options as radio buttons, each with its share of the votes behind it. */
+/** One question on one line: its options side by side, each filled from the bottom by its share of the votes. */
 function Choices({ q, ballot, inPlace, view, onPick }: { q: Question; ballot: Ballot; inPlace: Ballot; view: VoteView | null; onPick: (b: Ballot) => void }) {
   const t = view?.deciding
   const row = (t?.answers[q] ?? {}) as Record<string, number>
-  const name = (o: string | number) => {
-    if (q === 'winners') return `${o} ${o === 1 ? 'winner' : 'winners'}`
-    if (q === 'roundMinutes') return `${o} minutes`
-    if (q === 'minPot') return potName(Number(o)).replace(/^a/, 'A')
-    return SPLIT_NAMES[o as Ballot['split']].replace(/^./, c => c.toUpperCase())
-  }
-  const note = (o: string | number) => (q === 'split' && ballot.winners > 1 ? splitLabel(sharesFor(ballot.winners, o as Ballot['split'])) : '')
+  const options = SETTING_OPTIONS[q]
+  const voted = t != null && t.weight > 0
+  // One winner takes it all, however it would be split.
+  const moot = q === 'split' && ballot.winners === 1
   return (
-    <fieldset>
+    <fieldset disabled={moot} className={moot ? 'opacity-50' : ''}>
       <legend className="text-sm font-semibold">{ASK[q]}</legend>
-      <div className="mt-2 grid gap-1.5">
-        {SETTING_OPTIONS[q].map(o => {
-          const share = t && t.weight > 0 ? (row[o] ?? 0) / t.weight : 0
+      <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map(o => {
+          const share = voted ? (row[o] ?? 0) / t.weight : 0
           const on = ballot[q] === o
+          const now = inPlace[q] === o
+          const notes = [voted ? `${Math.round(share * 100)}%` : '', now ? 'now' : ''].filter(Boolean).join(' · ')
           return (
             <label
               key={o}
-              className={`relative flex min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg border px-3 text-sm sm:min-h-10 has-focus-visible:outline-2 has-focus-visible:outline-accent-text ${on ? 'border-accent-text' : 'border-line hover:border-line-strong'}`}
+              className={`relative grid min-h-14 cursor-pointer content-center justify-items-center gap-0.5 overflow-hidden rounded-lg border px-1 py-1.5 text-center has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent-text ${on ? 'border-accent-text bg-accent/20 shadow-[inset_0_0_0_1px_var(--color-accent-text)]' : 'border-line hover:border-line-strong'}`}
             >
-              <span aria-hidden className="absolute inset-y-0 left-0 bg-accent/25 transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
-              <input type="radio" name={`vote-${q}`} checked={on} onChange={() => onPick({ ...ballot, [q]: o })} className="relative size-4 shrink-0 accent-[#9548e4]" />
-              <span className={`relative ${on ? 'font-semibold text-ink' : 'text-ink-2'}`}>{name(o)}</span>
-              {note(o) && <span className="relative font-mono text-[11px] text-ink-3">{note(o)}</span>}
-              {inPlace[q] === o && <span className="relative rounded bg-ink/10 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">now</span>}
-              <span className="relative ml-auto font-mono text-xs text-ink-2 tabular">{t && t.weight > 0 ? `${Math.round(share * 100)}%` : ''}</span>
+              <span aria-hidden className="absolute inset-x-0 bottom-0 bg-accent/35 transition-[height] duration-500" style={{ height: `${share * 100}%` }} />
+              <input type="radio" name={`vote-${q}`} checked={on} onChange={() => onPick({ ...ballot, [q]: o })} className="sr-only" />
+              {q === 'split' && <Shares shares={sharesFor(ballot.winners, o as Ballot['split'])} on={on} />}
+              <span className={`relative text-sm leading-tight ${on ? 'font-semibold text-ink' : 'text-ink-2'}`}>{named(q, o)}</span>
+              {notes && <span className={`relative font-mono text-[11px] leading-tight ${now ? 'text-amber' : 'text-ink-3'}`}>{notes}</span>}
             </label>
           )
         })}
       </div>
     </fieldset>
+  )
+}
+
+/** An option in a word: the question above it says the rest. */
+function named(q: Question, o: string | number): string {
+  if (q === 'roundMinutes') return `${o} min`
+  if (q === 'minPot') return Number(o) === 0 ? 'Any' : String(o)
+  if (q === 'split') return SPLIT_NAMES[o as Ballot['split']].replace(/^./, c => c.toUpperCase())
+  return String(o)
+}
+
+/** What each place gets, as bars. */
+function Shares({ shares, on }: { shares: readonly number[]; on: boolean }) {
+  const most = Math.max(...shares)
+  return (
+    <span aria-hidden className="relative mb-0.5 flex h-5 items-end gap-0.5">
+      {shares.map((s, i) => (
+        <span key={i} className={`w-1 transition-[height] duration-300 ${on ? 'bg-ink' : 'bg-ink-3'}`} style={{ height: `${(s / most) * 100}%` }} />
+      ))}
+    </span>
   )
 }
 
