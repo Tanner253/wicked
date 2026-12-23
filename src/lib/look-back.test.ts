@@ -67,9 +67,12 @@ it('says what that is round by round', () => {
   expect(rhythm({ feesSol: 0.001, payouts: 0 }, 1)).toBe('Not enough to fill the pot once.')
 })
 
-it('an estimate has two figures', () => {
+it('an estimate has two figures, or three after a 1', () => {
   expect([aboutUsd(4.93, 59.4), aboutUsd(0.026, 59.4), aboutUsd(0.01, 59.4)]).toEqual(['$290', '$2', 'under $1'])
-  expect([0, 0.004, 0.0523, 4.931, 58.2, 123.4, 4_567].map(about)).toEqual(['0', 'under 0.01', '0.052', '4.9', '58', '120', '4,600'])
+  expect([0, 0.004, 0.0523, 4.931, 58.2, 4_567].map(about)).toEqual(['0', 'under 0.01', '0.052', '4.9', '58', '4,600'])
+  // Shown one above the other: 88% of the first is the second.
+  expect([104.5, 91.96].map(about)).toEqual(['105', '92'])
+  expect([11.89, 10.46, 0.118, 1_271, 99.96].map(about)).toEqual(['11.9', '10.5', '0.118', '1,270', '100'])
   expect(lookBackPost('POPCAT', 4.93, 24)).toBe('If $POPCAT was on Wicked, the last 24 hours of trading would have put about 4.9 SOL aside for holders who are down and never sold.')
   expect(lookBackPost('NEW', 0.4, 1)).toContain('the last hour of trading')
 })

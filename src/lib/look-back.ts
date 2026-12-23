@@ -112,10 +112,10 @@ export interface LookBack {
   at: number
 }
 
-/** Two figures and no more: it is an estimate, and should look like one. */
+/** Two figures, or three after a 1, where two would be off by up to a twentieth: it is an estimate, and should look like one. */
 export function about(n: number): string {
   if (!(n > 0)) return '0'
-  const r = Number(n.toPrecision(2))
+  const r = Number(n.toPrecision(n.toExponential(1)[0] === '1' ? 3 : 2))
   return r >= 1_000 ? Math.round(r).toLocaleString('en-US') : r >= 0.01 ? String(r) : 'under 0.01'
 }
 

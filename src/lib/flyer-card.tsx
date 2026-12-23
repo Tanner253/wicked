@@ -47,7 +47,7 @@ export async function drawFlyer(mint: string): Promise<Response> {
               {day ? `About ${about(day.holdersSol)} SOL` : 'About ??? SOL'}
               {day && <span style={{ marginLeft: 18, fontFamily: OG.mono, fontSize: 28, fontWeight: 600, letterSpacing: 0, color: OG.bg }}>{aboutUsd(day.holdersSol, day.solUsd)}</span>}
             </div>
-            <div style={{ display: 'flex', marginTop: 18, fontSize: 28, fontWeight: 600, lineHeight: 1.24 }}>
+            <div style={{ display: 'flex', marginTop: 18, fontSize: ticker.length > 6 ? 26 : 28, fontWeight: 600, lineHeight: 1.24, textWrap: 'balance' }}>
               {`Last seen in ${day ? `$${ticker}` : 'your coin'}’s creator fees, in the ${lastHours(day?.hours ?? 24)}. On Wicked it would have been set aside for holders who are down and never sold.`}
             </div>
             <div style={{ display: 'flex', marginTop: 16, fontFamily: OG.mono, fontSize: 16 }}>{day ? `An estimate, ${date}. $${ticker} isn’t listed on Wicked.` : 'Any pump.fun coin.'}</div>
