@@ -91,7 +91,9 @@ describe('whether there are prizes', () => {
 
 describe('an address for a prize', () => {
   it('is a whole Solana address that somebody has the key to', () => {
-    const address = newAddress()
+    // A full 44 characters. Some addresses are shorter, and one more letter can make another address of those.
+    let address = newAddress()
+    while (address.length < 44) address = newAddress()
     expect(canBePaid(address)).toBe(true)
     for (const bad of ['', 'satoshi', address.slice(4), `${address}1`, address.replace(/.$/, '0'), `0x${'ab'.repeat(20)}`, '1'.repeat(32), bs58.encode(Keypair.generate().secretKey)]) expect(canBePaid(bad), bad).toBe(false)
   })
