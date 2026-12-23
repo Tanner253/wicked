@@ -96,6 +96,25 @@ export default async function Home() {
         {LAUNCHED && <TradeTape />}
         <NotPaidYet />
 
+        <section aria-labelledby="game-heading" className="grid grid-cols-1 items-center gap-x-12 gap-y-7 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
+          <div>
+            <h2 id="game-heading" className="display text-3xl font-semibold sm:text-4xl">
+              Waiting for the round?
+              <br />
+              Run.
+            </h2>
+            <p className="mt-4 max-w-sm text-ink-2">
+              John Wicked is our game: an endless run along a candlestick chart, with a lit fuse tied to your bag. It&rsquo;s free, and there&rsquo;s nothing to connect.
+            </p>
+            <Link href="/run" className="mt-6 inline-block rounded-lg bg-accent px-5 py-3 font-semibold text-white hover:bg-accent-2">
+              Play John Wicked
+            </Link>
+          </div>
+          <Link href="/run" aria-hidden tabIndex={-1} className="order-first block overflow-hidden rounded-lg border border-line hover:border-ink-3 lg:order-none">
+            <Image src="/brand/run-card.jpg" width={1200} height={630} sizes="(min-width: 1280px) 740px, (min-width: 1024px) 58vw, 100vw" alt="" className="h-auto w-full" />
+          </Link>
+        </section>
+
         <section aria-labelledby="how-heading" className="grid grid-cols-1 gap-10 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
           <div>
             <h2 id="how-heading" className="display text-3xl font-semibold sm:text-4xl">

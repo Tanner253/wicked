@@ -13,6 +13,7 @@ const NAV = [
   { href: '/how-it-works', label: 'How it works', short: 'Rules' },
   { href: '/tokenomics', label: 'Tokenomics', short: 'Burn' },
   { href: '/memes', label: 'Memes', short: 'Memes' },
+  { href: '/run', label: 'Game', short: 'Game' },
 ]
 
 function isActive(path: string, href: string) {
