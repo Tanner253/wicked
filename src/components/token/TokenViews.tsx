@@ -27,6 +27,7 @@ import type { Holds } from '@/lib/answer'
 import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT } from '@/lib/got'
 import { useMyWallet } from '@/lib/my-wallet'
+import { nextInLine } from '@/lib/next-in-line'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
   return <div className={`${h} animate-pulse rounded-2xl bg-deep/60`} aria-busy="true" aria-label="Loading market" />
@@ -129,6 +130,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
     el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     el.focus({ preventScroll: true })
   }
+  const next = inLine.length === 0 ? nextInLine(ranked, market.price).slice(0, 5) : []
   // When the latest rounds all rolled over, the last one that paid still belongs on the list.
   const lastPaid = lastPaidOf(market)
   const paidBefore = lastPaid && !market.results.slice(0, 6).some(r => r.round === lastPaid.round) ? lastPaid : null
@@ -181,8 +183,28 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             </h2>
             {inLine.length === 0 ? (
               <>
-                <p className="mt-2 text-sm text-ink-2">Nobody qualifies at 0:00, so nothing is paid and the whole pot carries over. Here is why:</p>
-                <WhyNobody market={market} className="mt-3" />
+                <p className="mt-2 text-sm text-ink-2">Nobody qualifies at 0:00, so nothing is paid and the whole pot carries over.</p>
+                {next.length > 0 && (
+                  <>
+                    <h3 className="mt-4 text-sm font-semibold">Who a dip puts in line first</h3>
+                    <ol className="mt-1.5 divide-y divide-line border-y border-line">
+                      {next.map(n => (
+                        <li key={n.wallet}>
+                          <button type="button" onClick={() => pickAndShow(n.wallet)} aria-pressed={!round && wallet === n.wallet} className={ROW}>
+                            <span className="font-mono text-ink-2">{n.wallet === me ? 'You' : shortAddress(n.wallet)}</span>
+                            <span className="flex gap-3 font-mono tabular">
+                              <span className="text-mint">under {money.fmt(marketCap(market, n.at))}</span>
+                              <span className="w-14 text-right text-ink-3">{n.away >= 0.05 ? pct(-n.away) : 'now'}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="mt-2 text-sm text-ink-3">Each is in line once the average market cap of the last {market.rules.closeWindowMinutes} minutes before 0:00 is under its number.</p>
+                  </>
+                )}
+                <h3 className="mt-5 text-sm font-semibold">Why nobody is in line now</h3>
+                <WhyNobody market={market} className="mt-2" />
               </>
             ) : (
               <ol className="mt-2 divide-y divide-line border-y border-line">

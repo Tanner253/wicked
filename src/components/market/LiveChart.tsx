@@ -5,7 +5,9 @@ import { useMoney } from '@/components/site/Money'
 import { supplyOf, type MarketView, type RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
-import { ago, clock, pct, shortAddress } from '@/lib/format'
+import { ago, clock, depth, pct, shortAddress } from '@/lib/format'
+import { nextInLine, type Next } from '@/lib/next-in-line'
+import { stillNeeds } from '@/lib/pot-fill'
 import { blockedBy, whyShort, paysOrEnds } from '@/lib/why'
 import { PRACTICE_RUN } from '@/live/public'
 import { TradePops } from './TradePops'
@@ -122,9 +124,14 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const cap = (p: number) => money.fmt(p * supply)
   const high = Math.max(...line.map(p => p.price))
   const lowest = Math.min(...line.map(p => p.price))
-  // Where the focus wallet starts to qualify. Far below everything else it would flatten the chart: then only the sentence says it.
-  const target = !round && focus?.qualifyAt && focus.qualifyAt > lowest * 0.5 ? focus.qualifyAt : null
-  const low = Math.min(lowest, target ?? lowest)
+  // With nobody in line and nobody picked, the wallet a dip would reach first.
+  const first = !round && !focus ? (nextInLine(ranked, price)[0] ?? null) : null
+  // Once somebody is in line, a full pot pays.
+  const pays = stillNeeds(market) == null && !market.holdsBack
+  // Where the focus wallet, or that one, starts to qualify. Far below everything else it would flatten the chart: then only the sentence says it.
+  const target = !round && focus?.qualifyAt && focus.qualifyAt > lowest * 0.5 ? focus.qualifyAt : first && first.at > lowest * 0.7 ? first.at : null
+  // Everybody's line gets some room under it, so the price can be seen to reach it.
+  const low = Math.min(lowest, target == null ? lowest : first ? target - (high - target) * 0.14 : target)
 
   // Wallets under water: the ones in line first, then the deepest still waiting.
   const waiting = round
@@ -204,7 +211,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
     <figure className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <figcaption className="min-w-0 text-sm text-ink-2">
-          <Caption focus={focus} round={round} me={me} cap={cap} fmt={money.fmt} from={from} why={whyShort(market.blocked ?? blockedBy(ranked), market.rules)} />
+          <Caption focus={focus} round={round} me={me} cap={cap} fmt={money.fmt} from={from} why={whyShort(market.blocked ?? blockedBy(ranked), market.rules)} first={first} />
         </figcaption>
         <div className="flex items-center gap-2">
           {round && (
@@ -294,7 +301,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               </g>
             )}
 
-            {/* Where the price has to be at 0:00 for the focus wallet to be in line. */}
+            {/* Where the price has to be at 0:00 for the focus wallet to be in line, or for anybody. */}
             {target != null && (
               <g pointerEvents="none">
                 <rect x={nx} y={y(target)} width={Math.max(0, plotW - nx)} height={Math.max(0, floor - y(target))} className="fill-mint/20" />
@@ -356,7 +363,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
 
             {target != null && (
               <g pointerEvents="none">
-                <Chip x={plotW} y={y(target) + CHIP_H + 6 > floor ? y(target) - CHIP_H - 4 : y(target) + 5} W={plotW - 6} text={`IN LINE UNDER ${cap(target)}`} className="fill-mint" />
+                <Chip x={plotW} y={y(target) + CHIP_H + 6 > floor ? y(target) - CHIP_H - 4 : y(target) + 5} W={plotW - 6} text={`${!first ? 'IN LINE' : pays ? 'POT PAYS' : 'FIRST IN LINE'} UNDER ${cap(target)}`} className="fill-mint" />
               </g>
             )}
 
@@ -449,16 +456,25 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
             <span className={PRACTICE_RUN ? 'text-amber' : 'text-mint'}>①</span> a wallet a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it got more{market.rules.shares.length > STACK && `, the first ${STACK} of each round`} (tap it)
           </li>
         )}
-        <li>
-          <span className="text-mint">●</span> where the {bubbles.length > 0 ? 'chosen ' : ''}wallet bought
-        </li>
-        <li>
-          <span className="text-red">- -</span> its counted average buy
-        </li>
+        {focus && (
+          <>
+            <li>
+              <span className="text-mint">●</span> where the {bubbles.length > 0 ? 'chosen ' : ''}wallet bought
+            </li>
+            <li>
+              <span className="text-red">- -</span> its counted average buy
+            </li>
+          </>
+        )}
         <li>
           <span className="text-amber">¦</span> a round ended{ends.length > 0 && ' (tap to look into it)'}
         </li>
-        {!round && <li>right: wallets under water, at what they paid (tap one)</li>}
+        {first && target != null && (
+          <li>
+            <span className="text-mint">··</span> under this at 0:00, somebody is in line{pays && ' and the pot pays'}
+          </li>
+        )}
+        {waiting.length > 0 && <li>right: wallets under water, at what they paid (tap one)</li>}
       </ul>
     </figure>
   )
@@ -526,8 +542,22 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 }
 
 /** The picture in one or two sentences, for the wallet in focus. */
-function Caption({ focus, round, me, cap, fmt, from, why }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number; why: string | null }) {
-  if (!focus) return round ? <>Round {round.round}: nobody qualified, so the pot carried over.</> : <>If the price stays here, nobody qualifies at 0:00{why && `: ${why}`}.</>
+function Caption({ focus, round, me, cap, fmt, from, why, first }: { focus: Focus | null; round: RoundResult | null; me: string | null; cap: (p: number) => string; fmt: (n: number) => string; from: number; why: string | null; first: Next | null }) {
+  if (!focus) {
+    if (round) return <>Round {round.round}: nobody qualified, so the pot carried over.</>
+    return (
+      <>
+        If the price stays here, nobody qualifies at 0:00{why && `: ${why}`}.
+        {first && (
+          <>
+            {' '}
+            The first gets in line under <strong className="font-semibold text-mint">{cap(first.at)}</strong>
+            {first.away >= 0.05 && <>, {depth(first.away)} lower</>}.
+          </>
+        )}
+      </>
+    )
+  }
   const who = <strong className="font-mono font-semibold text-ink">{focus.wallet === me ? 'You' : shortAddress(focus.wallet)}</strong>
   const earlier = focus.buys.length > 0 && focus.buys.every(b => b.at < from)
   if (round) {

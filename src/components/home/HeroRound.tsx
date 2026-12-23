@@ -6,11 +6,14 @@ import { BAGHOLDER } from '@/components/site/Bagholder'
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { lastPaidOf, settledRounds, type MarketView } from '@/data/view'
-import { clock } from '@/lib/format'
+import { clock, depth } from '@/lib/format'
 import { ropeAt } from '@/lib/hero-fuse'
+import { nextInLine } from '@/lib/next-in-line'
 import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds, qualifying } from '@/lib/why'
 import './hero-round.css'
+
+const dip = (away: number) => (away >= 10 ? `${Math.round(away)}%` : depth(away))
 
 /** The round that ended is still being looked at: nobody knows yet who it pays. */
 const checking = (m: MarketView) => m.round > 1 && settledRounds(m) < m.round - 1
@@ -45,6 +48,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
   const m = useListing(FEATURED_SLUG)?.market
   const money = useMoney()
   const n = m ? qualifying(m) : 0
+  const first = m && n === 0 ? nextInLine(m.ranked(), m.price)[0] : undefined
   const busy = m != null && checking(m)
   const needs = m ? stillNeeds(m) : null
   const paid = m && lastPaidOf(m)
@@ -65,11 +69,19 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
             <span className="block">
               <span className="font-semibold text-ink tabular">{m ? money.fmt(m.pot) : '–'}</span> {needs != null ? `of the ${money.fmt(needs)} it pays from` : 'in the pot'}
             </span>
-            {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : 'Nobody in line right now'}</span>}
+            {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : first && first.away >= 0.05 ? needs == null ? `Pays if the price dips ${dip(first.away)}` : `A ${dip(first.away)} dip puts the first in line` : 'Nobody in line right now'}</span>}
           </p>
         </div>
       </Link>
-      {paid && (
+      {/* Fresh, the last payout is the news. Once many rounds have rolled over since, all of them together say more. */}
+      {m?.lastPaid && m.paidWallets ? (
+        <Link href="/winners" className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+          <span>
+            Paid so far: <span className="font-semibold text-mint">{money.fmt(m.paidOutSol)}</span> to {m.paidWallets} {m.paidWallets === 1 ? 'wallet' : 'wallets'}{' '}
+            <span className="whitespace-nowrap text-accent-text">see who →</span>
+          </span>
+        </Link>
+      ) : paid && (
         <Link href={`/t/${FEATURED_SLUG}/payouts/${paid.round}`} className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
           <span>
             Last paid: <span className="font-semibold text-mint">{money.fmt(paid.winners.reduce((s, w) => s + w.sol, 0))}</span> to {paid.winners.length === 1 ? '1 holder' : `${paid.winners.length} holders`}{' '}

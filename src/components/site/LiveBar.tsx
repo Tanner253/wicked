@@ -109,15 +109,22 @@ export function LiveBar() {
       </Link>
     )
     const since = settledRounds(m) - last.round
+    // Once many rounds have rolled over, all payouts together say more than the last one.
+    const ever = m.lastPaid && m.paidWallets ? `${m.paidWallets} ${m.paidWallets === 1 ? 'wallet' : 'wallets'} paid ${money.fmt(m.paidOutSol)} so far.` : null
+    const all = (
+      <Link href="/winners" className={TAP}>
+        See who →
+      </Link>
+    )
     dot = 'bg-mint'
-    short = <>{paid} {link}</>
+    short = ever ? <>{ever} {all}</> : <>{paid} {link}</>
     text = (
       <>
-        <strong className="font-semibold text-ink">Live on Solana.</strong> {paid} {link}
+        <strong className="font-semibold text-ink">Live on Solana.</strong> {ever ?? paid} {ever ? all : link}
         {since > 1 && (
           <span className="text-ink-3">
             {' '}
-            That was {ago(m.now - last.at).replace(/ h .*min/, ' h')}. The pot has rolled over {since} rounds since, and holds {money.fmt(m.pot)}.
+            {ever ? 'The last payout' : 'That'} was {ago(m.now - last.at).replace(/ h .*min/, ' h')}. The pot has rolled over {since} rounds since, and holds {money.fmt(m.pot)}.
           </span>
         )}
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades.</span>}
