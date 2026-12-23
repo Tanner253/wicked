@@ -74,6 +74,8 @@ const ENDING_S = 1.15
 export class Game {
   stage: Stage = 'show'
   readonly sound: Sound
+  /** Left alone: deaf, silent, and once there is nothing left to show, its clock stands still. */
+  away = false
   private readonly scene: Scene
   private maker!: CourseMaker
   private run!: Run
@@ -173,6 +175,7 @@ export class Game {
 
   /** `held`: laid out and ready to be drawn, but its clock waits for go(). */
   start(held = false) {
+    this.away = false
     const { runs, candles } = saved()
     this.sound.wake()
     this.lay(runs === 0)
@@ -188,7 +191,8 @@ export class Game {
 
   /** The clock starts. Whatever was pressed before that was not meant for the run. */
   go() {
-    if (this.raf) return
+    // Somebody may have left before it had begun.
+    if (this.raf || this.away) return
     this.letGo()
     this.last = performance.now()
     this.raf = requestAnimationFrame(this.frame)
@@ -200,9 +204,33 @@ export class Game {
     this.to('pause')
   }
 
+  /** Whoever was playing is busy with something else on the page. */
+  rest() {
+    if (this.stage === 'show' || this.away) return
+    if (this.stage === 'run' && this.run.mode !== 'dead') this.pause()
+    this.away = true
+  }
+
+  /** Back to the page. True if there is a run that waits there. */
+  leave(): boolean {
+    if ((this.stage === 'run' || this.stage === 'pause') && this.run.mode !== 'dead') {
+      this.rest()
+      return true
+    }
+    // It was over already, but nobody had been told. It counts.
+    if (this.stage === 'run' && !this.told) this.end()
+    this.show()
+    return false
+  }
+
   resume() {
     if (this.stage !== 'pause') return
     this.sound.wake()
+    this.away = false
+    if (!this.raf) {
+      this.last = performance.now()
+      this.raf = requestAnimationFrame(this.frame)
+    }
     // Picks up speed over a moment, so nobody comes back into a wall.
     this.wake = 0.15
     this.to('run')
@@ -264,11 +292,12 @@ export class Game {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const on = e.target instanceof HTMLElement ? e.target : null
     // Somebody typing a name isn't jumping.
-    if (this.stage === 'show' || on?.closest('input')) return
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (this.stage === 'show' || this.away || on?.closest('input')) return
+    // Escape is the page's: it leaves the game.
+    if (e.code === 'KeyP') {
       if (e.repeat) return
       if (this.stage === 'run') this.pause()
-      else if (this.stage === 'pause' && e.code === 'KeyP') this.resume()
+      else if (this.stage === 'pause') this.resume()
       return
     }
     const kind = JUMP_KEYS.has(e.code) ? 'jump' : DOWN_KEYS.has(e.code) ? 'down' : FIRE_KEYS.has(e.code) ? 'fire' : null
@@ -370,8 +399,13 @@ export class Game {
     if (this.seed === null && this.run.mode === 'dead') courseAhead()
     if (this.stage === 'pause' || this.run.mode === 'dead') {
       // Somebody who has gone to another window has heard enough.
-      if (this.stage === 'over' || document.hasFocus()) this.sound.idle()
+      if (!this.away && (this.stage === 'over' || document.hasFocus())) this.sound.idle()
       else this.sound.sleep()
+    }
+    if (this.away && (this.stage === 'pause' || this.told)) {
+      cancelAnimationFrame(this.raf)
+      this.raf = 0
+      return
     }
     if (this.stage === 'pause') return
     this.settle()
@@ -413,7 +447,7 @@ export class Game {
       this.scene.cheer(run)
       this.sound.cheer()
     }
-    if (this.stage === 'run') this.sound.beat(run.fuse, (maker.course.speed(run.x) - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN), run.leverage, run.streak)
+    if (this.stage === 'run') this.sound.beat(run.fuse, T.quickness(maker.course.speed(run.x)), run.leverage, run.streak)
   }
 
   private paint(dt: number) {

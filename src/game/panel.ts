@@ -209,13 +209,16 @@ interface Layout {
   chips: { x: number; y: number; r: number }
 }
 
+/** How far in from the right edge the page's own buttons reach during a run: sound, pause and the way out. */
+const BUTTONS = 194
+
 /** Desk, phone, and phone on its side. All of it counts from the end of the page's own strip. */
 function layout(w: number, h: number): Layout {
-  if (h < 500) return { x: 16, y: 40, size: 42, room: 104, candles: 57, streak: { x: 140, y: 27, room: 144 }, chips: { x: 310, y: 30, r: 17 } }
+  if (h < 500) return { x: 16, y: 40, size: 42, room: 104, candles: 57, streak: { x: 140, y: 27, room: 144 }, chips: w < 660 ? { x: 33, y: 86, r: 17 } : { x: 310, y: 30, r: 17 } }
   if (w >= 640) return { x: 26, y: 62, size: 62, room: 260, candles: 86, streak: { x: 28, y: 130, room: 196 }, chips: { x: 49, y: 195, r: 20 } }
-  // Beside the score, unless that would put it under the page's buttons.
-  if (w >= 372) return { x: 16, y: 45, size: 45, room: 104, candles: 63, streak: { x: 140, y: 31, room: w - 104 - 140 - 12 }, chips: { x: 158, y: 78, r: 17 } }
-  return { x: 14, y: 43, size: 42, room: w - 134, candles: 60, streak: { x: 17, y: 90, room: 124 }, chips: { x: 164, y: 90, r: 15 } }
+  // An upright phone has the page's buttons beside the score, so all else goes below it.
+  if (w >= 372) return { x: 16, y: 45, size: 45, room: w - BUTTONS - 16, candles: 63, streak: { x: 19, y: 95, room: 134 }, chips: { x: 183, y: 95, r: 17 } }
+  return { x: 14, y: 43, size: 42, room: w - BUTTONS - 14, candles: 60, streak: { x: 17, y: 90, room: 124 }, chips: { x: 170, y: 90, r: 15 } }
 }
 
 /** How large the number on the fuse is: it grows at five and at nine. */

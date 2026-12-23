@@ -492,7 +492,7 @@ export function step(course: Course, s: Run, input: Input, emit: Emit = null): v
   const ran = s.x - was
   if (s.mode === 'wall' || s.stuck || s.back > 0 || s.slow > 0 || (s.kicks > 0 && s.mode === 'air' && ran < v * dt * 0.5)) s.late += Math.max(0, v * dt - ran)
   else s.late = Math.max(0, s.late - T.LATE_BACK * v * dt)
-  if (s.late >= T.LATE_MAX) return die(course, s, 'edge', emit)
+  if (s.late >= T.lateMax(v)) return die(course, s, 'edge', emit)
   jolted(course, s, was, emit)
   arms(course, s, input, pace, dt, emit)
   hazards(course, s, emit)

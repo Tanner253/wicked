@@ -1,6 +1,7 @@
 import { barrier, beam, drawShot, lit, weaponBadge } from './arsenal'
 import { Backdrop } from './backdrop'
 import { charm, isCharm } from './badges'
+import { EDGE, framing } from './camera'
 import { Euphoria } from './euphoria'
 import { Figure, type PoseName } from './figure'
 import { type Piece, bar, bear, bearWaits, dangle, drawPiece, keg, knocked, lace, moveOn, orders, plane, roofSlab, sandwich, sandwichW, spike, stands, stop, trap, trod, warm, warning, wreckage } from './foes'
@@ -47,17 +48,15 @@ const HINTS: Record<Exclude<Hint, 'routes'>, [key: string, tap: string, what: st
 }
 
 const BIT = 9
-/** This far past the left edge and there is nothing left to see of a runner with their hands on a wall. */
-const EDGE = 20
 /** How quickly the camera makes up what it is behind, a second. */
 const CHASE = 16
 
 /**
  * How far the screen has moved on without a runner who is `late`, when `room` units take them off it. The same speed
- * from first to last, whatever the screen, so that nobody ever sees the chart wait: with `LATE_MAX` of room it is
+ * from first to last, whatever the screen, so that nobody ever sees the chart wait: with `T.lateMax` of room it is
  * the full speed of the scroll, and a phone held upright, which hasn't got that much, has to do with a share of it.
  */
-const swept = (late: number, room: number): number => (room * Math.min(late, T.LATE_MAX)) / T.LATE_MAX
+const swept = (late: number, room: number, most: number): number => (room * Math.min(late, most)) / most
 
 /** A knock of the camera, step by step. */
 const JAR = [1, 0.6, -0.55, -0.3, 0.26, 0.1, -0.08] as const
@@ -792,7 +791,7 @@ export class Scene {
     while (i > 0 && course.phases[i].x > x) i--
     this.phase = course.phases[i].id
     const pace = course.phases[i].pace
-    this.rush = ease(this.rush, this.gone || idle ? 0 : run.mode === 'fly' ? 1 : run.boost > 0 ? 0.7 : Math.max(0, pace - 1) * 4 + Math.max(0, course.speed(x) - 560) / 700, 6)
+    this.rush = ease(this.rush, this.gone || idle ? 0 : run.mode === 'fly' ? 1 : run.boost > 0 ? 0.7 : Math.max(0, pace - 1) * 4 + Math.max(0, course.speed(x) - 560) / 900, 6)
     this.slip = Math.max(ease(this.slip, 0, 4.5), this.options.still || this.gone ? 0 : run.boost > 0 || run.mode === 'fly' ? 0.8 : run.streak >= 5 ? 0.45 : 0)
     this.backdrop.update()
     const more = run.score - this.shown
@@ -800,7 +799,7 @@ export class Scene {
     this.shown = more < 1 ? run.score : Math.min(run.score, this.shown + Math.max(dt * 60, more * (1 - Math.exp(-dt * 14))))
     this.bump = ease(this.bump, 0, 11)
     this.flying = moveOn(this.flying, dt)
-    this.seenLate = ease(this.seenLate, this.gone ? 0 : late / T.LATE_MAX, 24)
+    this.seenLate = ease(this.seenLate, this.gone ? 0 : late / T.lateMax(course.speed(x)), 24)
     if (this.gone) {
       const f = this.flung
       f.vy += 1500 * dt
@@ -929,26 +928,27 @@ export class Scene {
   private late = 0
 
   private look(course: Course, run: Run, x: number, y: number, dt: number) {
-    const fast = (course.speed(x) - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN)
-    // Far enough back to see what is coming, and further still when it comes quickly.
-    this.s = Math.min(this.h / (this.h < 500 ? 640 + 60 * fast : 770 + 110 * fast), this.w / (600 + 170 * fast))
+    const v = course.speed(x)
+    const { s, rest } = framing(this.w, this.h, v)
+    this.s = s
+    this.rest = rest
     this.big = Math.min(this.h < 500 ? 1.12 : 1.5, Math.max(1, 1.02 / this.s))
-    if (!this.prints || Math.abs(this.prints.scale / (this.s * this.dpr) - 1) > 0.22) {
+    // Everything is printed again for a new size, but not in the middle of a run if it can be helped: smaller than it was printed is still sharp.
+    const off = this.prints ? this.prints.scale / (this.s * this.dpr) : 0
+    if (!this.prints || off < 0.8 || off > 1.45) {
       this.prints = new Prints(this.s * this.dpr, this.font)
       this.treats = new Treats(this.prints)
     }
     const wide = this.w / this.s
-    // Never further in than the rules let anyone fall behind, so being held up scrolls at full speed. On a narrow screen
-    // as far in as there is still a second of road to see: every unit of it is a unit of scroll.
-    this.rest = Math.min(T.LATE_MAX - EDGE, Math.max(200, wide * (0.25 + 0.015 * Math.min(1, Math.max(0, (wide - 560) / 420)))))
     const room = this.rest + EDGE
     // A camera that chases is always a little behind. It aims that much further on, or the run would be over with the
     // runner still on the screen.
     const held = run.stuck || run.mode === 'wall' || run.back > 0 || run.slow > 0
-    const lead = (course.speed(x) * (held ? room / T.LATE_MAX : 1)) / CHASE
-    const goalX = x - this.rest + swept(this.late, room) + lead
+    const most = T.lateMax(v)
+    const lead = (v * (held ? room / most : 1)) / CHASE
+    const goalX = x - this.rest + swept(this.late, room, most) + lead
     // What the ground does half a second from now matters more than where it was.
-    const soon = this.roadAt(course, run, x + course.speed(x) * 0.55)
+    const soon = this.roadAt(course, run, x + v * 0.55)
     const base = run.mode === 'fly' ? y - 215 : run.mode === 'climb' ? run.stood + (y - run.stood) * 0.6 : run.stood * 0.55 + Math.max(run.stood - 170, Math.min(run.stood + 170, soon)) * 0.45
     const goalY = Math.max(base, y - (this.h / this.s) * 0.36)
     if (!this.set) {
@@ -1303,7 +1303,7 @@ export class Scene {
     if (this.options.still) return 0
     const wide = this.w / this.s
     const edge = this.camX + wide - at
-    let by = wide > 800 && edge < 150 ? 110 * (1 - Math.max(0, edge) / 150) ** 2 : 0
+    let by = wide > 800 && this.w > this.h && edge < 150 ? 110 * (1 - Math.max(0, edge) / 150) ** 2 : 0
     if (!id) return by
     const ahead = (at - x) / this.speedNow
     if (ahead > SETTLED_S && this.volatile(course, at)) {

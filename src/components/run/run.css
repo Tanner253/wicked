@@ -147,6 +147,11 @@
   color: var(--color-ink-2);
 }
 .run-corner svg { width: 24px; height: 24px; }
+/* The ways out say so. */
+.run-word { display: flex; align-items: center; gap: 5px; width: auto; padding: 0 13px; color: var(--color-ink); font-size: 0.9375rem; font-weight: 700; white-space: nowrap; }
+.run-word svg { width: 18px; height: 18px; margin-left: -3px; }
+.run-fresh { min-height: 44px; padding: 0 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+.run-fresh:hover { text-decoration-thickness: 2px; }
 
 /* Paused: the game behind goes to dots, and his blindfold is drawn across all of it. */
 .run-middle {
@@ -299,7 +304,8 @@
 /* A phone on its side. */
 @media (max-height: 480px) {
   /* The score on the left, what to do about it on the right: all of it in view, nothing to scroll for. */
-  .run-end { left: auto; right: calc(112px + env(safe-area-inset-right)); top: calc(38px + env(safe-area-inset-top)); bottom: auto; width: min(calc(100% - 132px - env(safe-area-inset-left) - env(safe-area-inset-right)), 640px); max-height: calc(100% - 54px); display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; column-gap: 28px; padding: 14px 20px 18px; overflow: auto; transform: none; animation: none; }
+  .run-stage:not([data-stage='run']) .run-corners { flex-direction: column; align-items: flex-end; }
+  .run-end { left: auto; right: calc(128px + env(safe-area-inset-right)); top: calc(38px + env(safe-area-inset-top)); bottom: auto; width: min(calc(100% - 146px - env(safe-area-inset-left) - env(safe-area-inset-right)), 640px); max-height: calc(100% - 54px); display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; column-gap: 28px; padding: 14px 20px 18px; overflow: auto; transform: none; animation: none; }
   .run-tab { display: none; }
   .run-got { font-size: 2.75rem; }
   .run-words { margin-top: 8px; font-size: 0.9375rem; }

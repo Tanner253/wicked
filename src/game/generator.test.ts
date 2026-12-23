@@ -8,7 +8,7 @@ import * as T from './tune'
 const COARSE = { ...LOOK, every: 8 }
 
 /** The top speed, in the fastest stretch there is. */
-const FASTEST = T.SPEED_MAX * 1.07
+const FASTEST = T.SPEED_MAX * 1.1
 
 const course = (seed: number, to: number, lesson = false) => {
   const maker = new CourseMaker({ seed, lesson })
@@ -17,11 +17,11 @@ const course = (seed: number, to: number, lesson = false) => {
 }
 
 describe('every pattern can be passed at every speed', () => {
-  const speeds = [T.SPEED_MIN, 420, 500, 580, 660, T.SPEED_MAX, FASTEST]
+  const speeds = [T.SPEED_MIN, 500, 600, 720, 850, T.SPEED_FAST, 1150, T.SPEED_MAX, FASTEST]
   it.each(CourseMaker.patterns)('%s', id => {
     for (const v of speeds)
       for (const seed of [11, 22, 33]) {
-        const maker = new CourseMaker({ seed, speed: () => v, hardness: () => (v - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN) })
+        const maker = new CourseMaker({ seed, speed: () => v, hardness: () => Math.min(1, T.quickness(v)) })
         maker.lay(id)
         maker.lay(id)
         const to = maker.end
@@ -35,14 +35,14 @@ describe('every pattern can be passed at every speed', () => {
 
 describe('where the road splits', () => {
   const split = (v: number, seed: number) => {
-    const maker = new CourseMaker({ seed, speed: () => v, hardness: () => (v - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN) })
+    const maker = new CourseMaker({ seed, speed: () => v, hardness: () => Math.min(1, T.quickness(v)) })
     maker.lay('routes')
     const to = maker.end
     for (let i = 0; i < 3; i++) maker.lay('hop')
     const planks = maker.course.candles.filter(c => c.role === 'ledge')
     return { course: maker.course, to, from: planks[0].x, end: planks[planks.length - 1].x + planks[planks.length - 1].w }
   }
-  it.each([T.SPEED_MIN, 500, 640, T.SPEED_MAX, FASTEST])('both ways can be passed at %i', v => {
+  it.each([T.SPEED_MIN, 640, 840, T.SPEED_FAST, 1150, FASTEST])('both ways can be passed at %i', v => {
     for (const seed of [1, 2, 3, 4]) {
       const low = split(v, seed)
       // Without the planks there is only the low way.
@@ -103,7 +103,7 @@ describe('how a course is laid', () => {
     const openings = new Set<string>()
     const orders = new Set<string>()
     for (let seed = 1; seed <= 24; seed++) {
-      const { phases } = course(seed, 40_000)
+      const { phases } = course(seed, 60_000)
       openings.add(phases[0].name)
       orders.add(phases.map(p => p.id).join())
       for (let i = 1; i < phases.length; i++) expect(phases[i].id).not.toBe(phases[i - 1].id)
@@ -115,7 +115,7 @@ describe('how a course is laid', () => {
   it('ends a crash with a dead cat', () => {
     let crashes = 0
     for (let seed = 1; seed <= 30; seed++) {
-      const { phases, candles } = course(seed, 50_000)
+      const { phases, candles } = course(seed, 80_000)
       phases.forEach((p, i) => {
         if (p.id !== 'crash' || !phases[i + 1]) return
         crashes++
@@ -139,7 +139,8 @@ describe('how a course is laid', () => {
 
   it('gets faster for ever, but never past its limit', () => {
     expect(T.speedAt(0)).toBe(T.SPEED_MIN)
-    expect(T.speedAt(60_000)).toBeGreaterThan(T.SPEED_MIN + 0.7 * (T.SPEED_MAX - T.SPEED_MIN))
+    expect(T.speedAt(100_000)).toBeGreaterThan(T.SPEED_FAST)
+    for (let x = 0; x < 2_000_000; x += 20_000) expect(T.speedAt(x + 20_000)).toBeGreaterThan(T.speedAt(x))
     expect(T.speedAt(1e9)).toBeLessThanOrEqual(T.SPEED_MAX)
   })
 })

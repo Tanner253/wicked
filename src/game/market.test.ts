@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newRun, roofAt } from './physics'
-import { PACE, block, candle, flat, go, item, lay } from './rig'
+import { block, candle, flat, go, item, lay } from './rig'
 import * as T from './tune'
 
 /** A bear that meets the runner at `at`: it starts further off, and comes. */
@@ -183,7 +183,7 @@ describe('gentle, and then not', () => {
   })
 
   it('is slow enough to look around in at first', () => {
-    expect(T.speedAt(0) / PACE).toBeLessThan(0.9)
+    expect(T.speedAt(0)).toBeLessThan(T.SPEED_FAST * 0.45)
     expect(T.hardAt(2_000)).toBeLessThan(0.2)
   })
 })

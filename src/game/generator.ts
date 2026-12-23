@@ -64,7 +64,7 @@ const NEXT: Partial<Record<PhaseId, Partial<Record<PhaseId, number>>>> = {
   euphoria: { crash: 2.5, crab: 2 },
 }
 /** Over how many units one pace becomes the next. */
-const EASE = 420
+const EASE = 560
 
 /** The speed anywhere on a course: ever faster, times the pace of the stretch. The faster it is already, the less a stretch adds. */
 export function pacing(phases: readonly PhaseMark[]): (x: number) => number {
@@ -77,7 +77,7 @@ export function pacing(phases: readonly PhaseMark[]): (x: number) => number {
     const u = i > 0 ? Math.min(1, (x - now.x) / EASE) : 1
     const pace = i > 0 ? phases[i - 1].pace + (now.pace - phases[i - 1].pace) * u * u * (3 - 2 * u) : now.pace
     const v = T.speedAt(x)
-    return v * (1 + (pace - 1) * (pace > 1 ? 1 - (0.55 * (v - T.SPEED_MIN)) / (T.SPEED_MAX - T.SPEED_MIN) : 1))
+    return v * (1 + (pace - 1) * (pace > 1 ? 1 - (0.35 * (v - T.SPEED_MIN)) / (T.SPEED_MAX - T.SPEED_MIN) : 1))
   }
 }
 
@@ -123,11 +123,11 @@ export class CourseMaker {
     this.course = { candles: [], blocks: [], ropes: [], items: [], signs: [], roofs: [], phases, speed: options.speed ?? pacing(phases) }
     this.phase = options.lesson ? OPENINGS[0] : this.rng.pick(OPENINGS)
     phases.push({ ...this.phase, x: 0 })
-    this.phaseEnds = 4200
+    this.phaseEnds = 5200
     this.toRoutes = this.rng.pick([5, 6, 7])
     this.highAt = this.rng.pick([1, 3])
     this.towerAt = this.rng.between(44, 62)
-    this.flat(620)
+    this.flat(700)
     if (options.lesson) this.lesson()
     else if (!this.tame) this.script = [this.rng.pick(['hop', 'duck', 'gap', 'green'] as const), this.rng.pick(['orders', 'charge', 'planes'] as const)]
     this.finish()

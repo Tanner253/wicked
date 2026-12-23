@@ -6,7 +6,7 @@ import { exp } from './exact'
  */
 
 /** Goes up whenever a change here, in the physics or in the courses makes an old run come out differently. */
-export const RULES = 2
+export const RULES = 3
 
 /** The simulation always steps by this much, whatever the screen's refresh rate. */
 export const DT = 1 / 120
@@ -69,6 +69,9 @@ export const MANTLE = 46
  */
 export const LATE_MAX = 320
 export const LATE_BACK = 0.3
+/** The same when it goes by faster than this: the hands get no less time on a wall for being further out. */
+const LATE_V = 800
+export const lateMax = (v: number) => LATE_MAX * Math.max(1, v / LATE_V)
 /** A kick crosses to a wall behind if there is one this close. */
 export const KICK_REACH = 170
 export const KICK_CROSS_V = 430
@@ -186,24 +189,35 @@ export const RUSH_MAX = 700
 export const LEVERAGE_S = 8
 export const LEVERAGE_MAX = 8
 
-export const SPEED_MIN = 340
-export const SPEED_MAX = 790
+export const SPEED_MIN = 400
+/** What a good run gets up to, two minutes in. The camera, the music and the courses go by how close it is to this. */
+export const SPEED_FAST = 1000
+/** Never quite reached: it takes twenty minutes to get within a hundred of it. */
+export const SPEED_MAX = 1330
+/** 0 at the start, 1 at `SPEED_FAST`, and a little more beyond it. */
+export const quickness = (v: number) => (v - SPEED_MIN) / (SPEED_FAST - SPEED_MIN)
 
 /** 0 at the start and 1 far out: most of the way there after `soon` units, the rest over `late`. */
 const climb = (x: number, soon: number, late: number) => 1 - 0.72 * exp(-Math.max(0, x) / soon) - 0.28 * exp(-Math.max(0, x) / late)
 
-/** How fast the runner goes at x: a gentle start, then a steep climb, then ever closer to the top. */
-export const speedAt = (x: number) => SPEED_MIN + (SPEED_MAX - SPEED_MIN) * climb(x, 13_000, 70_000)
+/**
+ * How fast the runner goes at x: a brisk start, a steep climb for the first half minute (to about 790), a slower one
+ * for the next two (to 1,000), and then always a little more, however long the run.
+ */
+export const speedAt = (x: number) => {
+  const far = Math.max(0, x)
+  return SPEED_MIN + 380 * (1 - exp(-far / 10_000)) + 230 * (1 - exp(-far / 60_000)) + (320 * far) / (far + 600_000)
+}
 /** How hard the course is at x, 0 to 1. */
-export const hardAt = (x: number) => climb(x, 7_500, 50_000)
+export const hardAt = (x: number) => climb(x, 8_500, 60_000)
 
 /** From here on, two minutes and more into a run, the fuse burns a little faster with every candle. */
-const FAR = 90_000
+const FAR = 120_000
 /**
  * How much of the fuse burns each second at x, before anything the runner does.
  * It slows as it gets close, so a clean run is not caught and a messy one is caught late. But nobody outruns it for ever.
  */
-export const burnAt = (x: number, fuse: number) => (0.044 + 0.046 * climb(x, 11_000, 70_000) + 0.0000005 * Math.max(0, x - FAR)) * (0.5 + 0.65 * fuse)
+export const burnAt = (x: number, fuse: number) => (0.044 + 0.046 * climb(x, 14_500, 95_000) + 0.000000375 * Math.max(0, x - FAR)) * (0.5 + 0.65 * fuse)
 
 /** What a trip costs at x: a warning at the start, and a third of the fuse once things have got going. */
 export const tripAt = (x: number) => FUSE.stumble - 0.15 * hardAt(x)

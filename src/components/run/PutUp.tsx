@@ -60,6 +60,8 @@ export function PutUp({ ending, onBoard }: { ending: Ending; onBoard: () => void
               </>
             ) : busy ? (
               'Checking the run'
+            ) : error ? (
+              'Not on the board'
             ) : (
               'Your best this week stands'
             )}

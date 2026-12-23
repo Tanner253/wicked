@@ -8,8 +8,8 @@ import type { Candle, Course, GameEvent, Input, Run } from './types'
 /** The good things in the course: airdrops, euphoria, green stretches and the great stick. */
 
 const COARSE = { ...LOOK, every: 8 }
-const FASTEST = T.SPEED_MAX * 1.07
-const SPEEDS = [T.SPEED_MIN, 420, 500, 580, 660, T.SPEED_MAX, FASTEST]
+const FASTEST = T.SPEED_MAX * 1.1
+const SPEEDS = [T.SPEED_MIN, 500, 600, 720, 850, T.SPEED_FAST, 1150, T.SPEED_MAX, FASTEST]
 const NONE: Input = { jump: false, hold: false, down: false, downHold: false, fire: false }
 
 const candle = (id: number, x: number, w: number, top = 0, extra: Partial<Candle> = {}): Candle => ({ id, x, w, top, bottom: top - 300, kind: 'solid', role: 'road', n: id, lift: 0, to: null, label: null, ...extra })
@@ -17,7 +17,7 @@ const lay = (candles: Candle[], rest: Partial<Course> = {}): Course => ({ candle
 
 /** One pattern by itself at a fixed speed, and some road after it. */
 function only(id: (typeof CourseMaker.patterns)[number], v: number, seed: number) {
-  const maker = new CourseMaker({ seed, speed: () => v, hardness: () => (v - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN) })
+  const maker = new CourseMaker({ seed, speed: () => v, hardness: () => Math.min(1, T.quickness(v)) })
   const from = maker.end
   maker.lay(id)
   const to = maker.end
@@ -83,7 +83,7 @@ describe('the great stick', () => {
     const apart: number[] = []
     for (let seed = 1; seed <= 20; seed++) {
       const maker = new CourseMaker({ seed })
-      maker.extend(90_000)
+      maker.extend(150_000)
       const { candles, speed } = maker.course
       const at = candles.filter(c => c.kind === 'tower').map(c => c.x)
       expect(at.length).toBeGreaterThan(0)
@@ -174,14 +174,15 @@ describe('green stretches', () => {
     let glad = 0
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const maker = new CourseMaker({ seed })
-      maker.extend(60_000)
-      const { candles, phases } = maker.course
+      maker.extend(100_000)
+      const { candles, phases, speed } = maker.course
       for (const c of candles) {
         if (!c.glad) continue
         glad++
         expect(c.kind).toBe('solid')
-        const phase = phases.findLast(p => p.x <= c.x)
-        if (phase?.id === 'crash') expect(c.x - phase.x).toBeLessThan(400)
+        // A stretch is marked 60 units into its first candles, and what the last pattern before it left behind may still be green.
+        const phase = phases.findLast(p => p.x <= c.x + 60)
+        if (phase?.id === 'crash') expect(c.x - phase.x).toBeLessThan(0.6 * speed(c.x))
       }
       expect(glad / candles.length).toBeGreaterThan(0.08)
     }

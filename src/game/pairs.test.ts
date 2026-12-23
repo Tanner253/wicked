@@ -14,12 +14,12 @@ const COARSE = { ...LOOK, every: 8 }
 const A_SPEED = 64
 
 describe('any pattern can be passed straight after any other', () => {
-  it.each([T.SPEED_MIN, 460, 580, 700, T.SPEED_MAX * 1.07])('at %i', v => {
+  it.each([T.SPEED_MIN, 580, 760, T.SPEED_FAST, 1150, T.SPEED_MAX * 1.1])('at %i', v => {
     const rng = new Rng(Math.round(v))
     for (let n = 0; n < A_SPEED; n++) {
       const [a, b] = [rng.pick(CourseMaker.patterns), rng.pick(CourseMaker.patterns)]
       const seed = 1 + Math.floor(rng.next() * 1e6)
-      const maker = new CourseMaker({ seed, speed: () => v, hardness: () => Math.min(1, (v - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN)) })
+      const maker = new CourseMaker({ seed, speed: () => v, hardness: () => Math.min(1, T.quickness(v)) })
       maker.lay(a)
       maker.lay(b)
       const to = maker.end

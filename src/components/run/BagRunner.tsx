@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Bar, Ending, Game, Stage } from '@/game/game'
@@ -146,6 +147,9 @@ const soon = () => {
 }
 const SOON = { onPointerEnter: soon, onPointerDown: soon, onTouchStart: soon, onFocus: soon }
 
+/** Marks the game's own step in the browser's history. */
+const STEP = 'john'
+
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 /** Once what is on the page now has been painted. */
 const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
@@ -173,9 +177,13 @@ export function BagRunner() {
   /** The shot between the cover and the game. 'calm' is for reduced motion: it only waits. */
   const [shot, setShot] = useState<Shot | 'calm' | null>(null)
   const [jammed, setJammed] = useState(false)
+  /** Somebody has left in the middle of a run. It waits behind the cover. */
+  const [out, setOut] = useState(false)
 
   useEffect(() => {
     const first = requestAnimationFrame(() => {
+      // Loaded again in the middle of a run: the browser is still on the game's step, with the page under it.
+      if (history.state?.[STEP]) history.back()
       setMuted(saved().muted)
       setBest(saved().best)
       setBeat(rivalIn(location.pathname)?.score ?? 0)
@@ -184,7 +192,7 @@ export function BagRunner() {
     })
     // Behind the cover the game keeps the size it had in the run.
     const watch = new ResizeObserver(([entry]) => {
-      if (game.current && game.current.stage !== 'show') game.current.resize(entry.contentRect.width, entry.contentRect.height)
+      if (game.current && game.current.stage !== 'show' && !game.current.away) game.current.resize(entry.contentRect.width, entry.contentRect.height)
     })
     if (box.current) watch.observe(box.current)
     return () => {
@@ -192,11 +200,15 @@ export function BagRunner() {
       watch.disconnect()
       game.current?.destroy()
       game.current = null
+      // The page may be kept for when somebody comes back. The game that was on it isn't.
+      setStage('show')
+      setEnding(null)
+      setOut(false)
     }
   }, [])
 
   // While a run is on, the game has the whole screen and the page behind it stays put.
-  const full = stage !== 'show'
+  const full = stage !== 'show' && !out
   useEffect(() => {
     if (!full) return
     game.current?.headroom(ticker.current?.getBoundingClientRect().height ?? 0)
@@ -237,8 +249,11 @@ export function BagRunner() {
   const start = useCallback(async () => {
     // The key that starts the run must not press the button again as the first jump.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (game.current && game.current.stage !== 'show') return game.current.start()
     if (firing.current) return
+    // One that waits makes room for the new one.
+    if (game.current?.away) game.current.show()
+    else if (game.current && game.current.stage !== 'show') return game.current.start()
+    setOut(false)
     firing.current = true
     const ear = game.current ? undefined : openEar()
     game.current?.sound.wake()
@@ -270,19 +285,49 @@ export function BagRunner() {
     firing.current = false
   }, [ready])
 
+  /** Out of the full screen, to the page and its menu. A run that isn't over waits there. */
   const leave = useCallback(() => {
-    game.current?.show()
+    setOut(game.current?.leave() ?? false)
     setEnding(null)
     requestAnimationFrame(() => play.current?.focus({ preventScroll: true }))
   }, [])
 
+  const goOn = () => {
+    if (!game.current) return
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    flushSync(() => setOut(false))
+    const { width, height } = box.current!.getBoundingClientRect()
+    game.current.resize(width, height)
+    game.current.resume()
+  }
+
+  // Escape leaves, and so does the back button: the game is a step of its own in the browser's history.
+  useEffect(() => {
+    if (!full) return
+    if (!history.state?.[STEP]) history.pushState({ [STEP]: true }, '')
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+      e.preventDefault()
+      leave()
+    }
+    addEventListener('keydown', key)
+    addEventListener('popstate', leave)
+    return () => {
+      removeEventListener('keydown', key)
+      removeEventListener('popstate', leave)
+      if (history.state?.[STEP]) history.back()
+    }
+  }, [full, leave])
+
   const toBoard = useCallback(() => {
+    // Once the page can scroll again, and the browser has taken that step back.
+    const look = () => requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('board')?.scrollIntoView({ block: 'start' })))
+    addEventListener('popstate', look, { once: true })
     leave()
-    // Once the page can scroll again.
-    requestAnimationFrame(() => document.getElementById('board')?.scrollIntoView({ block: 'start' }))
   }, [leave])
 
   const down = (e: PointerEvent) => {
+    if (!full) return
     if (e.button === 0 || e.button === 2) game.current?.pointerDown(e.pointerId, e.clientX, e.clientY, e.pointerType === 'mouse', e.button === 2)
   }
   const move = (e: PointerEvent) => game.current?.pointerMove(e.pointerId, e.clientX, e.clientY)
@@ -290,10 +335,10 @@ export function BagRunner() {
 
   return (
     <section aria-labelledby="run-title" className="run-place">
-      <div ref={box} className={full ? 'run-stage full' : 'run-stage'} data-stage={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={e => full && e.preventDefault()}>
+      <div ref={box} className={full ? 'run-stage full' : 'run-stage'} data-stage={full ? stage : 'show'} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={e => full && e.preventDefault()}>
         <canvas ref={canvas} role="img" aria-label="The bagholder running along a candlestick chart, with a spark burning up the fuse behind." />
 
-        {stage === 'show' && (
+        {!full && (
           <div className="run-start">
             <Cover mouth={mouth} />
             <div className="run-say">
@@ -311,9 +356,14 @@ export function BagRunner() {
               <p className="run-line-one">They rugged his dog.</p>
               <p className="run-line-two">The dog is fine. The coin is not.</p>
               <div className="run-begin">
-                <button ref={play} type="button" onClick={start} {...SOON} className="run-go">
-                  Run
+                <button ref={play} type="button" onClick={out ? goOn : start} {...SOON} className="run-go">
+                  {out ? 'Go on' : 'Run'}
                 </button>
+                {out && (
+                  <button type="button" onClick={start} className="run-fresh">
+                    New run
+                  </button>
+                )}
                 {jammed && (
                   <p role="alert" className="run-jam">
                     It jammed. Press Run again.
@@ -348,6 +398,9 @@ export function BagRunner() {
               <li>
                 <kbd>Space</kbd> again on a wall: kick off
               </li>
+              <li>
+                <kbd>P</kbd> pause, <kbd>Esc</kbd> leave
+              </li>
             </ul>
             <ul className="run-how run-taps">
               <li>
@@ -372,6 +425,11 @@ export function BagRunner() {
 
         {full && (
           <div className="run-corners">
+            {stage !== 'run' && (
+              <Link href="/" replace onPointerDown={e => e.stopPropagation()} className="run-corner run-word">
+                Main site
+              </Link>
+            )}
             <Corner
               label={muted ? 'Turn the sound on' : 'Turn the sound off'}
               pressed={muted}
@@ -388,21 +446,22 @@ export function BagRunner() {
                 <path d="M8.5 5v14M15.5 5v14" strokeWidth="3.4" />
               </Corner>
             )}
-            {stage !== 'run' && (
-              <Corner label="Leave the game" onClick={leave}>
-                <path d="M5.5 5.5l13 13M18.5 5.5l-13 13" />
-              </Corner>
-            )}
+            <button type="button" aria-label="Exit the game" onPointerDown={e => e.stopPropagation()} onClick={leave} className="run-corner run-word">
+              <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+              Exit
+            </button>
           </div>
         )}
 
-        {stage === 'pause' && (
+        {full && stage === 'pause' && (
           <div className="run-middle">
             <p className="run-paused">
               <span>Paused</span>
             </p>
             <p className="run-waits">
-              <span className="run-keys">Any jump key goes on.</span>
+              <span className="run-keys">Any jump key goes on, Esc leaves.</span>
               <span className="run-taps">Tap to go on.</span> The fuse waits. Just this once.
             </p>
           </div>

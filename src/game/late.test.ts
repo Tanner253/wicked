@@ -114,20 +114,20 @@ describe('the chart never waits', () => {
   })
 
   it('no trip alone throws anybody off, however fast it goes', () => {
-    const fast = T.SPEED_MAX * 1.07
+    const fast = T.SPEED_MAX * 1.1
     for (const kind of ['low', 'stop'] as const) {
       let most = 0
       go({ ...lay([flat()], { blocks: [block(kind, 400, 0, { h: 60 })] }), speed: () => fast }, 2, [], {}, r => (most = Math.max(most, r.late)))
       expect(most, kind).toBeGreaterThan(50)
-      expect(most, kind).toBeLessThan(T.LATE_MAX * 0.7)
+      expect(most, kind).toBeLessThan(T.lateMax(fast) * 0.7)
     }
   })
 })
 
 describe('no wall asks for faster hands than people have', () => {
   /** Jumps a fifth of a second before a wall, and kicks 0.15 s after every touch. */
-  const climbs = (id: 'wall' | 'chimney' | 'above', v: number, seed: number) => {
-    const maker = new CourseMaker({ seed, speed: () => v, hardness: () => (v - T.SPEED_MIN) / (T.SPEED_MAX - T.SPEED_MIN) })
+  const climbs = (id: 'wall' | 'chimney' | 'above', v: number, seed: number, hard = Math.min(1, T.quickness(v))) => {
+    const maker = new CourseMaker({ seed, speed: () => v, hardness: () => hard })
     maker.lay(id)
     const { course } = maker
     const face = course.candles.find((c, i) => i > 0 && c.role === 'road' && c.top - 200 > course.candles[0].top)!
@@ -143,7 +143,10 @@ describe('no wall asks for faster hands than people have', () => {
     }
     return run.mode !== 'dead'
   }
-  it.each([T.SPEED_MIN, 430, 510, 600, 690, T.SPEED_MAX])('at %i', v => {
+  it.each([T.SPEED_MIN, 520, 640, 760, 880, T.SPEED_FAST, 1150, T.SPEED_MAX])('at %i', v => {
     for (const id of ['wall', 'chimney', 'above'] as const) for (let seed = 1; seed <= 20; seed++) expect(climbs(id, v, seed), `${id}, seed ${seed}`).toBe(true)
+  })
+  it('nor the tall ones, which only come early on', () => {
+    for (let seed = 1; seed <= 60; seed++) expect(climbs('wall', 610, seed, 0.5), `seed ${seed}`).toBe(true)
   })
 })
