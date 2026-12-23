@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { save } from '@/game/memory'
+import { hushMusic } from '@/lib/music-switch'
 import { BACK } from './JohnCorner'
 import { Life } from './life'
 import type Window from './GameWindow'
@@ -57,6 +58,12 @@ export default function John({ onGone }: { onGone: () => void }): ReactNode {
   const [gone, setGone] = useState(false)
   // The window stays behind when its visitor goes to the game's own page.
   if (page && open) setOpen(false)
+
+  // The site's music waits while his window is open: the game has its own.
+  useEffect(() => {
+    hushMusic('game', open)
+    return () => hushMusic('game', false)
+  }, [open])
 
   const corner = !page && !leaving
   useEffect(() => {

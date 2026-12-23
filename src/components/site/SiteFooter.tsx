@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { BRAND, LINKS } from '@/lib/brand'
-import { OUR_TOKEN, pumpFunCoin } from '@/live/public'
+import { LAUNCHED, OUR_TOKEN, pumpFunCoin } from '@/live/public'
 import { BrandMark } from './BrandMark'
+import { MusicSwitch } from './MusicSwitch'
 
 const COLUMNS = [
   {
@@ -48,6 +49,11 @@ export function SiteFooter() {
           <p className="mt-2 max-w-sm text-sm text-abyss/75">
             Trading fees fill a pot. Every round it pays the holders furthest below their average buy, as long as they never sold or sent tokens away.
           </p>
+          {LAUNCHED && (
+            <p className="mt-2">
+              <MusicSwitch place="foot" />
+            </p>
+          )}
         </div>
         {COLUMNS.map(col => (
           <div key={col.title}>

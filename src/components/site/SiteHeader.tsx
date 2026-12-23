@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { BrandMark } from './BrandMark'
 import { BurnFuse } from './BurnFuse'
+import { LAUNCHED } from '@/live/public'
+import { MusicManners, MusicSwitch } from './MusicSwitch'
 import { ActiveNavLinks, NavLinks } from './NavLinks'
 
 export function SiteHeader() {
@@ -17,6 +19,14 @@ export function SiteHeader() {
             <ActiveNavLinks />
           </Suspense>
         </nav>
+        {LAUNCHED && (
+          <>
+            <MusicSwitch place="bar" />
+            <Suspense fallback={null}>
+              <MusicManners />
+            </Suspense>
+          </>
+        )}
         <Link
           href="/launch"
           className="hidden shrink-0 rounded-lg bg-accent px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-block"

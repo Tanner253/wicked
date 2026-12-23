@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
+import { MusicSwitch } from '@/components/site/MusicSwitch'
 import { supplyOf, type MarketView, type RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
 import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
@@ -9,7 +10,7 @@ import { ago, clock, depth, pct, shortAddress } from '@/lib/format'
 import { nextInLine, type Next } from '@/lib/next-in-line'
 import { stillNeeds } from '@/lib/pot-fill'
 import { blockedBy, whyShort, paysOrEnds } from '@/lib/why'
-import { PRACTICE_RUN } from '@/live/public'
+import { LAUNCHED, PRACTICE_RUN } from '@/live/public'
 import { TradePops } from './TradePops'
 
 /** The wallet the chart is explaining. */
@@ -219,6 +220,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               Back to live
             </button>
           )}
+          {LAUNCHED && !round && <MusicSwitch place="chart" />}
           <div role="group" aria-label="Time shown" className="flex rounded-lg border border-line p-0.5 font-mono text-xs">
             {ranges.map(r => (
               <button
