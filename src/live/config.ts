@@ -23,7 +23,7 @@ import { LIVE_MINT, LIVE_TOKEN, PRACTICE_RUN } from './public'
  * | PAYOUTS_ENABLED=true | actually sending payouts; off by default |
  * | PLATFORM_WALLET | where the platform share goes, a public address; without it, it stays in the payout wallet |
  * | MIN_BURN_SOL | how much burn share builds up before a buyback; 0.2 when unset |
- * | CRON_SECRET | calling /api/live/tick; Vercel's cron sends it by itself |
+ * | CRON_SECRET | calling /api/live/tick; Vercel's cron sends it by itself. Also opens /api/run/winners |
  * | TOPBLAST_LISTING | the token's reward settings as JSON (engine/listing.ts); defaults when unset |
  * | TOPBLAST_EXCLUDE | wallets never shown in line or paid (the launch wallet, team wallets), comma-separated |
  * | ALERT_WEBHOOK_URL, or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID | telling the operator when something fails |
@@ -149,6 +149,12 @@ export function liveConfig(): LiveConfig | null {
     jupiterKey: env('JUPITER_API_KEY'),
     alerts: { webhookUrl: secureUrl('ALERT_WEBHOOK_URL'), telegramToken: env('TELEGRAM_BOT_TOKEN'), telegramChat: env('TELEGRAM_CHAT_ID') },
   }
+}
+
+/** All that the game's leaderboard needs. It is read apart from the rest so that no key passes through the game. Null when the site runs the demo. */
+export function boardConfig(): Pick<LiveConfig, 'mongoUri' | 'mongoDb' | 'cronSecret'> | null {
+  if (!LIVE_MINT || !LIVE_TOKEN) return null
+  return { mongoUri: env('MONGODB_URI'), mongoDb: env('MONGODB_DB') ?? undefined, cronSecret: env('CRON_SECRET') }
 }
 
 /** Which wallet PAYOUT_WALLET_PRIVATE_KEY is, for the status page: its public address, or why it can't be read. Never the key. */

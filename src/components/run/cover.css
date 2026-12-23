@@ -1,0 +1,427 @@
+/*
+ * The start screen: the poster, with its words where the poster leaves room for
+ * them. Wide: words on the left, him on the right. Upright: words, him, button.
+ * How to play is a strip of paper along the bottom, over everything.
+ */
+.run-stage[data-stage='show'] canvas { visibility: hidden; }
+.run-start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  /* Out of sight, the poster rests. */
+  content-visibility: auto;
+  /* Words over a picture: cut out with a rim of paper. */
+  --rim: 2px 0 0 #18181a, -2px 0 0 #18181a, 0 2px 0 #18181a, 0 -2px 0 #18181a, 1.5px 1.5px 0 #18181a, -1.5px 1.5px 0 #18181a, 1.5px -1.5px 0 #18181a, -1.5px -1.5px 0 #18181a;
+}
+.run-say {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  padding: clamp(12px, 4.4svh, 48px) max(16px, calc(50vw - 616px)) 0;
+}
+.run-say > * { position: relative; z-index: 1; }
+.run-title {
+  width: max-content;
+  color: var(--color-ink);
+  font-size: clamp(56px, min(14.4vw, 25svh), 256px);
+  line-height: 0.79;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  text-shadow: 0.03em 0.03em 0 var(--color-red);
+}
+.run-title > span { position: relative; display: block; }
+.run-title i { position: relative; font-style: normal; }
+.run-blindfold {
+  position: absolute;
+  /* Round the O: the band is as wide as the letter, the rest hangs off its left. */
+  right: -0.02em;
+  top: 0.4em;
+  width: 1.5em;
+  overflow: visible;
+}
+.run-blindfold path { fill: var(--color-red); }
+.run-blindfold .rim { fill: var(--color-abyss); stroke: var(--color-abyss); stroke-width: 6; stroke-linejoin: round; }
+.run-blindfold .knot { fill: #c13543; }
+.run-line-one {
+  margin-top: 0.75em;
+  color: var(--color-ink);
+  font-size: clamp(1.25rem, min(2.4vw, 4.4svh), 1.875rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-shadow: var(--rim);
+}
+.run-line-two {
+  margin-top: 0.3em;
+  color: var(--color-ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-shadow: var(--rim);
+}
+.run-begin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  margin-top: clamp(12px, 3svh, 28px);
+}
+.run-go {
+  --off: 6px;
+  min-width: 172px;
+  min-height: 60px;
+  padding: 4px 34px 6px;
+  background: var(--color-red);
+  color: var(--color-abyss);
+  font-size: 2.25rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.run-marks {
+  display: grid;
+  gap: 5px;
+  color: var(--color-ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-shadow: var(--rim);
+}
+.run-marks b { color: var(--color-amber); font-size: 1rem; }
+.run-jam { position: relative; z-index: 1; padding: 5px 10px 6px; background: var(--color-ink); color: var(--color-abyss); font-size: 0.875rem; font-weight: 600; }
+
+/* How to play, on a strip of paper of its own. */
+.run-how {
+  position: relative;
+  z-index: 1;
+  grid-area: 2 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 30px;
+  padding: 12px max(16px, calc(50% - 616px));
+  border-top: 2px solid #34343a;
+  background: var(--color-abyss);
+  color: var(--color-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.run-how kbd {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 7px 2px;
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--color-accent);
+}
+.run-taps { display: none; }
+.run-how.run-taps { display: none; }
+@media (pointer: coarse) {
+  .run-taps { display: inline; }
+  .run-keys { display: none; }
+  .run-how.run-keys { display: none; }
+  .run-how.run-taps { display: var(--how, flex); }
+}
+/* With room for it, what there is to beat goes to the end of the strip. */
+@media (min-width: 1100px) and (min-aspect-ratio: 9/10) {
+  .run-say > .run-begin { position: static; }
+  .run-marks { position: absolute; right: max(16px, calc(50% - 616px)); bottom: 13px; z-index: 2; display: flex; gap: 26px; }
+}
+/* A large screen: the words keep up with him. */
+@media (min-width: 1500px) and (min-height: 900px) {
+  .run-line-one { font-size: 2.125rem; }
+  .run-line-two { font-size: 1.125rem; }
+  .run-go { min-width: 208px; min-height: 72px; font-size: 2.75rem; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) and (min-aspect-ratio: 9/10) {
+  .run-say { padding-top: 14px; }
+  .run-line-one { font-size: 1.25rem; }
+  .run-line-two { font-size: 0.875rem; }
+  .run-go { min-height: 54px; }
+  .run-how { gap: 6px 16px; padding-block: 9px; font-size: 0.8125rem; }
+}
+
+/*
+ * The picture. Everything on it is measured in --u, one unit of the cover's own
+ * drawing, so it is one print however large. Its box ends where his picture
+ * does: 1262 units wide, against the right edge, 890 down to the gun's mouth.
+ */
+.cover {
+  --u: min(100cqh / 912, 62cqw / 1000);
+  --low: 0px;
+  --sheet: url(/brand/run/moves-wide.webp);
+  --moon: url(/brand/run/moon.webp);
+  --city: url(/brand/run/city.webp);
+  --px: 0;
+  --py: 0;
+  position: relative;
+  grid-area: 1 / 1;
+  container-type: size;
+  pointer-events: none;
+  user-select: none;
+}
+@media (min-resolution: 1.4dppx) {
+  .cover { --sheet: url(/brand/run/moves-wide-2x.webp); --moon: url(/brand/run/moon-2x.webp); --city: url(/brand/run/city-2x.webp); }
+}
+.cover > *, .cover-him > * { position: absolute; }
+.cover-him {
+  right: 0;
+  bottom: var(--low);
+  width: calc(var(--u) * 1262);
+  height: calc(var(--u) * 890);
+}
+.cover img {
+  position: absolute;
+  left: calc(var(--u) * 60);
+  top: calc(var(--u) * -15);
+  width: calc(var(--u) * 1225);
+  max-width: none;
+  height: auto;
+}
+.cover-moon {
+  right: calc(var(--u) * -58);
+  bottom: calc(var(--low) + var(--u) * 85);
+  width: calc(var(--u) * 920);
+  height: calc(var(--u) * 915);
+  background: var(--moon) 0 0 / 100% 100%;
+}
+.cover-city {
+  inset: auto -8px 0;
+  height: calc(var(--u) * 565);
+  background: var(--city) right calc(var(--u) * -8 + 8px) top 0 / calc(var(--u) * 2250) 100% repeat-x;
+}
+
+/* The drawings. All of them are on one sheet: --sx and --sy say where, --x and --y where they go, --n how many there are. */
+.cover-bit {
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  width: calc(var(--u) * var(--w));
+  height: calc(var(--u) * var(--h));
+  background: var(--sheet) calc(var(--u) * var(--sx, 0) * -1) calc(var(--u) * var(--sy) * -1) / calc(var(--u) * 2320) calc(var(--u) * 1445) no-repeat;
+}
+.cover-bit.tails { --x: 240; --y: -70; --w: 575; --h: 370; --sy: 0; --n: 4; }
+.cover-bit.hair { --x: 610; --y: -30; --w: 380; --h: 415; --sy: 375; --n: 4; }
+.cover-bit.flame { --x: 900; --y: -155; --w: 380; --h: 340; --sy: 795; --n: 4; }
+.cover-bit.tie { --x: 390; --y: 200; --w: 410; --h: 305; --sy: 1140; --n: 4; }
+.cover-bit.wag { --x: 1140; --y: 670; --w: 95; --h: 95; --sx: 1545; --sy: 375; }
+.cover-mouth { left: calc(var(--u) * 176); top: calc(var(--u) * 786); width: 0; height: 0; }
+.cover-bit.shell { --w: 80; --h: 60; --sx: 1850; --sy: 375; }
+.cover-bit.ash { --w: 30; --h: 80; --sx: 1935; --sy: 375; }
+.cover-bit.ash.b, .cover-bit.ash.d { --sx: 1970; }
+/* These two are outside his box, and hang from its right edge and its foot. */
+.cover-bit.shell, .cover-bit.ash {
+  left: auto;
+  top: auto;
+  right: calc(var(--u) * (1262 - var(--x) - var(--w) / 2));
+  bottom: calc(var(--low) + var(--u) * (890 - var(--y) - var(--h) / 2));
+  transform: rotate(var(--turn, 0deg)) scale(var(--size, 1));
+}
+/* As on the printed cover: four rounds in the air. */
+.cover-bit.shell.a { --x: 418; --y: 478; --size: 0.45; --turn: 32deg; }
+.cover-bit.shell.b { --x: 338; --y: 508; --size: 0.58; --turn: -48deg; }
+.cover-bit.shell.c { --x: 232; --y: 540; --size: 0.8; --turn: 12deg; }
+.cover-bit.shell.d { --x: 96; --y: 552; --size: 1.07; --turn: -28deg; }
+.cover-bit.ash.a { --x: 330; --y: 250; --size: 0.8; --turn: 24deg; }
+.cover-bit.ash.b { --x: 150; --y: 420; --size: 0.6; --turn: -38deg; }
+.cover-bit.ash.c { --x: 560; --y: 400; --size: 0.7; --turn: 62deg; }
+.cover-bit.ash.d { --x: -40; --y: 610; --size: 0.85; --turn: -16deg; }
+.cover-spark { display: none; }
+
+/* Upright: he stands between the words and the button, and the button is where the thumb is. */
+@media (max-aspect-ratio: 9/10) {
+  .run-start { grid-template: auto auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr); padding-top: clamp(12px, 3svh, 32px); }
+  .run-say, .run-begin { display: contents; }
+  .run-title, .run-line-one, .run-line-two, .run-go, .run-marks, .run-jam { position: relative; z-index: 1; grid-column: 1; justify-self: start; margin-left: 16px; }
+  .run-title { grid-row: 1; font-size: calc((100vw - 32px) / 4.13); }
+  .run-title > span { display: inline; }
+  .run-line-one { grid-row: 2; margin-top: 0.55em; }
+  .run-line-two { grid-row: 3; margin-block: 0.15em 7px; }
+  /* Left of the gun there is nothing but the dark. */
+  .run-marks { grid-row: 4; align-self: center; gap: 8px; margin-bottom: 24px; }
+  .run-marks b { display: block; }
+  .run-jam { grid-row: 4; align-self: center; width: 6.6rem; margin-bottom: 24px; }
+  .run-jam + .run-marks { display: none; }
+  .run-go { --tall: 60px; --under: 22px; grid-row: 5; width: min(232px, 62vw); min-height: var(--tall); margin-bottom: var(--under); }
+  .run-how { grid-area: 6 / 1; padding-inline: 16px; }
+  .cover {
+    grid-area: 4 / 1 / 6 / 2;
+    --low: 88px;
+    --u: min((100cqh - var(--low)) / 890, 100cqw / 1200);
+    --sheet: url(/brand/run/moves-tall.webp);
+    --moon: url(/brand/run/moon-small.webp);
+    --city: url(/brand/run/city-small.webp);
+  }
+  .cover-bit.flame { --x: 884; --y: -229; }
+  .cover-bit.shell.a { --x: 452; --y: 352; }
+  .cover-bit.shell.b { --x: 372; --y: 300; }
+  .cover-bit.shell.c { --x: 256; --y: 352; }
+  .cover-bit.shell.d { --x: 112; --y: 296; }
+}
+@media (max-aspect-ratio: 9/10) and (max-width: 639px) {
+  .run-how { --how: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; font-size: 0.8125rem; }
+  .run-how.run-taps kbd { display: table; margin-bottom: 3px; }
+}
+/* Tall enough for the name on two lines. */
+@media (max-aspect-ratio: 9/10) and (min-height: 760px) and (max-width: 639px) {
+  .run-title { font-size: min(32vw, 14.5svh); }
+  .run-title > span { display: block; }
+}
+@media (max-aspect-ratio: 9/10) and (min-width: 640px) {
+  .cover { --sheet: url(/brand/run/moves-tall-2x.webp); --moon: url(/brand/run/moon-2x.webp); --city: url(/brand/run/city-2x.webp); }
+  .run-line-one { font-size: 1.75rem; }
+  .run-line-two { margin-bottom: 28px; font-size: 1.125rem; }
+}
+/* Shorter, as most phones are once the browser has had its share: he gets what can be spared. */
+@media (max-aspect-ratio: 9/10) and (max-height: 759px) {
+  .run-start { padding-top: 14px; }
+  .run-line-one { font-size: 1.1875rem; }
+  .run-line-two { font-size: 0.875rem; }
+  .run-go { --tall: 54px; --under: 17px; }
+  .run-how { gap: 6px 10px; padding-block: 8px 9px; font-size: 0.75rem; line-height: 1.25; }
+  .cover { --low: 75px; }
+}
+@media (max-aspect-ratio: 9/10) and (max-height: 600px) {
+  .run-start { padding-top: 11px; }
+  .run-line-one { font-size: 1.0625rem; }
+  .run-line-two { font-size: 0.8125rem; }
+  .run-go { --tall: 48px; --under: 14px; font-size: 1.875rem; }
+  .run-how { gap: 4px 8px; }
+  .cover { --low: 65px; }
+}
+
+/* It is alive: held drawings, six to ten a second. Nothing here is ever between two of them. */
+@media (prefers-reduced-motion: no-preference) {
+  .cover-bit.tails { animation: cover-run 600ms steps(4) infinite; }
+  .cover-bit.hair { animation: cover-run 667ms steps(4) -200ms infinite; }
+  .cover-bit.tie { animation: cover-run 640ms steps(4) -90ms infinite; }
+  .cover-bit.flame { animation: cover-run 400ms steps(4) infinite; }
+  .cover-bit.wag { animation: cover-wag 7s step-end infinite; }
+
+  /* The wind carries the ash down and to the left, turning as it goes. */
+  .cover-bit.ash { --from: -160; --down: 1160; animation: cover-fall 15s steps(120) infinite; }
+  .cover-bit.ash.a { --x: 1180; --y: 0; --size: 1; }
+  .cover-bit.ash.b { --x: 760; --y: 0; --size: 0.8; animation-delay: -6s; animation-duration: 18s; animation-timing-function: steps(144); }
+  .cover-bit.ash.c { --x: 1430; --y: 0; --size: 1.15; animation-delay: -10s; animation-duration: 13s; animation-timing-function: steps(104); }
+  .cover-bit.ash.d { --x: 930; --y: 0; --size: 1.3; animation-delay: -13s; animation-duration: 21s; animation-timing-function: steps(168); }
+
+  /* Two rounds, one after the other, and a third when nobody expects it. */
+  .cover-bit.shell:nth-child(n) { --x: 418; --y: 470; visibility: hidden; animation: cover-shell 11s step-end infinite; }
+  .cover-bit.shell.a:nth-child(n) { animation-delay: 1.4s; }
+  .cover-bit.shell.b:nth-child(n) { animation-delay: 1.65s; }
+  .cover-bit.shell.c:nth-child(n) { animation-delay: 7.1s; }
+  .cover-bit.shell.d:nth-child(n) { animation: none; }
+
+  /* Bits of the fuse, blown off to the left. */
+  .cover-spark {
+    display: block;
+    left: calc(var(--u) * 1088);
+    top: calc(var(--u) * var(--top, 40));
+    width: calc(var(--u) * 9);
+    height: calc(var(--u) * 30);
+    background: var(--color-ink);
+    clip-path: polygon(0 0, 100% 12%, 40% 100%);
+    visibility: hidden;
+    animation: cover-spark 2.6s step-end infinite;
+  }
+  .cover-spark.b { background: var(--color-amber); animation-duration: 3.4s; animation-delay: 0.9s; --wide: 0.7; }
+  .cover-spark.c { animation-duration: 4.3s; animation-delay: 2s; --wide: 1.35; }
+
+  /* The glance at the mouse, from Cover.tsx. */
+  .cover-moon { translate: calc(var(--px) * -5px) calc(var(--py) * -3px); }
+  .cover-city { translate: calc(var(--px) * -2px) 0; }
+  .cover-him { translate: calc(var(--px) * 4px) calc(var(--py) * 2px); }
+}
+@media (max-aspect-ratio: 9/10) {
+  .cover-spark { --top: -40; }
+  .cover-bit.ash { --from: -700; --down: 1900; }
+  /* Any smaller on a phone and it is only a speck. */
+  .cover-bit.ash.a, .cover-bit.ash.c, .cover-bit.ash.d { --size: 1.5; }
+  .cover-bit.ash.b { display: none; }
+}
+@keyframes cover-run {
+  to { background-position-x: calc(var(--u) * (var(--w) + 5) * -4); }
+}
+/* Down, up, down, up, and he has said enough. */
+@keyframes cover-wag {
+  0%, 80%, 84%, 88%, 92%, 100% { background-position-x: calc(var(--u) * -1545); }
+  82%, 90% { background-position-x: calc(var(--u) * -1645); }
+  86%, 94% { background-position-x: calc(var(--u) * -1745); }
+}
+@keyframes cover-fall {
+  from { transform: translate(0, calc(var(--u) * var(--from))) rotate(var(--turn)) scale(var(--size)); }
+  to { transform: translate(calc(var(--u) * -560), calc(var(--u) * (var(--from) + var(--down)))) rotate(calc(var(--turn) - 300deg)) scale(var(--size)); }
+}
+/* Thrown clear of the slide, over the top, and past your shoulder. Eleven drawings. */
+@keyframes cover-shell {
+  0% { visibility: visible; transform: translate(0, 0) rotate(38deg) scale(0.4); }
+  0.8% { visibility: visible; transform: translate(calc(var(--u) * -44), calc(var(--u) * -30)) rotate(-14deg) scale(0.46); }
+  1.6% { visibility: visible; transform: translate(calc(var(--u) * -92), calc(var(--u) * -46)) rotate(-66deg) scale(0.54); }
+  2.4% { visibility: visible; transform: translate(calc(var(--u) * -146), calc(var(--u) * -48)) rotate(-118deg) scale(0.64); }
+  3.2% { visibility: visible; transform: translate(calc(var(--u) * -208), calc(var(--u) * -34)) rotate(-170deg) scale(0.76); }
+  4% { visibility: visible; transform: translate(calc(var(--u) * -278), calc(var(--u) * 0)) rotate(-222deg) scale(0.9); }
+  4.8% { visibility: visible; transform: translate(calc(var(--u) * -358), calc(var(--u) * 60)) rotate(-274deg) scale(1.08); }
+  5.6% { visibility: visible; transform: translate(calc(var(--u) * -450), calc(var(--u) * 148)) rotate(-326deg) scale(1.3); }
+  6.4% { visibility: visible; transform: translate(calc(var(--u) * -556), calc(var(--u) * 268)) rotate(-378deg) scale(1.56); }
+  7.2% { visibility: visible; transform: translate(calc(var(--u) * -680), calc(var(--u) * 430)) rotate(-430deg) scale(1.9); }
+  8%, 100% { visibility: hidden; }
+}
+@keyframes cover-spark {
+  0% { visibility: visible; transform: translate(0, 0) rotate(60deg); }
+  4% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -34), calc(var(--u) * -26)) rotate(72deg); }
+  8% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -78), calc(var(--u) * -40)) rotate(84deg) scale(0.92); }
+  12% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -128), calc(var(--u) * -42)) rotate(98deg) scale(0.84); }
+  16% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -182), calc(var(--u) * -30)) rotate(110deg) scale(0.72); }
+  20% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -236), calc(var(--u) * -8)) rotate(120deg) scale(0.56); }
+  24% { visibility: visible; transform: translate(calc(var(--u) * var(--wide, 1) * -286), calc(var(--u) * 22)) rotate(128deg) scale(0.4); }
+  28%, 100% { visibility: hidden; }
+}
+
+/*
+ * The shot. Three drawings of a star, 42 thousandths each, a sheet of cream, and
+ * the sheet in pieces. Only opacity and transform, in steps: the browser goes on
+ * showing these while the page itself is busy making the game.
+ */
+.blast {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.blast.star, .blast.sheet { opacity: 0; will-change: opacity; }
+.blast.star { animation: blast-held 42ms step-end; }
+.blast.star:nth-of-type(2) { animation-delay: 42ms; }
+.blast.star:nth-of-type(3) { animation-delay: 84ms; }
+.blast.sheet { background: var(--color-ink); animation: blast-up 1ms step-end 126ms forwards; }
+.blast.shard { inset: auto; will-change: transform; animation: blast-tear 180ms step-end forwards; }
+/* After half a second, one quiet line. */
+.blast-wait {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: grid;
+  place-content: center;
+  color: var(--color-abyss);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  opacity: 0;
+  animation: blast-up 1ms step-end 626ms forwards;
+}
+.blast-wait.plain { inset: auto auto 12px 50%; padding: 6px 12px; background: var(--color-ink); transform: translateX(-50%); animation-delay: 500ms; }
+@keyframes blast-held {
+  from, to { opacity: 1; }
+}
+@keyframes blast-up {
+  to { opacity: 1; }
+}
+@keyframes blast-tear {
+  0% { transform: translate(calc(var(--dx) * 0.04), calc(var(--dy) * 0.04)); }
+  25% { transform: translate(calc(var(--dx) * 0.15), calc(var(--dy) * 0.15)); }
+  50% { transform: translate(calc(var(--dx) * 0.34), calc(var(--dy) * 0.34)); }
+  75% { transform: translate(calc(var(--dx) * 0.62), calc(var(--dy) * 0.62)); }
+  100% { transform: translate(calc(var(--dx) * 3), calc(var(--dy) * 3)); }
+}

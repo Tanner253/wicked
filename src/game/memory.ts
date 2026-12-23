@@ -1,0 +1,29 @@
+/** What the browser remembers between visits. Private windows may refuse: the game goes on without. */
+
+const KEY = 'wicked-bag-runner'
+
+export interface Saved {
+  best: number
+  candles: number
+  runs: number
+  muted: boolean
+  /** Only once somebody has put themselves on the leaderboard. */
+  name: string
+  player: string
+  /** The best run sent so far, and in which week. `ticketed` is the best of those that can win a prize. */
+  sent: { week: string; score: number; ticketed?: number } | null
+}
+const NEW: Saved = { best: 0, candles: 0, runs: 0, muted: false, name: '', player: '', sent: null }
+
+export function saved(): Saved {
+  try {
+    return { ...NEW, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>) }
+  } catch {
+    return NEW
+  }
+}
+export function save(change: Partial<Saved>) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...change }))
+  } catch {}
+}

@@ -11,6 +11,7 @@ const COLUMNS = [
       { href: '/winners', label: 'Winners' },
       { href: '/launch', label: 'List a token' },
       { href: '/memes', label: 'Memes' },
+      { href: '/run', label: 'Play John Wicked' },
     ],
   },
   {

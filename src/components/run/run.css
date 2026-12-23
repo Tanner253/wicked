@@ -1,0 +1,391 @@
+/* The game's frame. In the page it fills what is left under the header; in a run it takes the whole screen. */
+.run-place {
+  position: relative;
+  height: calc(100svh - 109px);
+  min-height: 460px;
+  max-height: 900px;
+}
+.run-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #18181a;
+}
+.run-stage.full {
+  position: fixed;
+  /* Over the header and the end-of-round show, under nothing: a run isn't interrupted. */
+  z-index: 90;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.run-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The press. Everything that can be pushed is printed in two inks that are a
+ * little out of line; pushing it closes the gap. The invisible rim keeps the
+ * button under a finger that caught it by the edge.
+ */
+.run-go,
+.run-again,
+.run-put,
+.run-corner {
+  --off: 5px;
+  --second: var(--color-accent);
+  position: relative;
+  border-radius: 2px;
+  box-shadow: var(--off) var(--off) 0 var(--second);
+  transition: transform 60ms steps(2), box-shadow 60ms steps(2);
+}
+.run-go::after,
+.run-again::after,
+.run-put::after,
+.run-corner::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--off) * -1);
+}
+@media (hover: hover) {
+  .run-go:hover, .run-again:hover, .run-put:not(:disabled):hover, .run-corner:hover { transform: translate(2px, 2px); box-shadow: calc(var(--off) - 2px) calc(var(--off) - 2px) 0 var(--second); }
+  .run-go:hover, .run-again:hover { background: #f4707b; }
+  .run-corner:hover { color: var(--color-ink); }
+}
+.run-go:active,
+.run-again:active,
+.run-put:not(:disabled):active,
+.run-corner:active {
+  transform: translate(var(--off), var(--off));
+  box-shadow: 0 0 0 var(--second);
+}
+.run-stage :focus-visible { outline-width: 3px; outline-offset: calc(var(--off, 0px) + 2px); }
+
+/* Set tight and narrow, as on the poster. */
+.run-title,
+.run-paused,
+.run-got,
+.run-sum,
+.run-facts dd,
+.run-go,
+.run-again {
+  font-family: var(--font-display);
+  font-variation-settings: 'opsz' 96, 'wdth' 75;
+  font-weight: 800;
+}
+
+/* The market outside, on a strip of its own so it never reads as part of the score. */
+.run-ticker {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: calc(30px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) 0 env(safe-area-inset-left);
+  border-bottom: 2px solid #34343a;
+  background: var(--color-abyss);
+  color: var(--color-ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.run-ticker p { display: flex; flex: none; align-items: center; gap: 7px; }
+/* When it gets tight, the little chart gives way. */
+.run-ticker p:first-child { flex: 0 1 auto; min-width: 0; align-self: stretch; }
+.run-ticker b { font-weight: 600; color: var(--color-ink); }
+.run-ticker i { font-style: normal; color: var(--color-ink-3); }
+/* Whose market it is, on a violet label at the start of the tape. */
+.run-ticker p:first-child b { display: grid; align-self: stretch; place-items: center; padding: 0 9px 0 max(12px, env(safe-area-inset-left)); background: var(--color-accent-2); color: #fff; font-weight: 700; }
+.run-line { flex: 0 1 52px; min-width: 0; height: 16px; }
+.run-news { align-self: stretch; padding: 0 10px; background: var(--color-amber); color: var(--color-abyss); font-weight: 700; }
+/* How much of what it needs the pot holds, in ten sticks. */
+.run-pot { position: relative; }
+.run-ticker .run-fill { position: absolute; inset: auto 0 -5px; height: 3px; background: var(--color-line-strong); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1px), #0000 0 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1px), #0000 0 10%); }
+.run-ticker .run-fill i { position: absolute; inset: 0; background: var(--color-amber); transform-origin: left; }
+@media (min-width: 640px) {
+  .run-ticker { justify-content: flex-start; gap: 34px; padding-right: 24px; }
+  .run-line { flex-basis: 92px; }
+  .run-ticker p:first-child b { padding-inline: 24px 14px; }
+}
+@media (max-width: 639px) {
+  .run-wide { display: none; }
+}
+@media (max-width: 379px) {
+  .run-line { display: none; }
+}
+@media (max-width: 359px) {
+  .run-ticker { gap: 8px; padding-right: 8px; font-size: 11px; letter-spacing: -0.03em; }
+}
+
+.run-corners {
+  position: absolute;
+  top: calc(38px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+.run-corner {
+  --off: 3px;
+  --second: #34343a;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--color-abyss);
+  color: var(--color-ink-2);
+}
+.run-corner svg { width: 24px; height: 24px; }
+
+/* Paused: the game behind goes to dots, and his blindfold is drawn across all of it. */
+.run-middle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 26px;
+  padding: 24px 0;
+  text-align: center;
+  background: radial-gradient(circle, #18181a 2.45px, transparent 2.8px) 0 0 / 7px 7px, radial-gradient(circle, #18181a 2.45px, transparent 2.8px) 3.5px 3.5px / 7px 7px;
+}
+.run-paused {
+  width: 100vw;
+  padding: 0.1em 0 0.16em;
+  background: var(--color-red);
+  color: var(--color-abyss);
+  font-size: clamp(76px, min(26vw, 34svh), 210px);
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  transform: rotate(-2.5deg) scaleX(1.06);
+  box-shadow: 0 0.06em 0 var(--color-accent);
+  animation: run-across 110ms steps(4) both;
+}
+.run-paused span { display: inline-block; animation: run-stamp 120ms steps(3) 70ms both; }
+.run-waits {
+  max-width: min(100vw - 32px, 30rem);
+  padding: 8px 14px 9px;
+  background: var(--color-abyss);
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* The file on him: cream card, red tab, and what was found. */
+.run-end {
+  position: absolute;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom), 7svh);
+  width: min(calc(100% - 32px), 440px);
+  transform: translateX(-50%);
+  padding: 18px 20px 20px;
+  border-top: 5px solid var(--color-red);
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  box-shadow: 7px 7px 0 var(--color-accent);
+  animation: run-slap 150ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.run-tab {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 4px;
+  padding: 6px 22px 3px 12px;
+  background: var(--color-red);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.run-tab b { font-weight: 800; }
+.run-got {
+  font-size: clamp(2.9rem, 14vw, 4rem);
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+}
+.run-words { margin-top: 10px; font-size: 1rem; line-height: 1.3; }
+.run-sum {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px solid;
+  font-size: clamp(3.4rem, 17vw, 4.4rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.76;
+  letter-spacing: -0.01em;
+}
+.run-sum small { font-family: var(--font-mono); font-size: 0.75rem; font-variation-settings: normal; font-weight: 700; letter-spacing: 0; }
+@media (max-width: 371px) {
+  .run-sum small { display: none; }
+}
+.run-best,
+.run-ath {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variation-settings: normal;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-align: right;
+}
+.run-best { color: #18181ab3; }
+.run-ath { padding: 4px 9px; background: var(--color-red); color: var(--color-abyss); font-weight: 800; transform: rotate(-4deg); animation: run-stamp 130ms steps(3) 260ms both; }
+.run-facts {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0 20px;
+  margin-top: 16px;
+}
+.run-facts dt { color: #18181ab3; font-size: 0.75rem; line-height: 1.3; white-space: nowrap; }
+.run-facts dd { font-size: 1.375rem; font-variant-numeric: tabular-nums; line-height: 1.15; }
+/* The rank is stamped on by somebody who has done this a thousand times. */
+.run-facts div:last-child { justify-self: end; text-align: right; }
+.run-facts div:last-child dd {
+  display: inline-block;
+  margin-top: 1px;
+  padding: 3px 8px 4px;
+  border: 3px solid;
+  color: var(--color-accent-2);
+  font-size: 1.0625rem;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+  animation: run-stamp 130ms steps(3) 190ms both;
+}
+.run-facts dd span { white-space: nowrap; }
+@media (max-width: 389px) {
+  .run-facts { column-gap: 14px; }
+  .run-facts div:last-child dd { width: min-content; }
+}
+.run-fuse { margin-top: 10px; }
+.run-fuse figcaption { margin-top: 5px; color: #18181ab3; font-family: var(--font-mono); font-size: 0.6875rem; line-height: 1.3; }
+.run-burn { animation: run-burn 420ms steps(14) 120ms both; }
+.run-bang { animation: run-stamp 110ms steps(3) 520ms both; }
+.run-acts { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-top: 14px; }
+
+/* A short phone, upright: the same file on a smaller sheet, so it stays clear of the corner buttons. */
+@media (max-width: 639px) and (max-height: 700px) {
+  .run-end { bottom: 14px; width: calc(100% - 24px); padding: 13px 16px 16px; }
+  .run-got { font-size: 2.6rem; }
+  .run-words { margin-top: 7px; font-size: 0.875rem; }
+  .run-sum { margin-top: 9px; padding-top: 10px; font-size: 3.1rem; }
+  .run-facts { margin-top: 11px; }
+  .run-fuse { margin-top: 6px; }
+  .run-sign { margin-top: 7px; padding-top: 8px; }
+  .run-acts { margin-top: 10px; }
+  .run-again { min-height: 48px; }
+}
+@media (min-width: 900px) {
+  .run-end { left: auto; right: max(6vw, 40px); bottom: auto; top: calc(50% + 12px); padding: 24px 26px 26px; transform: translateY(-50%); animation-name: run-slap-side; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) {
+  /* The score on the left, what to do about it on the right: all of it in view, nothing to scroll for. */
+  .run-end { left: auto; right: calc(112px + env(safe-area-inset-right)); top: calc(38px + env(safe-area-inset-top)); bottom: auto; width: min(calc(100% - 132px - env(safe-area-inset-left) - env(safe-area-inset-right)), 640px); max-height: calc(100% - 54px); display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; column-gap: 28px; padding: 14px 20px 18px; overflow: auto; transform: none; animation: none; }
+  .run-tab { display: none; }
+  .run-got { font-size: 2.75rem; }
+  .run-words { margin-top: 8px; font-size: 0.9375rem; }
+  .run-sum { font-size: clamp(3rem, 8vw, 4.2rem); }
+  .run-facts { column-gap: 14px; }
+  .run-facts div:last-child dd { width: min-content; }
+  .run-end > figure { margin-top: 0; grid-row: span 2; }
+}
+
+/* Cuts, not fades. Everything is where it belongs within a fifth of a second. */
+@keyframes run-slap {
+  from { transform: translate(-50%, 110%); }
+  70% { transform: translate(-50%, -8px); }
+  to { transform: translate(-50%, 0); }
+}
+@keyframes run-slap-side {
+  from { transform: translate(120%, -50%); }
+  70% { transform: translate(-10px, -50%); }
+  to { transform: translate(0, -50%); }
+}
+@keyframes run-stamp {
+  from { visibility: hidden; scale: 1.7; }
+  1% { visibility: visible; }
+  to { visibility: visible; scale: 1; }
+}
+@keyframes run-across {
+  from { clip-path: inset(-20% 100% -20% 0); }
+  to { clip-path: inset(-20% 0 -20% 0); }
+}
+@keyframes run-burn {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% 0 -10% 0); }
+}
+
+.run-again {
+  min-height: 52px;
+  padding-bottom: 3px;
+  background: var(--color-red);
+  color: var(--color-abyss);
+  font-size: 1.625rem;
+  line-height: 1;
+  --second: var(--color-abyss);
+}
+.run-share { position: relative; display: grid; place-items: center; min-height: 48px; margin-left: 6px; padding: 0 12px; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.run-share:hover { text-decoration-thickness: 2px; }
+.run-copied {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  padding: 6px 10px;
+  background: var(--color-abyss);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+}
+
+/* The board: a line on the form, to be signed. */
+.run-sign { margin-top: 10px; padding-top: 10px; border-top: 2px dotted #18181a66; font-size: 0.875rem; }
+.run-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.run-placed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.run-placed b { font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.run-name {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--color-abyss);
+  border-radius: 2px;
+  background: transparent;
+  /* Any smaller and a phone zooms in on it. */
+  font-size: 1rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.run-name::placeholder { color: var(--color-abyss); opacity: 0.68; }
+.run-put { --off: 3px; min-height: 44px; padding: 0 14px; background: var(--color-abyss); color: var(--color-ink); font-weight: 700; }
+.run-put:disabled { background: transparent; color: #18181ab3; box-shadow: inset 0 0 0 2px #18181a66; }
+.run-plain { padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; white-space: nowrap; }
+.run-end :focus-visible { outline-color: var(--color-abyss); }
+
+@media (prefers-reduced-motion: reduce) {
+  .run-end, .run-paused, .run-paused span, .run-ath, .run-facts div:last-child dd, .run-burn, .run-bang { animation: none; }
+}
+/* The type in the box stays at 16px, or an iPhone zooms in on it. Only the hint gets smaller. */
+@media (max-width: 371px), (max-height: 480px) {
+  .run-name { padding-inline: 10px; }
+  .run-name::placeholder { font-size: 0.8125rem; letter-spacing: -0.01em; }
+  .run-form { gap: 8px; }
+  .run-put { padding-inline: 10px; }
+}
