@@ -19,6 +19,18 @@ describe('the area under the average buy', () => {
   })
 })
 
+describe('a price the chart has to show', () => {
+  const prices = [{ at: 0, price: 4 }, { at: 100, price: 3 }]
+  const at = (dip?: number | null) => chartGeometry({ prices, from: 0, to: 100, entry: null, buys: [], dip }, 100, 100, { x: 0, top: 0, bottom: 0 })
+  it('makes room for one below everything that was traded', () => {
+    expect(at(2)).toMatchObject({ dipY: 100, end: [100, 50] })
+    expect(at(3.5)).toMatchObject({ dipY: 50, end: [100, 100] })
+  })
+  it('is left alone without one', () => {
+    for (const none of [undefined, null]) expect(at(none)).toMatchObject({ dipY: null, end: [100, 100] })
+  })
+})
+
 describe('chart helpers', () => {
   it('reads the price at any moment, between samples and past the ends', () => {
     const prices = [{ at: 0, price: 1 }, { at: 10, price: 3 }, { at: 20, price: 2 }, { at: 40, price: 6 }]

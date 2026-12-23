@@ -20,6 +20,8 @@ export interface ChartSpec {
   entry: number | null
   /** Times that wallet bought. */
   buys: number[]
+  /** Another price that has to be on the chart, such as the one from which down somebody is in line. */
+  dip?: number | null
 }
 
 export interface ChartGeometry {
@@ -29,6 +31,8 @@ export interface ChartGeometry {
   entryY: number | null
   /** Where the average buy starts to exist: the first buy, or the left edge when that was before the chart begins. */
   entryX: number
+  /** Where `dip` is. */
+  dipY: number | null
   /** The last price point. */
   end: [number, number]
   /** X of the right edge (0:00). */
@@ -92,7 +96,7 @@ export function spread(ys: readonly number[], gap: number, min: number, max: num
 
 export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 10, top: 0.16, bottom: 0.26 }): ChartGeometry {
   const prices = spec.prices.length ? spec.prices : [{ at: spec.from, price: 0 }]
-  const values = prices.map(p => p.price).concat(spec.entry ? [spec.entry] : [])
+  const values = prices.map(p => p.price).concat(spec.entry ? [spec.entry] : [], spec.dip ? [spec.dip] : [])
   const lo = Math.min(...values)
   const hi = Math.max(...values)
   const span = hi - lo || hi * 0.1 || 1
@@ -108,7 +112,7 @@ export function chartGeometry(spec: ChartSpec, w: number, h: number, pad = { x: 
     .filter(t => t >= spec.from && t <= prices[prices.length - 1].at)
     .map(t => [x(t), y(priceAt(prices, t))] as [number, number])
   const topBuy = buys.reduce((best, b, i) => (b[1] < buys[best][1] ? i : best), 0)
-  const base = { line, end: [last[0], last[1]] as [number, number], payoutX: x(spec.to), buys, topBuy }
+  const base = { line, end: [last[0], last[1]] as [number, number], payoutX: x(spec.to), buys, topBuy, dipY: spec.dip ? y(spec.dip) : null }
   if (!spec.entry) return { ...base, under: null, entryY: null, entryX: 0 }
   const ye = y(spec.entry)
   // Before its first buy a wallet had no average buy to be under.

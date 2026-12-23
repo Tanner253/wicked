@@ -7,6 +7,8 @@ import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { splitPot } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
+import { useMoney } from '@/components/site/Money'
+import { marketCap } from '@/data/view'
 import { axisLabels, chartFrom, chartGeometry } from '@/lib/chart'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { clock, depth, pct, shortAddress, sol } from '@/lib/format'
@@ -26,6 +28,7 @@ const SAMPLES = 160
 export function HeroLive() {
   const listing = useListing(FEATURED_SLUG)
   const m = listing?.market
+  const money = useMoney()
 
   if (!m) return <div aria-hidden className="h-[25rem] rounded-xl border border-line bg-deep" />
 
@@ -46,7 +49,10 @@ export function HeroLive() {
   const step = Math.max(1, Math.ceil(window.length / SAMPLES))
   const prices = window.filter((_, i) => i % step === 0 || i === window.length - 1)
   if (prices.at(-1)?.at !== m.now) prices.push({ at: m.now, price: m.price })
-  const g = chartGeometry({ prices, from, to: payoutAt, entry: first?.verdict.entry ?? null, buys }, W, H)
+  // Nobody in line: the price that would put somebody there, unless it is so far down that it would flatten the chart.
+  const dip = next && next.away >= 0.05 && next.at > m.price * 0.7 ? next.at : null
+  const g = chartGeometry({ prices, from, to: payoutAt, entry: first?.verdict.entry ?? null, buys, dip }, W, H)
+  const under = dip && `${needs == null ? 'POT PAYS' : 'FIRST IN LINE'} UNDER ${money.fmt(marketCap(m, dip))}`
   const [left, mid] = axisLabels(from, payoutAt)
   const buy = g.buys[g.topBuy]
   const [nx, ny] = g.end
@@ -74,6 +80,7 @@ export function HeroLive() {
           {first && <span className="text-red">- - counted avg buy</span>}
           {buy && <span className="text-mint">● buy</span>}
           {first && <span className="text-amber">● payout</span>}
+          {under && <span className="text-mint">·· under this, somebody is in line</span>}
         </div>
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -91,6 +98,18 @@ export function HeroLive() {
           {/* Time left on the clock: the stretch between now and 0:00. */}
           <rect x={nx} y={0} width={Math.max(0, g.payoutX - nx)} height={H} className="fill-amber/5" />
           <line x1={g.payoutX} x2={g.payoutX} y1={0} y2={H} className="stroke-amber" strokeWidth={1} strokeDasharray="2 4" />
+          {g.dipY !== null && under && (
+            <>
+              <rect x={nx} y={g.dipY} width={Math.max(0, g.payoutX - nx)} height={H - g.dipY} className="fill-mint/20" />
+              <line x1={0} x2={g.payoutX} y1={g.dipY} y2={g.dipY} className="stroke-mint" strokeWidth={1.5} strokeDasharray="2 5" />
+              <g transform={`translate(${g.payoutX - under.length * 6.7 - 18} ${Math.min(H - 17, g.dipY + 5)})`}>
+                <rect width={under.length * 6.7 + 12} height={17} rx={3} className="fill-mint" />
+                <text x={6} y={12} className="fill-deep text-[11px] font-semibold">
+                  {under}
+                </text>
+              </g>
+            </>
+          )}
           {g.under && <path d={g.under} className="fill-red/15" />}
           {g.entryY !== null && <line x1={g.entryX} x2={W} y1={g.entryY} y2={g.entryY} className="stroke-red" strokeWidth={1.5} strokeDasharray="5 5" />}
           <path d={g.line} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
