@@ -71,7 +71,7 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
         {
           label: 'Pot now',
           value: <PotAmount sol={m.pot} round={m.round} />,
-          note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : needs != null ? `of ${money.fmt(needs)} to pay` : mint ? 'from trading fees' : 'demo, from trading fees',
+          note: PRACTICE_RUN ? `pretend, from $${token.ticker}’s trading fees` : needs != null ? `of ${money.fmt(needs)} to pay` : !mint ? 'demo, from trading fees' : m.giftsSol ? 'from fees and gifts' : 'from trading fees',
         },
         { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${settledRounds(m)} ${settledRounds(m) === 1 ? 'round' : 'rounds'}` },
         { label: 'Market cap', value: money.fmt(marketCap(m)), note: money.other(marketCap(m)) ?? '' },
