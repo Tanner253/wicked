@@ -13,6 +13,7 @@ import { useListing } from '@/data/hooks'
 import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import type { Rules } from '@/engine/rules'
+import { graduationOf } from '@/live/graduation'
 import { PRACTICE_RUN, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
 import { stillNeeds } from '@/lib/pot-fill'
@@ -94,6 +95,11 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-sm text-ink-3">
                   ${token.ticker}
                   {token.platform && <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[11px] text-accent-text">platform token</span>}
+                  {graduationOf(mint) && (
+                    <Link href="/tokenomics#burns" title="It has its own trading pool now. See what was burned on the way." className="rounded bg-mint/15 px-1.5 py-0.5 text-[11px] text-mint hover:underline">
+                      graduated
+                    </Link>
+                  )}
                   {PRACTICE_RUN && <PracticeTag />}
                   {mint ? (
                     <>

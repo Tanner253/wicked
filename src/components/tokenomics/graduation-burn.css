@@ -1,0 +1,45 @@
+/* The sticks of a coin's graduation (GraduationBurn.tsx), standing in the order they went off. */
+.grad-row { display: flex; align-items: flex-end; gap: clamp(2px, 0.5vw, 6px); height: clamp(12rem, 26vw, 17rem); padding-top: 34px; border-bottom: 2px solid var(--color-abyss); }
+.grad-row > span { position: relative; flex: 1 1 0; min-width: 0; }
+.grad-row i,
+.grad-row i::before { position: absolute; inset: 0; clip-path: polygon(0 7px, 16% 2px, 33% 8px, 52% 0, 70% 7px, 86% 3px, 100% 9px, 100% 100%, 0 100%); }
+.grad-row i { transform-origin: 50% 100%; background: var(--color-abyss); }
+/* The paper, torn a little lower than the burnt edge, with the poster's bands and its violet side. */
+.grad-row i::before {
+  content: "";
+  top: 6px;
+  background:
+    linear-gradient(var(--color-abyss) 0 0) 0 calc(100% - 12px) / 100% 2px no-repeat,
+    linear-gradient(var(--color-abyss) 0 0) 0 calc(100% - 17px) / 100% 2px no-repeat,
+    linear-gradient(90deg, var(--color-red) 68%, var(--color-accent) 68%);
+}
+.grad-flame { --wide: clamp(14px, 2.3vw, 30px); position: absolute; left: calc(50% - var(--wide) / 2); bottom: calc(100% - 10px); width: var(--wide); height: auto; transform-origin: 50% 92%; opacity: 0; }
+/* The last one stays lit. */
+.grad-row > :last-child .grad-flame { opacity: 1; }
+.grad-row.go i { animation: grad-up 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) var(--at) both; }
+/* Hidden until its own stick goes off, so nothing is filled backwards. */
+.grad-row.go > * .grad-flame { opacity: 0; animation: grad-lit 0.7s steps(1) calc(var(--at) + 0.08s); }
+.grad-row.go > :last-child .grad-flame { animation: grad-lit-last 0.9s steps(1) calc(var(--at) + 0.08s) infinite; }
+.grad-link { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; text-decoration: underline; text-decoration-color: #18181a66; text-underline-offset: 4px; cursor: pointer; }
+.grad-link:hover { text-decoration-color: currentColor; }
+@keyframes grad-up {
+  from { transform: scaleY(0); }
+}
+@keyframes grad-lit {
+  0% { opacity: 1; transform: scale(1.5); }
+  25% { opacity: 1; transform: scale(1.15, 1.3) skewX(-5deg); }
+  50% { opacity: 1; transform: scale(1.05, 0.95) skewX(4deg); }
+  75% { opacity: 1; transform: scale(0.7); }
+  100% { opacity: 0; }
+}
+@keyframes grad-lit-last {
+  0%, 100% { opacity: 1; transform: none; }
+  20% { opacity: 1; transform: scale(0.94, 1.08) skewX(-4deg); }
+  40% { opacity: 1; transform: scale(1.05, 0.93) skewX(3deg); }
+  60% { opacity: 1; transform: scale(0.97, 1.12) skewX(5deg); }
+  80% { opacity: 1; transform: scale(1.03, 0.97) skewX(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grad-row.go i, .grad-row.go > * .grad-flame { animation: none; }
+  .grad-row.go > :last-child .grad-flame { opacity: 1; animation: none; }
+}

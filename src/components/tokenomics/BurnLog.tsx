@@ -5,7 +5,10 @@ import { useBurns } from '@/data/burns'
 import { useListings } from '@/data/hooks'
 import { burnTally } from '@/lib/burn'
 import { ago } from '@/lib/format'
+import { graduationOf } from '@/live/graduation'
 import { LIVE_TOKEN, solscanTx } from '@/live/public'
+import { Flame } from './Flame'
+import { GraduationBurn } from './GraduationBurn'
 import './burn-log.css'
 
 const FIRST = 6
@@ -19,7 +22,9 @@ export function BurnLog() {
   const [open, setOpen] = useState(false)
   const burns = got?.burns ?? []
   const most = Math.max(...burns.map(b => b.tokens), 1)
-  const others = wick && listings ? burnTally(listings.map(l => l.market), false, wick).tokens - wick.burnedTokens : 0
+  const graduation = graduationOf(LIVE_TOKEN?.mint)
+  const boost = graduation?.boost.tokens ?? 0
+  const others = wick && listings ? burnTally(listings.map(l => l.market), false, wick).tokens - wick.burnedTokens - boost : 0
 
   return (
     <section id="burns" aria-labelledby="burns-heading" className="mt-16 scroll-mt-36">
@@ -30,15 +35,23 @@ export function BurnLog() {
         {wick && (
           <p className="max-w-xl text-lg text-abyss/80">
             Fees have bought and burned <b className="text-abyss tabular">{whole(wick.burnedTokens)}</b> $WICK.
+            {boost > 0 && (
+              <>
+                {' '}
+                pump.fun burned <span className="tabular">{whole(boost)}</span> when the coin graduated.
+              </>
+            )}
             {others >= 1 && (
               <>
                 {' '}
-                Other wallets burned <span className="tabular">{whole(others)}</span> more.
+                Other wallets burned <span className="tabular">{whole(others)}</span>.
               </>
             )}
           </p>
         )}
       </div>
+      {graduation && LIVE_TOKEN && <GraduationBurn ticker={LIVE_TOKEN.ticker} graduation={graduation} />}
+      {graduation && <h3 className="display mt-14 text-2xl leading-tight font-semibold sm:text-3xl">Burned with our fees</h3>}
       {burns.length === 0 ? (
         <p className="mt-8 border-t-2 border-abyss pt-4 text-abyss/70">{got ? 'None yet. The first one comes once 0.2 SOL has built up.' : 'Looking them up.'}</p>
       ) : (
@@ -46,7 +59,7 @@ export function BurnLog() {
           {burns.slice(0, open ? undefined : FIRST).map((b, i) => (
             <li key={b.sig} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-x-4 border-b border-abyss/25 pt-5 pb-2 sm:grid-cols-[minmax(0,20rem)_1fr_auto] sm:gap-x-8 sm:pb-5">
               <span className="burnt" style={{ '--w': `${Math.max(22, (b.tokens / most) * 100)}%` } as CSSProperties} aria-hidden>
-                {i === 0 && <Flame />}
+                {i === 0 && <Flame className="burnt-flame" />}
               </span>
               <p>
                 <span className="display text-[1.7rem] leading-none font-semibold tabular sm:text-3xl">{whole(b.tokens)}</span> <span className="font-semibold">$WICK</span>
@@ -81,16 +94,5 @@ function Proof({ sig, label, of }: { sig: string; label: string; of: number }) {
     <a href={solscanTx(sig)} target="_blank" rel="noopener noreferrer" aria-label={`${label} ${whole(of)} $WICK: the transaction on Solscan`} className="inline-flex min-h-11 items-center gap-1 underline decoration-abyss/40 underline-offset-4 hover:decoration-abyss">
       {label} <span aria-hidden>↗</span>
     </a>
-  )
-}
-
-/** The latest one is still burning. */
-function Flame() {
-  return (
-    <svg className="burnt-flame" viewBox="0 0 40 56" width="40" height="56">
-      <path d="M20 3c2 9 14 15 14 30 0 12-7 20-15 20S5 46 5 35c0-8 5-11 6-18 3 2 5 5 5 8 4-5 6-13 4-22Z" fill="var(--color-red)" stroke="var(--color-abyss)" strokeWidth="2.5" strokeLinejoin="round" />
-      <path d="M21 21c1 6 7 10 7 18 0 7-4 12-9 12s-8-5-8-11c0-5 3-7 4-11 2 1 3 3 3 5 2-3 4-8 3-13Z" fill="var(--color-amber)" />
-      <path d="M20 37c1 3 4 5 4 9 0 3-2 5-5 5s-4-2-4-5c0-4 4-5 5-9Z" fill="var(--color-ink)" />
-    </svg>
   )
 }
