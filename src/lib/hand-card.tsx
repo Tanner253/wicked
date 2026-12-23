@@ -5,9 +5,8 @@ import { isAddress } from '@/live/address'
 import { IS_LIVE } from '@/live/public'
 import { getLive, handCard } from '@/live/server'
 import { BRAND } from './brand'
-import { axisLabels, chartGeometry, priceAt } from './chart'
+import { axisLabels, chartGeometry, type PricePoint } from './chart'
 import { lasted, shortAddress } from './format'
-import { worstDrop } from './hands'
 import { OG, OG_SIZE, OgFrame, ogArt, ogFonts } from './og'
 import { SITE_URL } from './site'
 
@@ -37,6 +36,9 @@ function picture(line: string, buys: [number, number][], drop: { x: number; top:
   return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PIC.w} ${PIC.h}">${parts.join('')}</svg>`)}`
 }
 
+/** The first to buy did so before there was any price to draw: their fuse starts where the line does, not at a later buy. */
+export const onTheLine = (buys: readonly number[], prices: readonly PricePoint[]) => buys.map(at => Math.max(at, prices[0].at))
+
 const png = { 'content-type': 'image/png' }
 /** For a wallet that isn't on the board. The same for all of them, so it is drawn once. */
 let nobody: Promise<ArrayBuffer> | null = null
@@ -65,15 +67,14 @@ export async function drawHand(slug: string, wallet: string): Promise<Response> 
   if (!token || !d) return notListed()
   const [fonts, { mark }] = await Promise.all([ogFonts(), ogArt()])
 
-  const buys = d.buys.filter(at => at >= d.prices[0].at)
-  const g = chartGeometry({ prices: d.prices, from: d.from, to: d.now, entry: null, buys: buys.length ? buys : [d.prices[0].at] }, TIME, PIC.chart, PAD)
-  const fall = worstDrop(d.prices, d.hand.since)
-  const big = fall && fall.pct >= 1 ? fall : null
+  const buys = onTheLine(d.buys, d.prices)
+  const g = chartGeometry({ prices: d.prices, from: d.from, to: d.now, entry: null, buys }, TIME, PIC.chart, PAD)
+  const big = d.drop && d.drop.pct >= 1 ? d.drop : null
   const values = d.prices.map(p => p.price)
   const [lo, hi] = [Math.min(...values), Math.max(...values)]
   const span = hi - lo || hi * 0.1 || 1
   const y = (p: number) => ((hi + span * PAD.top - p) / (span * (1 + PAD.top + PAD.bottom))) * PIC.chart
-  const drop = big && { x: ((big.low.at - d.from) / (d.now - d.from)) * TIME, top: y(priceAt(d.prices, big.high.at)), low: y(big.low.price) }
+  const drop = big && { x: ((big.low.at - d.from) / (d.now - d.from)) * TIME, top: Math.max(4, y(big.high.price)), low: Math.min(PIC.chart - 4, y(big.low.price)) }
   const [left, mid] = axisLabels(d.from, d.now)
   const bag = (d.hand.balance / d.supply) * 100
   const label = { fontFamily: OG.mono, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' as const, color: OG.ink3 }

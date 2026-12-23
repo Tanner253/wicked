@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Keypair } from '@solana/web3.js'
 import { wickRules } from '@/engine/listing'
+import { worstDrop } from '@/lib/hands'
 import { firstRoundStart } from './clock'
 import type { StoredHolder } from './fold'
 import { boardOf, handOf } from './hands-board'
@@ -73,8 +74,18 @@ describe('the diamond hands board', () => {
     const standing = await buildSnapshot(s, { mint: 'M', rules: wickRules(), now: NOW, payoutsOn: true, exclude: [] })
     const card = await handOf(s, standing, late)
     expect(card).toMatchObject({ place: 3, count: 3, buys: [START + 60 * MIN, START + 65 * MIN] })
+    // The same fall as on the board: from 0.00005 before it bought nothing counts, from 0.00001 it only rose.
+    expect(card!.drop).toBeNull()
     expect(card!.prices[0]).toMatchObject({ at: card!.from, price: expect.closeTo(0.00001) })
     expect(await handOf(s, standing, key())).toBeNull()
+  })
+
+  it('measures a drop alike for the card and the board, and the same again later', async () => {
+    const { s, standing, early } = await setup()
+    const { prices, hands } = await boardOf(s, standing)
+    const drop = worstDrop(prices, hands[0].since)
+    expect(drop!.pct).toBeGreaterThan(50)
+    expect((await handOf(s, standing, early))!.drop).toEqual(drop)
   })
 
   it('has the price from the first buy to now', async () => {
