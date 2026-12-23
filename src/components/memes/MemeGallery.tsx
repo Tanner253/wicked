@@ -7,11 +7,15 @@ import { canCopyImages, copyMeme, loadMeme, shareMeme, thisDevice, type Device }
 
 const never = () => () => {}
 
+/** How many memes show at first, and how many each tap on the button adds. */
+const STEP = 40
+
 /** Every meme with its own copy, save and share buttons, and one spoken-aloud line of feedback for them all. */
 export function MemeGallery({ memes, parts, postUrl }: { memes: Meme[]; parts: Meme[]; postUrl: string }) {
   // Phones lead with the share sheet, computers with copying. The server can't tell, so it draws the computer's.
   const device = useSyncExternalStore<Device>(never, thisDevice, () => 'computer')
   const [note, setNote] = useState('')
+  const [shown, setShown] = useState(STEP)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -25,7 +29,14 @@ export function MemeGallery({ memes, parts, postUrl }: { memes: Meme[]; parts: M
 
   return (
     <>
-      <ul className="mt-10 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4">{memes.map(card)}</ul>
+      <ul className="mt-10 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4">{memes.slice(0, shown).map(card)}</ul>
+      {shown < memes.length && (
+        <div className="mt-10 flex justify-center">
+          <button type="button" onClick={() => setShown(shown + STEP)} className={`${BUTTON} min-h-12 border border-line-strong px-6 text-ink hover:border-ink-3`}>
+            Show {Math.min(STEP, memes.length - shown)} more
+          </button>
+        </div>
+      )}
 
       <section aria-labelledby="own-heading" className="mt-20">
         <h2 id="own-heading" className="display text-3xl font-semibold sm:text-4xl">Make your own</h2>

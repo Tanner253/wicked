@@ -30,7 +30,7 @@ describe('meme gallery', () => {
   })
 
   it('marks every meme that says holders get paid', () => {
-    for (const m of ALL) expect(m.paid ?? false, m.slug).toBe(/\bpaid\b|check your wallet/i.test(m.alt))
+    for (const m of ALL) expect(m.paid ?? false, m.slug).toBe(/\b(paid|pays)\b|check your wallet/i.test(m.alt))
   })
 
   describe('shows the memes about getting paid', () => {
