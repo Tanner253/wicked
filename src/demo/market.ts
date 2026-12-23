@@ -227,6 +227,10 @@ export class DemoMarket {
     return rows
   }
 
+  lineAt(price: number): Ranked[] {
+    return rank(this.holders.values(), { ...this.context(), price }, this.rules)
+  }
+
   buysOf(wallet: string): readonly { at: number; sol: number }[] {
     return this.buyLog.get(wallet) ?? []
   }

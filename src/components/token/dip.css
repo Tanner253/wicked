@@ -1,0 +1,25 @@
+/* "What if it dips?" (Dip.tsx): a fuse that burns down as far as the price is dragged. A plain range input lies on top, unseen. */
+.dip { --thumb: 28px; position: relative; height: 44px; }
+.dip-lane { position: absolute; inset: 0 calc(var(--thumb) / 2); }
+.dip-lane::before { content: ""; position: absolute; left: 0; top: 23px; width: var(--at); height: 0; border-top: 2px dotted var(--color-ink-3); }
+.dip-rope { position: absolute; left: var(--at); right: 0; top: 20px; height: 8px; background: repeating-linear-gradient(115deg, var(--color-ink) 0 6px, var(--color-red) 6px 10px) right center; }
+.dip-stick { position: absolute; left: 100%; top: 15px; width: 14px; height: 18px; background: linear-gradient(var(--color-red) 66%, var(--color-accent) 66%); }
+.dip-in { position: absolute; top: 34px; width: 2px; height: 8px; margin-left: -1px; background: var(--color-mint); }
+.dip-in.out { background: var(--color-line-strong); }
+.dip-flame { position: absolute; left: var(--at); top: -6px; width: 26px; height: 33px; margin-left: -13px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: dip-flicker 0.48s steps(1) infinite; }
+.dip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.dip input::-webkit-slider-thumb { width: var(--thumb); height: 44px; }
+.dip:has(input:focus-visible) { outline: 2px solid var(--color-accent-text); outline-offset: 2px; border-radius: 6px; }
+@keyframes dip-flicker {
+  0% { transform: scale(1); }
+  33% { transform: scale(0.94, 0.9); }
+  66% { transform: scale(1.05, 1.1); }
+}
+.dip-pay { display: flex; gap: 2px; height: 22px; }
+.dip-pay > i { flex: 0 1 auto; min-width: 2px; background: var(--color-mint); transition: width 0.25s; }
+.dip-pay > i.you { background: var(--color-accent); }
+.dip-pay > i.kept { background: var(--color-haze); }
+@media (prefers-reduced-motion: reduce) {
+  .dip-flame { animation: none; }
+  .dip-pay > i { transition: none; }
+}

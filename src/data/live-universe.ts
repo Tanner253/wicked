@@ -57,6 +57,7 @@ export class LiveMarket implements MarketView {
   readonly burnOwedSol
   readonly youAddress = null
   readonly holderCount: number
+  readonly neverSold?: number
   readonly counts: { qualify: number; holding: number; profit: number }
   readonly blocked?: Blocked
   private rankedAt = -1
@@ -85,6 +86,7 @@ export class LiveMarket implements MarketView {
     this.burnSpentSol = snap.burnSpentSol
     this.burnOwedSol = snap.burnOwedSol
     this.holderCount = snap.holderCount
+    this.neverSold = snap.neverSold
     this.counts = snap.counts
     this.blocked = snap.blocked
   }
@@ -144,6 +146,9 @@ export class LiveMarket implements MarketView {
       this.rankedRows = rankAtZero(this.snap.holders, this.context, this.now + this.msLeft, this.rules)
     }
     return this.rankedRows
+  }
+  lineAt(price: number): Ranked[] {
+    return rankAtZero(this.snap.holders, { ...this.context, price }, this.now + this.msLeft, this.rules)
   }
   judge(holder: Holder): Verdict {
     return judgeAtZero(holder, this.context, this.now + this.msLeft, this.rules)

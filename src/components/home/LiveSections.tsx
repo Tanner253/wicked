@@ -107,6 +107,21 @@ export function PlatformStats() {
   )
 }
 
+/** How many holders of our own coin never sold, with the way to the list. Nothing while there are too few to say it. */
+export function NeverSold() {
+  const own = useListings()?.find(l => l.token.platform)
+  const n = own?.market.neverSold ?? 0
+  if (!own || PRACTICE_RUN || n < 5) return null
+  return (
+    <Link href={`/t/${own.token.slug}/hands`} className="group mt-12 flex items-center justify-between gap-4 border-y border-line py-5 hover:border-ink-3">
+      <span className="display text-2xl leading-tight font-semibold sm:text-4xl">
+        <span className="text-mint tabular">{n}</span> of {own.market.holderCount} holders never sold a single ${own.token.ticker}.
+      </span>
+      <span className="shrink-0 font-mono text-xs text-accent-text group-hover:underline">See them →</span>
+    </Link>
+  )
+}
+
 export function totals(listings: Listing[]) {
   let winners = 0
   let paid = 0

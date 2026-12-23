@@ -71,6 +71,8 @@ export interface MarketView {
   readonly burning?: boolean
   /** The line, first to last. Live, it is the one 0:00 finds if the price stays. */
   ranked(): Ranked[]
+  /** The line 0:00 would find if the round closed at `price`. */
+  lineAt?(price: number): Ranked[]
   /** One holder by the same measure, when it is too far down to be in `ranked`. */
   judge?(holder: Holder): Verdict
   /** A wallet's latest market buys, oldest first (at most the last 8). Live mode reads them from the trade ledger. */
@@ -81,6 +83,8 @@ export interface MarketView {
   readonly youAddress: string | null
   /** Wallets holding the token, when the view knows more holders than ranked() returns. */
   readonly holderCount?: number
+  /** How many of them never sold or sent away a token, over every holder. */
+  readonly neverSold?: number
   /** Board counts over every holder, when ranked() returns only the top of the board. */
   readonly counts?: { qualify: number; holding: number; profit: number }
   /** Wallets that aren't in line, by the rule that keeps them out, over every holder there ever was. */

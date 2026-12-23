@@ -22,6 +22,7 @@ import { paysOrEnds } from '@/lib/why'
 const TABS = [
   { seg: '', label: 'Live' },
   { seg: '/payouts', label: 'Payouts' },
+  { seg: '/hands', label: 'Never sold' },
   { seg: '/stats', label: 'Stats' },
 ]
 
@@ -40,8 +41,8 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
   const holders = m ? (m.holderCount ?? m.ranked().filter(r => r.holder.balance > 0).length) : null
   const mint = mintOf(token)
 
-  // A round's share page is about that round: a single line of context, no dashboard.
-  if (/^\/t\/[^/]+\/payouts\/[^/]+$/.test(path)) {
+  // A page made to be shared is about one round or one wallet: a single line of context, no dashboard.
+  if (/^\/t\/[^/]+\/(payouts|hands)\/[^/]+$/.test(path)) {
     return (
       <div className="border-b border-line">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
@@ -67,7 +68,7 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
   const every = rules.roundMinutes === 60 ? 'hour' : `${rules.roundMinutes} minutes`
   const needs = m ? stillNeeds(m) : null
   const least = rules.minPotSol
-  const stats: { label: string; value: React.ReactNode; note: string }[] = m
+  const stats: { label: string; value: React.ReactNode; note: React.ReactNode }[] = m
     ? [
         {
           label: 'Pot now',
@@ -76,7 +77,17 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
         },
         { label: PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', value: money.fmt(m.paidOutSol), note: `in ${settledRounds(m)} ${settledRounds(m) === 1 ? 'round' : 'rounds'}` },
         { label: 'Market cap', value: money.fmt(marketCap(m)), note: money.other(marketCap(m)) ?? '' },
-        { label: 'Holders', value: String(holders), note: 'wallets with a bag' },
+        {
+          label: 'Holders',
+          value: String(holders),
+          note: m.neverSold ? (
+            <Link href={`${base}/hands`} className="-my-2 inline-block py-2 text-mint hover:underline">
+              {m.neverSold} never sold →
+            </Link>
+          ) : (
+            'wallets with a bag'
+          ),
+        },
       ]
     : ['Pot now', PRACTICE_RUN ? 'Would have paid' : 'Paid to holders', 'Market cap', 'Holders'].map(label => ({ label, value: '–', note: '\u00a0' }))
 
@@ -151,8 +162,8 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
           </dl>
           {m && <PotFill market={m} className="mt-5 border-t border-line pt-4" />}
 
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <nav aria-label={`${token.name} sections`} className="flex">
+          <div className="mt-4 flex items-center justify-between gap-1.5 sm:gap-2">
+            <nav aria-label={`${token.name} sections`} className="-ml-1.5 flex min-w-0 overflow-x-auto [scrollbar-width:none] sm:ml-0">
               {TABS.map(t => {
                 const href = base + t.seg
                 const on = path === href || (t.seg !== '' && path.startsWith(`${href}/`))
@@ -161,7 +172,7 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
                     key={t.label}
                     href={href}
                     aria-current={on ? 'page' : undefined}
-                    className={`flex min-h-11 items-center border-b-2 px-3 text-[15px] font-semibold sm:px-3.5 ${on ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}
+                    className={`flex min-h-11 items-center border-b-2 px-1.5 text-sm font-semibold whitespace-nowrap sm:px-3.5 sm:text-[15px] ${on ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}
                   >
                     {t.label}
                   </Link>

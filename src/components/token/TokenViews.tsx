@@ -9,6 +9,7 @@ import { Sparkline } from '@/components/market/Sparkline'
 import { useWallet, WalletCard } from '@/components/market/WalletCard'
 import { Money, useMoney } from '@/components/site/Money'
 import { AddToPot } from './AddToPot'
+import { Dip } from './Dip'
 import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
@@ -238,6 +239,8 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             )}
             <PotRules market={market} votes={votes} />
           </section>
+
+          <Dip market={market} me={me} />
 
           <section aria-labelledby="last-heading">
             <div className="flex items-baseline justify-between gap-3">

@@ -11,6 +11,7 @@ import { errorText, hideSecrets } from './errors'
 import { creditReleasedFees } from './fees'
 import { claimBooks, creditTrades, PracticeChain } from './practice'
 import type { StoredHolder } from './fold'
+import { boardOf, handOf, type HandCard } from './hands-board'
 import { findProblems, type Problem } from './health'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
@@ -22,6 +23,7 @@ import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
 import type { Rules } from '@/engine/rules'
+import type { HandsBoard } from '@/lib/hands'
 import { applyVote, checkVoters, clockNow, countVotes, rulesNow, standings, votersNow, type Standings } from './vote'
 import { runTestPayout } from './testpay'
 
@@ -567,6 +569,16 @@ export async function voter(live: Live, wallet: string): Promise<StoredHolder | 
   const [meta, exclude, holders] = await Promise.all([metaOf(live), excluded(live), cachedHolders(live)])
   if (exclude.includes(wallet) || meta.launchers?.includes(wallet)) return 'never'
   return holders.find(h => h.wallet === wallet) ?? null
+}
+
+/** Every wallet that never sold. */
+export async function handsBoard(live: Live, now = Date.now()): Promise<HandsBoard> {
+  return boardOf(live.store, await standing(live, now))
+}
+
+/** One of them, for its card. Null if the wallet isn't one. */
+export async function handCard(live: Live, wallet: string, now = Date.now()): Promise<HandCard | null> {
+  return handOf(live.store, await standing(live, now), wallet)
 }
 
 /** Where any one wallet stands, including those too far down to be on the board. */

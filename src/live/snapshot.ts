@@ -6,6 +6,7 @@ import type { Rules } from '@/engine/rules'
 import type { Holder } from '@/engine/types'
 import { closeWindow, twap } from '@/engine/price'
 import { rankAtZero, type Ranked } from '@/engine/ranking'
+import { handsOf } from '@/lib/hands'
 import { blockedBy, type Blocked } from '@/lib/why'
 import { firstRoundStart, roundAt, roundEnd } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
@@ -111,6 +112,8 @@ export interface LiveSnapshot {
   /** A buyback is on its way: bought or being bought, and not burned yet. */
   burning?: true
   holderCount: number
+  /** How many of them never sold or sent away a token, with a bag big enough to be paid. */
+  neverSold?: number
   /** The deepest holders, in the order 0:00 would find them if the price stays. */
   holders: Holder[]
   /** Counted over every holder, not only the ones sent. */
@@ -351,6 +354,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     // A crumb left over from rounding isn't a burn in progress.
     ...(meta.burn || meta.unburnedTokens > 1 ? { burning: true as const } : {}),
     holderCount,
+    neverSold: handsOf(stored, rules.minBalance, w => exclude.has(w) || !isWallet(w)).length,
     holders: board.map(r => toHolder(byWallet.get(r.holder.wallet) ?? (r.holder as StoredHolder), freshFrom)),
     counts,
     blocked,

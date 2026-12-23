@@ -34,6 +34,14 @@ export function clock(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+/** How long something has lasted: "24 min", "12 h 24 min", "3 d 4 h". */
+export function lasted(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000))
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  return h < 48 ? `${h} h ${m % 60} min` : `${Math.floor(h / 24)} d ${h % 24} h`
+}
+
 /** "3 min ago" style. Spelled out, so small caps can't turn minutes into "M" (millions). */
 export function ago(ms: number): string {
   const m = Math.floor(ms / 60_000)

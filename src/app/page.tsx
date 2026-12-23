@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { FeaturedTokens, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
+import { FeaturedTokens, NeverSold, PlatformStats, RecentPayouts } from '@/components/home/LiveSections'
 import { HeroLive } from '@/components/home/HeroLive'
 import { HeroFuse, HeroNumbers } from '@/components/home/HeroRound'
 import { NotPaidYet } from '@/components/home/NotPaidYet'
@@ -186,6 +186,7 @@ export default async function Home() {
           <div className="mt-8">
             <PlatformStats />
           </div>
+          <NeverSold />
 
           <FeaturedTokens />
 

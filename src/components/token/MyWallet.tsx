@@ -1,16 +1,18 @@
 'use client'
 
 import { ShareX } from '@/components/site/ShareX'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Stand } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
 import { marketCap, type MarketView } from '@/data/view'
 import { canAlert, setAlerts, show, useAlerts } from '@/lib/alerts'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
-import { addressIn, setMyWallet } from '@/lib/my-wallet'
+import { setMyWallet } from '@/lib/my-wallet'
 import { myWin } from '@/lib/share'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
+import { WalletForm } from './WalletForm'
 
 const CHIP: Record<Answer['tone'], string> = {
   in: 'bg-mint text-abyss',
@@ -21,8 +23,6 @@ const CHIP: Record<Answer['tone'], string> = {
 const LINK = 'inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline'
 
 const never = () => () => {}
-/** Whether this browser lets a page read the clipboard when a button asks for it. */
-const canRead = () => typeof navigator.clipboard?.readText === 'function'
 
 /** What to say when there is nothing to judge. */
 function noAnswer(stand: Stand, ticker: string): string | null {
@@ -57,73 +57,15 @@ function useAlertSwitch() {
 /** "Do I qualify?": an address to follow, and where it stands as the round goes on. */
 export function MyWallet({ address, stand, market, slug, ticker, gets, holds, shown, onShow }: { address: string | null; stand: Stand; market: MarketView; slug: string; ticker: string; gets: string | null; holds: Holds; shown: boolean; onShow: () => void }) {
   const money = useMoney()
-  const [text, setText] = useState('')
-  const [bad, setBad] = useState<string | null>(null)
-  const field = useRef<HTMLInputElement>(null)
   const alerts = useAlertSwitch()
-  const paste = useSyncExternalStore(never, canRead, () => false) && text === ''
   // The box is drawn after the feed has loaded, too late for the browser to find it by itself.
   useEffect(() => {
     if (location.hash === '#qualify') document.getElementById('qualify')?.scrollIntoView({ block: 'start' })
   }, [])
-  const fromClipboard = async () => {
-    // Refused: the field is ready to paste into by hand.
-    const clip = await navigator.clipboard.readText().catch(() => null)
-    const found = clip && addressIn(clip)
-    if (found) return setMyWallet(found)
-    field.current?.focus()
-    if (clip != null) setBad('No Solana address on your clipboard. Copy yours from your wallet app first.')
-  }
   const example = IS_LIVE ? null : market.ranked().find(r => r.place === 1)?.holder.wallet
 
   if (!address) {
-    return (
-      <form
-        id="qualify"
-        className="scroll-mt-40 grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-line bg-deep px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
-        onSubmit={e => {
-          e.preventDefault()
-          const found = addressIn(text)
-          setBad(found ? null : 'That isn’t a Solana address. Copy it from your wallet app and paste it whole.')
-          if (found) setMyWallet(found)
-        }}
-      >
-        <label htmlFor="my-wallet" className="display text-xl font-semibold">
-          Do I qualify?
-        </label>
-        <div className="grid grid-cols-1 gap-1.5">
-          <div className="flex gap-2">
-            <input
-              id="my-wallet"
-              ref={field}
-              value={text}
-              onChange={e => {
-                setText(e.target.value)
-                setBad(null)
-              }}
-              placeholder="Wallet address"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-invalid={bad != null}
-              aria-describedby="my-wallet-note"
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-abyss px-3 font-mono text-base text-ink sm:text-sm placeholder:text-ink-3 focus:border-accent-text focus:outline-none"
-            />
-            <button type={paste ? 'button' : 'submit'} onClick={paste ? fromClipboard : undefined} className="min-h-11 min-w-24 rounded-lg bg-accent px-5 font-semibold text-white hover:bg-accent-2">
-              {paste ? 'Paste' : 'Check'}
-            </button>
-          </div>
-          <p id="my-wallet-note" role={bad ? 'alert' : undefined} className={`text-xs ${bad ? 'text-amber' : 'text-ink-3'}`}>
-            {bad ?? 'Only the public address. Nothing to connect or sign, and it stays in this browser.'}
-            {example && !bad && (
-              <button type="button" onClick={() => setMyWallet(example)} className="ml-2 text-accent-text hover:underline">
-                Try the demo wallet that’s first in line
-              </button>
-            )}
-          </p>
-        </div>
-      </form>
-    )
+    return <WalletForm id="qualify" label="Do I qualify?" example={example ? { wallet: example, text: 'Try the demo wallet that’s first in line' } : null} />
   }
 
   const nothing = noAnswer(stand, ticker)
@@ -163,14 +105,12 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
             {alerts.on ? 'Alerts on' : 'Alert me'}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            setMyWallet(null)
-            setText('')
-          }}
-          className={LINK}
-        >
+        {LAUNCHED && stand.holder && !nothing && !stand.holder.sold && !stand.holder.movedOut && stand.holder.balance >= market.rules.minBalance && (
+          <Link prefetch={false} href={`/t/${slug}/hands/${address}`} className={LINK}>
+            Never sold →
+          </Link>
+        )}
+        <button type="button" onClick={() => setMyWallet(null)} className={LINK}>
           Change
         </button>
       </span>
