@@ -64,7 +64,7 @@ export function RunGuide() {
         <JohnBack />
         <p>It’s only a game. It is free, and a score is worth exactly nothing by itself. While $WICK is past a $50k market cap, the week’s top three can win some SOL now and then, when the site says so and not otherwise. People look at the runs first and leave out what looks like a robot’s. A run started offline goes on the board but can’t win. A prize takes a public address and nothing else: never a wallet connection, a signature, a seed phrase or a key.</p>
         <p>The strip along the top is the real chart and pot, for something to look at. Nothing you do in a run changes either.</p>
-        <p>Your runs stay in your browser unless you put one on the board. Then the board keeps the name you typed, that run, and a scrambled code of your internet connection so nobody can flood it. A run that can win is kept key by key, for people to look at. That and an address left for a prize are never shown, and are deleted five weeks after the run.</p>
+        <p>Your runs stay in your browser unless you put one on the board. Then the board keeps the name it was saved under, that run, a random number your browser made up so that your next run is known to be yours, and a scrambled code of your internet connection so nobody can flood it. After the first, your better runs go up under the same name by themselves. A run that can win is kept key by key, for people to look at. That and an address left for a prize are never shown, and are deleted five weeks after the run.</p>
       </div>
     </div>
   )

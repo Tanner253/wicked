@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useMoney } from '@/components/site/Money'
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
@@ -21,7 +22,7 @@ export function useCap(): number | null {
 
 /** The end screen is a slip of cream paper, the page is dark. */
 const LOOKS = {
-  slip: { box: 'mt-3 border-t border-abyss/25 pt-3 text-sm', note: 'text-abyss/70', bad: 'font-semibold', field: 'run-name', put: 'run-put', link: 'run-plain' },
+  slip: { box: 'run-claim mt-3 border-t border-abyss/25 pt-3 text-sm', note: 'text-abyss/70', bad: 'font-semibold', field: 'run-name', put: 'run-put', link: 'run-plain' },
   page: {
     box: 'mt-5 max-w-2xl rounded-lg border border-line bg-deep px-4 py-3 text-sm',
     note: 'text-ink-3',
@@ -51,6 +52,7 @@ export function PrizeClaim({ on }: { on: keyof typeof LOOKS }) {
   const [kept, setKept] = useState('')
   const [busy, setBusy] = useState(false)
   const note = useId()
+  const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (open && board) loadPrize()
@@ -73,21 +75,29 @@ export function PrizeClaim({ on }: { on: keyof typeof LOOKS }) {
     setBusy(false)
     setBad(no?.error ?? '')
     if (no) return
-    setKept(address)
-    setText('')
-    setChanging(false)
+    flushSync(() => {
+      setKept(address)
+      setText('')
+      setChanging(false)
+    })
+    // The field is gone, and the keyboard with it: on to what it says now.
+    box.current?.querySelector<HTMLElement>('[role=status]')?.focus({ preventScroll: true })
+  }
+  const change = () => {
+    flushSync(() => setChanging(true))
+    box.current?.querySelector('input')?.focus()
   }
 
   return (
-    <div className={look.box} onPointerDown={e => e.stopPropagation()}>
+    <div ref={box} className={look.box} onPointerDown={e => e.stopPropagation()}>
       {!prize.can ? (
-        <p>Your run can’t win a prize: it wasn’t on a course from the site. That happens offline, or after a long pause.</p>
+        <p>Your run can’t win a prize: it wasn’t on a course from the site. That happens offline, after a long pause, or when it’s saved more than 20 minutes late.</p>
       ) : prize.left && !changing ? (
-        <p role="status" className="flex items-baseline justify-between gap-3">
+        <p role="status" tabIndex={-1} className="flex items-baseline justify-between gap-3">
           <span>
             Address saved{kept && <>: <b className="font-mono">{shortAddress(kept)}</b></>}. It isn’t shown on the board.
           </span>
-          <button type="button" onClick={() => setChanging(true)} className={look.link}>
+          <button type="button" onClick={change} className={look.link}>
             Change it
           </button>
         </p>

@@ -17,15 +17,21 @@ export interface Saved {
 }
 const NEW: Saved = { best: 0, candles: 0, runs: 0, muted: false, name: '', player: '', sent: null, away: false }
 
+/** What a browser that keeps nothing was asked to keep. It holds for this visit. */
+let held: Partial<Saved> = {}
+
 export function saved(): Saved {
+  let kept: Partial<Saved> = {}
   try {
-    return { ...NEW, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>) }
-  } catch {
-    return NEW
-  }
+    kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
+  } catch {}
+  return { ...NEW, ...kept, ...held }
 }
 export function save(change: Partial<Saved>) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...change }))
-  } catch {}
+    held = {}
+  } catch {
+    held = { ...held, ...change }
+  }
 }

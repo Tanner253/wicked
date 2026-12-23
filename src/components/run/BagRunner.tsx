@@ -5,6 +5,7 @@ import { courseAhead } from '@/game/post'
 import { rivalIn } from '@/game/rival'
 import { Blast, Reloading } from './Blast'
 import { Cover } from './Cover'
+import { SaveLater } from './PutUp'
 import { Corner, EndCard, Exit, HowTo, MainSite, Name, PauseCard, SOON, SoundCorner, holdPage, soon } from './screens'
 import { Ticker } from './Ticker'
 import { useRunner } from './useRunner'
@@ -67,9 +68,13 @@ export function BagRunner() {
   }
 
   const toBoard = useCallback(() => {
-    afterStep(() => document.getElementById('board')?.scrollIntoView({ block: 'start' }))
-    away()
-  }, [away])
+    afterStep(() => {
+      document.getElementById('board')?.scrollIntoView({ block: 'start' })
+      // The keyboard goes there too, and whoever listens hears the title.
+      document.getElementById('board-title')?.focus({ preventScroll: true })
+    })
+    setOut(leave())
+  }, [leave])
 
   // The button that said so has lost the keyboard to the game that didn't come.
   useEffect(() => {
@@ -114,6 +119,7 @@ export function BagRunner() {
                     It jammed. Press Run again.
                   </p>
                 )}
+                {!jammed && <SaveLater />}
                 {(beat > 0 || best > 0) && (
                   <p className="run-marks">
                     {beat > 0 && (

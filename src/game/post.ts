@@ -1,5 +1,5 @@
 import type { Board, Placed, Standing } from './entries'
-import { weekOf } from './entries'
+import { SHOWN, WEEK_MS, weekOf } from './entries'
 import { save, saved } from './memory'
 
 /** The page's side of the leaderboard: reading it, fetching courses for it, and sending a run in. */
@@ -13,6 +13,11 @@ export interface Sendable {
   /** Shows that the course came from the server. Without it the run can't win a prize, and that is all. */
   ticket?: string
 }
+
+/** How far this browser's clock is behind the server's, which counts the weeks. A ticket says when it was given out. */
+let behind = 0
+const now = () => Date.now() + behind
+const issued = (ticket: string) => Number(ticket.split('.')[1])
 
 /** Undefined until it has been asked for, null when there is none to be had. */
 let board: Board | null | undefined
@@ -36,10 +41,10 @@ export function watchBoard(f: () => void): () => void {
 export async function loadBoard() {
   try {
     const res = await fetch('/api/run')
-    show(res.ok ? ((await res.json()) as Board) : null)
-  } catch {
-    show(null)
-  }
+    if (res.ok) return show((await res.json()) as Board)
+  } catch {}
+  // The one that is there already is better than none.
+  show(board ?? null)
 }
 
 // ------------------------------------------------------------------- courses
@@ -71,7 +76,10 @@ async function askCourse(at: number) {
     const res = await fetch('/api/run/ticket', { method: 'POST', signal: AbortSignal.timeout(8_000) })
     if (!res.ok) return
     const { seed, ticket } = (await res.json()) as Course
-    if (Number.isInteger(seed) && seed >= 0 && seed < 2 ** 31 && typeof ticket === 'string') ahead = { seed, ticket, at }
+    if (Number.isInteger(seed) && seed >= 0 && seed < 2 ** 31 && typeof ticket === 'string') {
+      ahead = { seed, ticket, at }
+      behind = issued(ticket) - Date.now() || 0
+    }
   } catch {
     // Offline, most likely. The game picks its own course, as it always could.
   }
@@ -100,23 +108,95 @@ function playerId(): string {
 }
 
 /** Is it worth sending? Only somebody's best of the week can change anything. One without a ticket can't win, so it isn't in the way of one that can. */
-export function beatsWhatWasSent(score: number, ticket?: string, now = Date.now()): boolean {
+export function beatsWhatWasSent(score: number, ticket?: string): boolean {
   const { sent } = saved()
-  return !sent || sent.week !== weekOf(now) || score > (ticket ? (sent.ticketed ?? 0) : sent.score)
+  return !sent || sent.week !== weekOf(now()) || score > (ticket ? (sent.ticketed ?? 0) : sent.score)
 }
 
-export async function sendRun(name: string, score: number, run: Sendable): Promise<{ place: Placed } | { error: string }> {
+/** A run and what it scored. */
+export interface Scored {
+  score: number
+  run: Sendable
+}
+type Answer = { place: Placed; name: string } | { error: string }
+
+/** A ticket is good for the run and 20 minutes more (SPARE_S in tickets.ts). Some of them are for saving it. */
+const CAN_WIN_MS = 15 * 60_000
+type Ended = Scored & { at: number; seconds: number }
+/** Of this week's runs that aren't on the board: the best one, and the best of those that can still win. Whoever runs again without saving can do it later. */
+let unsent: Ended[] = []
+/** On their way to the server right now, and under which name. */
+const underway = new Set<Sendable>()
+let under = ''
+/** The last run of somebody who is on the board, on its way there by itself. */
+let going: { run: Sendable; answer: Promise<Answer> } | null = null
+
+/** The name this browser is on the board with, or is about to be. */
+export const nameNow = () => saved().name || under
+const thisWeek = (r: Ended) => weekOf(r.at) === weekOf(now())
+const canWin = ({ run, seconds }: Ended) => !!run.ticket && now() - issued(run.ticket) - seconds * 1000 < CAN_WIN_MS
+const best = (of: Ended[]) => of.reduce<Ended | null>((a, b) => (a && a.score > b.score ? a : b), null)
+
+/** A run is over, whether or not anybody gets to see its end card. */
+export function runOver(score: number, run: Sendable, seconds: number) {
+  const all = [...unsent, { score, run, seconds, at: now() }].filter(r => r.score > 0 && thisWeek(r))
+  const two = [best(all.filter(canWin)), best(all)]
+  unsent = two.filter((r, i): r is Ended => !!r && two.indexOf(r) === i)
+  // Somebody who is on the board stays on it. A run that would change nothing isn't sent.
+  const name = nameNow()
+  const runs = name ? notSaved() : []
+  going = runs.length ? { run, answer: sendAll(name, runs) } : null
+  tell()
+}
+/** The answer about that run, if it is on its way or has been. */
+export const onItsWay = (run: Sendable) => (going?.run === run ? going.answer : null)
+
+/** The runs that would change something on the board and aren't on their way there, the best one last. */
+export const notSaved = (): Scored[] => unsent.filter(r => thisWeek(r) && !underway.has(r.run) && beatsWhatWasSent(r.score, r.run.ticket))
+/** What the best of them scored. */
+export const couldSave = (): number => notSaved().at(-1)?.score ?? 0
+
+/** One after the other: what is said about the last one is the answer. */
+export async function sendAll(name: string, runs: Scored[]): Promise<Answer> {
+  let answer: Answer = { error: '' }
+  for (const { run } of runs) underway.add(run)
+  under = name
+  for (const { score, run } of runs) {
+    answer = await sendRun(name, score, run)
+    underway.delete(run)
+  }
+  if (!underway.size) under = ''
+  tell()
+  return answer
+}
+
+/** Where that score would stand this week, if the board that was last read shows as much. */
+export function wouldStand(score: number): number | null {
+  if (!board) return null
+  const above = board.week.filter(e => e.score >= score).length
+  return above < SHOWN ? above + 1 : null
+}
+
+/** What the server says to a run that doesn't add up, is too long, or is from an older game. */
+const NEVER = new Set([409, 413, 422])
+
+export async function sendRun(name: string, score: number, run: Sendable): Promise<Answer> {
   try {
     const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, player: playerId(), ...run }) })
-    const answer = (await res.json()) as { place: Placed; prize?: Standing | null; board: Board } | { error: string }
-    if ('error' in answer) return answer
-    const week = weekOf(Date.now())
+    const answer = (await res.json()) as { place: Placed; prize?: Standing | null; held?: boolean; of?: string; board: Board } | { error: string }
+    if ('error' in answer) {
+      // Not this run, today or ever. The next ones aren't to wait behind it.
+      if (NEVER.has(res.status)) unsent = unsent.filter(r => r.run !== run)
+      return answer
+    }
+    const week = answer.of ?? weekOf(now())
     const { sent } = saved()
     const before = sent?.week === week ? sent : { score: 0, ticketed: undefined }
-    save({ name, sent: { week, score: Math.max(score, before.score), ticketed: run.ticket ? Math.max(score, before.ticketed ?? 0) : before.ticketed } })
+    save({ name, sent: { week, score: Math.max(score, before.score), ticketed: answer.held ? Math.max(score, before.ticketed ?? 0) : before.ticketed } })
+    unsent = unsent.filter(r => r.run !== run)
     prize = answer.prize ?? null
     show(answer.board)
-    return { place: answer.place }
+    return { place: answer.place, name }
   } catch {
     return { error: 'No connection. The run is still yours.' }
   }
@@ -140,7 +220,8 @@ async function askPrize(address?: string): Promise<{ error: string } | null> {
 /** Asks where this browser's run stands for a prize, if it sent one this week. The board can't tell: runs that can't win are on it too. */
 export function loadPrize() {
   const { player, sent } = saved()
-  if (prize !== undefined || !player || sent?.week !== weekOf(Date.now())) return
+  // A clock that is wrong may take this week for the one next to it. Asking says which it is.
+  if (prize !== undefined || !player || !sent || ![-WEEK_MS, 0, WEEK_MS].some(ms => sent.week === weekOf(now() + ms))) return
   // Once is enough.
   prize = null
   void askPrize()

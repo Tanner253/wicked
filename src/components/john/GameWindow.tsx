@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Blast, Reloading } from '@/components/run/Blast'
 import { Cover } from '@/components/run/Cover'
+import { SaveLater } from '@/components/run/PutUp'
 import { Corner, EndCard, Exit, MainSite, Name, PauseCard, SOON, SoundCorner, holdPage, soon } from '@/components/run/screens'
 import { Ticker } from '@/components/run/Ticker'
 import { useRunner } from '@/components/run/useRunner'
@@ -219,6 +220,7 @@ export default function GameWindow({ open, page, covered, life, onClose, onWaits
                   </p>
                 )
               )}
+              <SaveLater />
             </div>
             <p className="jw-how">
               <span className="run-keys">

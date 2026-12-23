@@ -443,7 +443,7 @@ describe('which runs are worth sending', () => {
     vi.resetModules()
     const kept = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
-    vi.stubGlobal('fetch', async () => Response.json({ place: { week: 1, ever: 1 }, prize: null, board: { week: [], ever: [] } }))
+    vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => Response.json({ place: { week: 1, ever: 1 }, prize: null, held: 'ticket' in JSON.parse(body), board: { week: [], ever: [] } }))
     const { beatsWhatWasSent, sendRun } = await import('./post')
     const run = { rules: RULES, seed: 1, lesson: false, keys: '' }
     expect(beatsWhatWasSent(1)).toBe(true)

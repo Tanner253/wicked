@@ -26,8 +26,8 @@ const WANTED = 'a[href], button, input, textarea, select, summary, label, [role=
 const SCENERY = 'svg, canvas, video'
 /** From this wide on a drawing is a chart, and not an icon. */
 const CHART_PX = 220
-/** An amount, a time, a percentage: a few characters with a figure among them. Half of one is worse than none. */
-const AMOUNT = /^(?=.*\d).{1,18}$/
+/** An amount, a time, a label: so few characters that half of them say nothing, or something else. */
+const SHORT = /^.{1,18}$/
 /** Where in the bubble it feels for what lies under it: all round its edge, near enough together for a line of small print, and inside. */
 const FEELERS = [[0.5, 0.5], ...[[12, 0.46], [4, 0.25]].flatMap(([n, r]) => Array.from({ length: n }, (_, i) => [0.5 + r * Math.cos((i / n) * 2 * Math.PI), 0.5 + r * Math.sin((i / n) * 2 * Math.PI)]))]
 /** What may have an edge that a man can sit on. */
@@ -366,12 +366,13 @@ export class Life {
       for (const hit of document.elementsFromPoint(box.left + w * u, box.top + h * v)) {
         if (this.parts.nook.contains(hit)) continue
         const wanted = hit.closest(WANTED)
-        if (!wanted && hit.childElementCount < 3 && hit.clientHeight < 90 && AMOUNT.test(hit.textContent?.trim() ?? '')) {
+        // Also in a row that can be pressed: the row has other places for that, the amount in it hasn't.
+        if (hit.childElementCount < 3 && hit.clientHeight < 90 && SHORT.test(hit.textContent?.trim() ?? '')) {
           const words = document.createRange()
           words.selectNodeContents(hit)
           const r = words.getBoundingClientRect()
           if (r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom) edge = Math.max(edge ?? 0, r.right)
-          continue
+          if (!wanted) continue
         }
         const on = wanted ?? hit.closest(SCENERY)
         if (!on || seen.has(on)) continue

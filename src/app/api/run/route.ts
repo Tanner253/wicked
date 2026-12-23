@@ -1,6 +1,7 @@
 import { connection } from 'next/server'
 import { claim, enter, openBoard, readBoard } from '@/game/board'
-import { cleanName } from '@/game/names'
+import { cleanName, whyNot } from '@/game/names'
+import { weekOf } from '@/game/entries'
 import { pack, replay, unpack } from '@/game/tape'
 import { checkTicket, nameOfRun, ticketSecret, waitedFor } from '@/game/tickets'
 import { RULES } from '@/game/tune'
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
   if ('no' in sent) return sent.no
   const { player, seed, lesson, keys, rules, ticket } = sent.body
   const name = cleanName(sent.body.name)
-  if (!name) return refuse(400, 'Pick another name: 2 to 14 plain letters or numbers.')
+  if (!name) return refuse(400, whyNot(sent.body.name) ?? 'Pick another name.')
   if (!isPlayer(player) || typeof keys !== 'string' || !Number.isInteger(seed) || (seed as number) < 0 || (seed as number) >= 2 ** 31 || typeof lesson !== 'boolean') return refuse(400, 'That isn’t a run.')
   if (rules !== RULES) return refuse(409, 'The game has changed since. Reload the page for the new one.')
 
@@ -56,7 +57,8 @@ export async function POST(req: Request) {
     const place = await enter(store, player, { name, score: Math.round(run.score), candles: run.candles, streak: run.best, at: now }, from, proof)
     if (!place) return refuse(429, 'Enough names have come from your internet connection this week.')
     const prize = await claim(store, player, null, now)
-    return Response.json({ place, prize, board: await readBoard(store, now) }, { headers: noStore })
+    // The page has to know which of its runs can win, and in which week this one was counted: its own clock may be wrong.
+    return Response.json({ place, prize, held: word === 'held', of: weekOf(now), board: await readBoard(store, now) }, { headers: noStore })
   } catch {
     return refuse(503, OFF)
   }

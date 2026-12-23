@@ -56,7 +56,7 @@ export function ScoreBoard() {
 
   return (
     <section ref={place} id="board" aria-labelledby="board-title" className="mt-14 scroll-mt-48 sm:scroll-mt-36">
-      <h2 id="board-title" className="display text-3xl font-semibold sm:text-4xl">
+      <h2 id="board-title" tabIndex={-1} className="display outline-none text-3xl font-semibold sm:text-4xl">
         Bagholders of the week
       </h2>
       {board === null ? (
@@ -66,7 +66,7 @@ export function ScoreBoard() {
           <PrizeLine />
           <PrizeClaim on="page" />
           <div className="mt-5 grid min-h-56 gap-10 md:grid-cols-2 md:gap-8">
-            <Column title="This week" entries={board?.week ?? []} empty={board ? 'Nobody yet. It starts again every Monday.' : 'Looking them up.'} />
+            <Column title="This week" entries={board?.week ?? []} empty={board ? 'Nobody yet. The first run saved leads it. It starts again every Monday.' : 'Looking them up.'} />
             <Column title="All time" entries={board?.ever ?? []} empty={board ? 'Nobody yet.' : 'Looking them up.'} />
           </div>
         </>

@@ -192,6 +192,9 @@
 .jw .jw-begin > .run-go { width: auto; min-width: 168px; min-height: 56px; margin: 0; }
 .jw .jw-begin > .run-jam { width: auto; margin: 0; }
 .jw-best { padding: 5px 9px 6px; background: var(--color-abyss); color: var(--color-ink-2); font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25; }
+/* A score that can still be saved says it too. */
+.jw-begin:has(.run-later) .jw-best { display: none; }
+.jw-begin > .run-later { flex: 1; margin: 0; }
 .jw-best b { display: block; color: var(--color-amber); font-size: 0.9375rem; }
 .jw-how { position: relative; z-index: 1; grid-area: 5 / 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 4px 0 14px; border-top: 2px solid #34343a; background: var(--color-abyss); color: var(--color-ink-2); font-size: 0.75rem; white-space: nowrap; }
 .jw-how kbd { margin-left: 4px; padding: 1px 5px 2px; border-radius: 2px; background: var(--color-ink); color: var(--color-abyss); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; }
@@ -230,13 +233,15 @@
 .jw .run-stage:not(.full) .run-facts div:last-child dd { width: min-content; }
 .jw .run-stage:not(.full) .run-fuse { margin-top: 6px; }
 .jw .run-stage:not(.full) .run-sign { margin-top: 7px; padding-top: 8px; }
+/* On a low screen the buttons matter more than how the fuse went. */
+@media (max-height: 640px) { .jw .run-stage:not(.full) .run-fuse { display: none; } }
 .jw .run-stage:not(.full) .run-acts { margin-top: 10px; }
 .jw .run-stage:not(.full) .run-again { min-height: 48px; }
 /* A phone on its side: the score on the left, what to do about it on the right. */
 @media (max-height: 480px) {
   .jw .run-stage:not(.full) .run-end { display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; column-gap: 24px; bottom: 10px; padding: 11px 14px 14px; animation: none; }
   .jw .run-stage:not(.full) .run-got { font-size: 2.2rem; }
-  .jw .run-stage:not(.full) .run-end > figure { margin-top: 0; grid-row: span 2; }
+  .jw .run-stage:not(.full) .run-sign { grid-row: span 3; margin-top: 0; padding-top: 0; border: 0; }
 }
 @keyframes jw-slap {
   from { transform: translateY(110%); }

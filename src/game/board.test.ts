@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { MemoryStore, enter, readBoard } from './board'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryStore, enter, prizeBoard, readBoard } from './board'
 import { weekOf, type Entry } from './entries'
-import { cleanName } from './names'
+import { anyName, cleanName, whyNot } from './names'
 
 const day = 86_400_000
 const monday = Date.UTC(2026, 11, 21)
@@ -30,6 +30,22 @@ describe('the leaderboard', () => {
     expect(await enter(store, 'one more', run(99), 'x')).toBeNull()
     expect(await enter(store, 'p3', run(99), 'x')).not.toBeNull()
     expect(await enter(store, 'one more', run(99), 'elsewhere')).not.toBeNull()
+    // Next week there is room again, also for the board of all time.
+    expect(await enter(store, 'another', run(99, 'Bag', monday + 7 * day), 'x')).not.toBeNull()
+  })
+
+  it('puts whoever was first ahead among equals, and says so', async () => {
+    const store = new MemoryStore()
+    await enter(store, 'a', run(500, 'Ann'), 'x')
+    expect(await enter(store, 'b', run(500, 'Ben', monday + 1), 'y')).toEqual({ week: 2, ever: 2 })
+  })
+
+  it('has one name for a player everywhere', async () => {
+    const store = new MemoryStore()
+    const proof = { rules: 3, seed: 1, lesson: false, keys: '', waited: 0 }
+    for (let i = 0; i < 12; i++) await enter(store, `p${i}`, run(1_000 + i, `P${i}`), `${i}`, proof)
+    await enter(store, 'p11', run(5, 'Bob'), '11')
+    expect((await store.best(prizeBoard(monday), 1))[0]).toMatchObject({ name: 'Bob', score: 1_011, proof })
   })
 
   it('counts weeks from Monday', () => {
@@ -46,7 +62,199 @@ describe('names', () => {
   })
 
   it('are nothing anybody would mind reading', () => {
-    for (const bad of ['Adm1n', 'j33t', 'wicked support', 'N1GGER', 'f a g', 'Off1cial', 'sh1t']) expect(cleanName(bad), bad).toBeNull()
-    for (const fine of ['Jetpack', 'Jet Li fan', 'Cocoon', 'Grape', 'Spicy', 'Scunthorpe'.slice(0, 4)]) expect(cleanName(fine), fine).toBe(fine === 'Jet Li fan' ? null : fine)
+    for (const bad of ['Adm1n', 'j33t', 'Jeeets', 'j e e t', 'wicked support', 'N1GGER', 'f a g', 'Off1cial', 'sh1t', 'coon', 'c00ns', 'Cock', 'jeet420', 'anon 1488', 's h i t', 'fu_ck', 'sh_it', 'hit.ler', 'na_zi', 'je_et', 'ni gger', 'x fu.cker']) expect(cleanName(bad), bad).toBeNull()
+    for (const fine of ['Jetpack', 'Jet Li fan', 'Jett', 'Let him cook', 'Nigeria', 'Cash it', 'Torpedo 7', 'Push it', 'Chin Kong', 'Nazir', 'Yoshitaka', 'Hannigan', 'Badminton', 'Yamashita', 'anon 1945', 'Cocoon', 'Grape', 'Spicy', 'Scunthorpe'.slice(0, 4)]) expect(cleanName(fine), fine).toBe(fine)
+  })
+
+  it('that are refused hear why', () => {
+    expect(whyNot('x')).toMatch(/too short/)
+    expect(whyNot('...')).toMatch(/too short/)
+    expect(whyNot('fifteen letters')).toMatch(/too long/)
+    expect(whyNot('héllo')).toMatch(/plain letters/)
+    expect(whyNot('moon 🚀')).toMatch(/emoji/)
+    expect(whyNot('Adm1n')).toMatch(/that word/)
+    expect(whyNot('Diamond Dan')).toBeNull()
+    for (let i = 0; i < 3_000; i++) expect(whyNot(anyName())).toBeNull()
+  })
+})
+
+describe('a run that was not saved', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  const minute = 60_000
+  const run = (keys: string, ticket?: string, seed = 1) => ({ rules: 3, seed, lesson: false, keys, ticket })
+  /** A browser with a server behind it that takes everything, and says that tickets are good for 20 minutes. */
+  async function page({ storage = true } = {}) {
+    vi.resetModules()
+    vi.useFakeTimers({ toFake: ['Date'], now: monday + day })
+    const kept = new Map<string, string>()
+    const no = () => {
+      throw new Error('blocked')
+    }
+    vi.stubGlobal('localStorage', storage ? { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) } : { getItem: no, setItem: no })
+    const at: { online: boolean; wait?: Promise<void> } = { online: true }
+    const sent: { keys: string; player: string; name: string }[] = []
+    vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
+      if (!at.online) throw new Error('offline')
+      await at.wait
+      const { keys, player, name, ticket } = JSON.parse(body)
+      sent.push({ keys, player, name })
+      if (keys === 'broken') return Response.json({ error: 'That run doesn’t add up.' }, { status: 422 })
+      return Response.json({ place: { week: 1, ever: 1 }, prize: null, held: !!ticket && Date.now() - Number(ticket.split('.')[1]) - minute < 20 * minute, of: weekOf(Date.now()), board: { week: [{ name: 'a', score: 900 }, { name: 'b', score: 500 }], ever: [] } })
+    })
+    const post = await import('./post')
+    /** A run of a minute that ends now, on a course that was fetched when it began, or that long before. */
+    const over = (score: number, keys: string, ticket: boolean | number = true) => {
+      const r = run(keys, ticket === false ? undefined : `${score}.${Date.now() - minute - (ticket === true ? 0 : ticket)}.x.y`, score)
+      post.runOver(score, r, 60)
+      return r
+    }
+    return { ...post, over, sent, at, keys: () => post.notSaved().map(r => r.run.keys), wait: (ms: number) => vi.setSystemTime(Date.now() + ms) }
+  }
+
+  it('can be saved after the next one, if it was better', async () => {
+    const { over, keys, sendAll, notSaved, couldSave, sent } = await page()
+    over(700, 'good')
+    over(200, 'poor')
+    expect(keys()).toEqual(['good'])
+    expect(couldSave()).toBe(700)
+    expect(await sendAll('Dan', notSaved())).toEqual({ place: { week: 1, ever: 1 }, name: 'Dan' })
+    expect(sent.map(s => s.keys)).toEqual(['good'])
+    expect([keys(), couldSave()]).toEqual([[], 0])
+  })
+
+  it('is not mistaken for another one without a single press', async () => {
+    const { over, notSaved } = await page()
+    over(700, '')
+    over(200, '')
+    expect(notSaved().map(r => r.score)).toEqual([700])
+  })
+
+  it('goes up by itself for somebody who is on the board, with the ones that did not get through', async () => {
+    const { over, onItsWay, sendAll, notSaved, sent, at, keys } = await page()
+    over(300, 'first')
+    await sendAll('Dan', notSaved())
+    at.online = false
+    const lost = over(800, 'lost')
+    expect(await onItsWay(lost)).toHaveProperty('error')
+    at.online = true
+    const next = over(100, 'next')
+    expect(await onItsWay(next)).toHaveProperty('place')
+    expect(sent.map(s => s.keys)).toEqual(['first', 'lost'])
+    // One that changes nothing isn't sent.
+    expect(onItsWay(over(50, 'worse'))).toBeNull()
+    expect(keys()).toEqual([])
+  })
+
+  it('that is too old to win does not stand in the way of one that can', async () => {
+    const { over, sendAll, notSaved, sent, wait } = await page()
+    over(5_000, 'old')
+    wait(25 * minute)
+    over(3_000, 'young')
+    await sendAll('Dan', notSaved())
+    expect(sent.map(s => s.keys)).toEqual(['young', 'old'])
+    // It could win, and only the old one was better.
+    over(4_500, 'later')
+    await Promise.resolve()
+    expect(sent.at(-1)?.keys).toBe('later')
+  })
+
+  it('does not push out one that can win, when it cannot itself', async () => {
+    const { over, keys } = await page()
+    over(4_000, 'can win')
+    over(5_000, 'no ticket', false)
+    expect(keys()).toEqual(['can win', 'no ticket'])
+  })
+
+  it('that waited too long before it began does not push out a fresh one either', async () => {
+    const { over, keys } = await page()
+    over(5_000, 'long pause', 21 * minute)
+    over(3_000, 'fresh')
+    expect(keys()).toEqual(['fresh', 'long pause'])
+  })
+
+  it('that the server will never take is in nobody’s way', async () => {
+    const { over, onItsWay, sendAll, notSaved, sent, couldSave } = await page()
+    over(300, 'first')
+    await sendAll('Dan', notSaved())
+    expect(await onItsWay(over(9_000, 'broken'))).toHaveProperty('error')
+    expect(couldSave()).toBe(0)
+    expect(await onItsWay(over(3_000, 'fine'))).toHaveProperty('place')
+    expect(sent.map(s => s.keys)).toEqual(['first', 'broken', 'fine'])
+  })
+
+  it('is still offered to somebody who has a name, once it is not on its way any more', async () => {
+    const { over, onItsWay, sendAll, notSaved, couldSave, at } = await page()
+    over(300, 'first')
+    await sendAll('Dan', notSaved())
+    at.online = false
+    const lost = over(800, 'lost')
+    expect(couldSave()).toBe(0)
+    await onItsWay(lost)
+    expect(couldSave()).toBe(800)
+  })
+
+  it('goes by itself too while the first one is still on its way', async () => {
+    const { over, onItsWay, sendAll, notSaved, nameNow, sent, at } = await page()
+    over(300, 'first')
+    let go = () => {}
+    at.wait = new Promise(done => (go = done))
+    const first = sendAll('Dan', notSaved())
+    const better = onItsWay(over(800, 'better'))
+    expect(nameNow()).toBe('Dan')
+    go()
+    expect(await first).toHaveProperty('place')
+    expect(await better).toHaveProperty('place')
+    expect(sent.map(s => s.keys)).toEqual(['first', 'better'])
+    expect(new Set(sent.map(s => s.player)).size).toBe(1)
+  })
+
+  it('last week stays in last week', async () => {
+    const { over, keys, wait } = await page()
+    over(900, 'last week')
+    wait(7 * day)
+    expect(keys()).toEqual([])
+    over(100, 'this week')
+    expect(keys()).toEqual(['this week'])
+  })
+
+  it('is counted in the server’s week, whatever the clock here says', async () => {
+    const { over, keys, courseAhead, takeCourse, sendAll, notSaved, beatsWhatWasSent, at } = await page()
+    // An hour into the server's Monday it is still Sunday evening here.
+    vi.setSystemTime(monday + 7 * day - 2 * 60 * minute)
+    const server = monday + 7 * day + 60 * minute
+    const answers = vi.fn(async (url: string) =>
+      url.endsWith('ticket') ? Response.json({ seed: 1, ticket: `1.${server}.x.y` }) : Response.json({ place: { week: 1, ever: 1 }, prize: null, held: true, of: weekOf(server), board: { week: [], ever: [] } }),
+    )
+    vi.stubGlobal('fetch', answers)
+    courseAhead()
+    await vi.waitFor(() => expect(takeCourse()).not.toBeNull())
+    over(700, 'good', false)
+    await sendAll('Dan', notSaved())
+    expect([beatsWhatWasSent(600), beatsWhatWasSent(800)]).toEqual([false, true])
+    expect([keys(), at.online]).toEqual([[], true])
+  })
+
+  it('has one owner, even in a browser that keeps nothing', async () => {
+    const { over, sendAll, notSaved, sent } = await page({ storage: false })
+    over(700, 'good')
+    expect(await sendAll('Dan', notSaved())).toHaveProperty('name', 'Dan')
+    over(900, 'better')
+    await Promise.resolve()
+    expect(sent.map(s => s.name)).toEqual(['Dan', 'Dan'])
+    expect(new Set(sent.map(s => s.player)).size).toBe(1)
+  })
+
+  it('hears where it would stand, and nothing when nobody knows', async () => {
+    const { sendRun, wouldStand, loadBoard, boardNow, at } = await page()
+    expect(wouldStand(700)).toBeNull()
+    await sendRun('Dan', 1, run('any'))
+    expect([wouldStand(901), wouldStand(700), wouldStand(500), wouldStand(10)]).toEqual([1, 2, 3, 3])
+    // A board that was read before outlasts a bad connection.
+    at.online = false
+    await loadBoard()
+    expect(boardNow()?.week).toHaveLength(2)
   })
 })

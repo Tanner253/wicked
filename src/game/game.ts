@@ -30,8 +30,9 @@ export interface Ending {
   chart: Bar[]
   /** What goes on the picture of it. */
   picture: Shared
-  /** The run itself, for the leaderboard to play again. */
+  /** The run itself, for the leaderboard to play again, and how long it was. */
   run: Sendable
+  seconds: number
 }
 
 /** Where the fuse stood at the start and end of a stretch, and its extremes. 1 is a whole fuse. */
@@ -69,6 +70,8 @@ const SWIPE_PX = 14
 const DECIDE_MS = 42
 /** Long enough that a last frantic press doesn't skip the ending. */
 const AGAIN_S = 0.45
+/** The end card is there at least this long before a press can take it away again. */
+const CARD_MS = 700
 const ENDING_S = 1.15
 
 export class Game {
@@ -93,8 +96,7 @@ export class Game {
   private wake = 1
   private over = 0
   private told = false
-  /** From then on a press starts the next run. */
-  private again = AGAIN_S
+  private toldAt = 0
   /** How many candles there are to beat, until they are beaten. */
   private mark = 0
   private trail: number[] = []
@@ -164,7 +166,6 @@ export class Game {
     this.before = { x: this.run.x, y: this.run.y }
     this.left = this.freeze = this.over = 0
     this.told = false
-    this.again = AGAIN_S
     this.trail = [1]
     this.heard = this.maker.course.phases[0].id
     this.wake = 1
@@ -262,7 +263,7 @@ export class Game {
     const ath = run.score > old.best
     save({ best: Math.max(old.best, run.score), candles: Math.max(old.candles, run.candles), runs: old.runs + 1 })
     this.told = true
-    this.again = this.over + AGAIN_S
+    this.toldAt = performance.now()
     this.to('over')
     this.listener.ending({
       score: run.score,
@@ -276,6 +277,7 @@ export class Game {
       chart: chartOf([...this.trail, 0]),
       picture: { score: run.score, candles: run.candles, streak: run.best, fuse: [1, ...chartOf([...this.trail, 0], 25).map(b => b.close)] },
       run: { ...this.course, rules: T.RULES, keys: pack(this.recorder.keys), ticket: this.ticket },
+      seconds: run.t,
     })
   }
 
@@ -290,7 +292,7 @@ export class Game {
   private press(kind: 'jump' | 'down' | 'fire') {
     if (this.stage === 'pause') return this.resume()
     if (this.run.mode === 'dead' && !this.bot) {
-      if (this.over < this.again || kind !== 'jump') return
+      if (kind !== 'jump' || (this.told ? performance.now() - this.toldAt < CARD_MS : this.over < AGAIN_S)) return
       // In a hurry: straight to the end card. No run is dropped before it has been counted.
       if (this.told) this.start()
       else this.end()
@@ -308,6 +310,8 @@ export class Game {
     if (this.den && !this.den.contains(on)) return
     // Somebody typing a name isn't jumping.
     if (this.stage === 'show' || this.behind || on?.closest('input')) return
+    // On the end card the keys are the card's: they scroll it, and its button starts the next run.
+    if (this.stage === 'over' && on?.closest('.run-end')) return
     // Escape is the page's: it leaves the game.
     if (e.code === 'KeyP') {
       if (e.repeat) return

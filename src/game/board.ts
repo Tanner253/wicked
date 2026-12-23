@@ -13,7 +13,7 @@ import { PLACES } from './prizes'
  * kept in memory, and gone with the server.
  */
 
-/** New names from one connection, a week. */
+/** New names from one connection, a week. The board of all time has no weeks, and nobody gets onto it without the week's. */
 const PER_CONNECTION = 20
 
 /** The run itself, for people to look at again. Only a run that can win a prize has one. */
@@ -38,6 +38,8 @@ export interface Store {
   put(board: string, player: string, entry: Entry, from: string, until?: Date, proof?: Proof): Promise<number | null>
   /** Where the player's best stands, in the order the board shows. */
   find(board: string, player: string): Promise<Standing | null>
+  /** The player's run on that board, if there is one, goes by another name. */
+  rename(board: string, player: string, name: string): Promise<void>
   /** Where a prize for that player would go. It stays when a better run takes the place of this one. */
   leave(board: string, player: string, address: string): Promise<void>
   /** The best runs with their addresses and tapes: for winners.ts, and never for a public answer. */
@@ -59,13 +61,18 @@ export class MemoryStore implements Store {
     return this.on(board).slice(0, SHOWN).map(shown)
   }
 
-  async put(board: string, player: string, entry: Entry, from: string, _until?: Date, proof?: Proof) {
+  async put(board: string, player: string, entry: Entry, from: string, until?: Date, proof?: Proof) {
     const id = `${board}:${player}`
     const old = this.docs.get(id)
-    if (!old && this.on(board).filter(d => d.from === from).length >= PER_CONNECTION) return null
+    if (until && !old && this.on(board).filter(d => d.from === from).length >= PER_CONNECTION) return null
     const best = old && old.score >= entry.score ? { ...old, name: entry.name } : { ...old, ...entry, _id: id, board, from, proof }
     this.docs.set(id, best)
-    return 1 + this.on(board).filter(d => d.score > best.score).length
+    return 1 + this.on(board).findIndex(d => d._id === id)
+  }
+
+  async rename(board: string, player: string, name: string) {
+    const doc = this.docs.get(`${board}:${player}`)
+    if (doc) doc.name = name
   }
 
   async find(board: string, player: string) {
@@ -115,15 +122,19 @@ export class MongoStore implements Store {
   async put(board: string, player: string, entry: Entry, from: string, until?: Date, proof?: Proof) {
     const _id = `${board}:${player}`
     const old = await this.docs.findOne({ _id })
-    if (!old && (await this.docs.countDocuments({ board, from }, { limit: PER_CONNECTION })) >= PER_CONNECTION) return null
+    if (until && !old && (await this.docs.countDocuments({ board, from }, { limit: PER_CONNECTION })) >= PER_CONNECTION) return null
     const better = () => this.docs.updateOne({ _id, score: { $lt: entry.score } }, { $set: { ...entry, board, from, ...(until && { until }), ...(proof && { proof }) } }, { upsert: true })
     // When what is there is better, the upsert runs into it: only the name is new.
     await better().catch(async err => {
       if (!(err instanceof MongoServerError) || err.code !== DUPLICATE) throw err
       await better().catch(() => this.docs.updateOne({ _id }, { $set: { name: entry.name } }))
     })
-    const best = (await this.docs.findOne({ _id }))?.score ?? entry.score
-    return 1 + (await this.docs.countDocuments({ board, score: { $gt: best } }))
+    // Among equals the first one leads, as on the board.
+    return (await this.find(board, player))?.place ?? 1
+  }
+
+  async rename(board: string, player: string, name: string) {
+    await this.docs.updateOne({ _id: `${board}:${player}` }, { $set: { name } })
   }
 
   async find(board: string, player: string) {
@@ -206,8 +217,9 @@ export async function enter(store: Store, player: string, entry: Entry, from: st
   const week = await store.put(weekOf(entry.at), player, entry, from, until)
   const ever = week === null ? null : await store.put('ever', player, entry, from)
   if (week === null || ever === null) return null
+  const board = prizeBoard(entry.at)
+  await store.rename(board, player, entry.name)
   if (proof) {
-    const board = prizeBoard(entry.at)
     const first = await store.top(board)
     // Places only ever get worse. A run that isn't among the first now never will be, so its tape isn't worth the room.
     if (first.length < SHOWN || entry.score > first[SHOWN - 1].score) await store.put(board, player, entry, from, until, proof)

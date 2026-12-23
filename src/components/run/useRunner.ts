@@ -5,11 +5,14 @@ import { flushSync } from 'react-dom'
 import { openEar } from '@/game/ear'
 import type { Ending, Game, Stage } from '@/game/game'
 import { save, saved } from '@/game/memory'
+import { runOver } from '@/game/post'
 import { GROW_MS, TEAR_MS, aim, type Shot } from './Blast'
 import { load, painted, wait } from './screens'
 
 /** Long enough that a last frantic press doesn't skip the end card. */
 const AGAIN_MS = 450
+/** The keys are hit faster than fingers find a button: they get it a little later. */
+const CARD_MS = 700
 
 /** The parts of the page the game is played in. */
 interface Parts {
@@ -117,7 +120,13 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
 
   useEffect(() => {
     // Whoever is typing somewhere else on the page by now keeps the keyboard.
-    if (ending && !game.current?.away) again.current?.focus({ preventScroll: true })
+    if (!ending) return
+    // Not at once: the last jumps of a run would press it. Nor out of the hands of somebody who is already on the card.
+    const later = setTimeout(() => {
+      const card = again.current?.closest('.run-end')
+      if (!game.current?.away && !card?.contains(document.activeElement)) again.current?.focus({ preventScroll: true })
+    }, CARD_MS)
+    return () => clearTimeout(later)
   }, [ending])
 
   /** The first press makes the game, with a way to be heard that was opened inside the press. */
@@ -134,6 +143,7 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
           },
           ending: e => {
             ended.current = performance.now()
+            runOver(e.score, e.run, e.seconds)
             setEnding(e)
             setBest(e.best)
           },
@@ -246,6 +256,9 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
   const hands = {
     onPointerDown: (e: PointerEvent) => {
       if (!game.current || game.current.stage === 'show') return
+      // Beside a field that is being typed in, a tap puts the keyboard away. It doesn't throw the run away.
+      const typing = document.activeElement
+      if (typing instanceof HTMLInputElement && e.currentTarget.contains(typing)) return typing.blur()
       // In a small window a finger or a mouse is soon let go of outside it.
       if (den) e.currentTarget.setPointerCapture(e.pointerId)
       if (e.button === 0 || e.button === 2) game.current?.pointerDown(e.pointerId, ...at(e), e.pointerType === 'mouse', e.button === 2)

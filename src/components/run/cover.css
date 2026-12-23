@@ -87,6 +87,14 @@
   text-shadow: var(--rim);
 }
 .run-marks b { color: var(--color-amber); font-size: 1rem; }
+/* Left the end card without saving: the score is still to be had. */
+.run-later { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.9375rem; line-height: 1.25; }
+.run-later > * { padding: 0 12px; background: var(--color-abyss); }
+.run-later span { padding-block: 7px; color: var(--color-ink-2); outline: 0; }
+.run-later span:empty { padding: 0; }
+.run-later button { min-height: 44px; color: var(--color-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 5px; text-align: left; }
+.run-later button:hover { text-decoration-thickness: 2px; }
+.run-later button[aria-disabled] { color: var(--color-ink-2); text-decoration: none; }
 .run-jam { position: relative; z-index: 1; padding: 5px 10px 6px; background: var(--color-ink); color: var(--color-abyss); font-size: 0.875rem; font-weight: 600; }
 
 /* How to play, on a strip of paper of its own. */
@@ -243,6 +251,7 @@
   .run-marks { grid-row: 4; align-self: center; gap: 8px; margin-bottom: 24px; }
   .run-marks b { display: block; }
   .run-jam { grid-row: 4; align-self: center; width: 6.6rem; margin-bottom: 24px; }
+  .run-later { z-index: 1; grid-row: 4; grid-column: 1; align-self: end; justify-self: start; margin: 0 16px 14px; }
   .run-jam + .run-marks { display: none; }
   .run-go { --tall: 60px; --under: 22px; grid-row: 5; width: min(232px, 62vw); min-height: var(--tall); margin-bottom: var(--under); }
   /* Next to the button, and on the dark: his coat is there. */
