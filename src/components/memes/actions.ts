@@ -28,7 +28,11 @@ export function thisDevice(): Device {
 
 export const canCopyImages = () => typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function'
 
-/** Clipboards only take PNG, so photos are redrawn as one in the browser. */
+/**
+ * Clipboards only take PNG, so photos are redrawn as one in the browser. Not
+ * with canvas.toBlob: Chrome puts that off until the page is idle, and with the
+ * burning fuse in the header a copy took seven seconds. This takes under one.
+ */
 async function asPng(meme: Meme): Promise<Blob> {
   const blob = await loadMeme(meme)
   if (blob.type === 'image/png') return blob
@@ -38,7 +42,11 @@ async function asPng(meme: Meme): Promise<Blob> {
   canvas.height = bitmap.height
   canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
   bitmap.close()
-  return new Promise((resolve, reject) => canvas.toBlob(png => (png ? resolve(png) : reject(new Error('No picture'))), 'image/png'))
+  const text = atob(canvas.toDataURL('image/png').split(',')[1] ?? '')
+  if (!text) throw new Error('No picture')
+  const bytes = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+  return new Blob([bytes], { type: 'image/png' })
 }
 
 /** The clipboard gets the promise, not the finished picture: Safari refuses a copy that starts after a wait. */
