@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Bricolage_Grotesque, JetBrains_Mono } from 'next/font/google'
+import { JohnCorner } from '@/components/john/JohnCorner'
 import { DemoBar } from '@/components/site/DemoBar'
 import { Intro } from '@/components/site/Intro'
 import { LiveBar } from '@/components/site/LiveBar'
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <ShareSheet />
         {LAUNCHED && <TabClock />}
         {LAUNCHED && <WalletAlerts />}
+        <JohnCorner />
       </body>
     </html>
   )

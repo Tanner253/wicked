@@ -33,6 +33,8 @@ export interface Wearer {
   vy: number
   floor: number | null
   still: boolean
+  /** Which way the air goes: towards the left, as in the game, or with 1 towards the right. */
+  wind?: 1 | -1
 }
 
 /** The hair that lies flat, in the head's own measure: from the hairline back along the ear to the nape, and over the top. */
@@ -72,9 +74,12 @@ const SWUNG = new Set<PoseName>(['roll', 'breakout', 'open', 'flung'])
 
 /** How it lies when nothing may move, and where it starts from: 0 streams straight back, below 0 hangs, above 0 it is up in the air. */
 const LIES: Partial<Record<PoseName, number>> = {
-  stand: -1.45, run: -0.5, push: -1.1, up: -0.9, top: -0.35, down: 0.45, brace: 0.6, land: -0.8, hard: -0.7, dive: 0.5, slide: -0.3,
+  stand: -1.45, sit: -1.4, doze: -1.5, lean: -1.4, peek: -1.2, duck: -0.6, run: -0.5, push: -1.1, up: -0.9, top: -0.35, down: 0.45, brace: 0.6, land: -0.8, hard: -0.7, dive: 0.5, slide: -0.3,
   wall: -1.35, slip: -1.2, climb: -1.4, kick: -0.6, hang: -1.1, reach: -1.2, rocket: -1.2, fly: -0.3, drop: 0.6, yank: -1.1, shove: -1, tread: -0.9, flung: 0.2,
 }
+
+/** On these nothing is happening to him: the air is still, and he breathes. */
+export const CALM = new Set<PoseName>(['stand', 'sit', 'doze', 'lean', 'peek'])
 
 /** Which way the drops go when he lands with it, next to how he is going himself. */
 const FLICKS: readonly P[] = [[-110, -240], [-200, -150], [-290, -200], [-150, -310], [-270, -70], [-350, -130]]
@@ -300,7 +305,7 @@ export class Hair {
       const h = dt / n
       const u = (x - fx) / dt
       const v = (y - fy) / dt
-      const wind = name === 'stand' ? -40 : -170
+      const wind = (CALM.has(name) ? 40 : 170) * (m.wind ?? -1)
       // On the way up it drags behind him, and on the way down there is a gale under it.
       const up = m.vy > 0 ? m.vy * 0.2 : m.vy * 0.5
       const floor = m.floor === null ? Infinity : -m.floor - 3

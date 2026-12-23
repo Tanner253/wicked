@@ -106,6 +106,7 @@ npm run build
 | `src/engine/pump/` | Decoders for pump.fun and PumpSwap trade events, tested against real mainnet transactions |
 | `src/live/` | Live mode: transaction parser, ledger, rounds, settlement, votes, Solana and MongoDB |
 | `src/game/` | John Wicked, the game at `/run`. The rules, the course, the tests that prove every course can be passed, and the leaderboard, which plays every run again before it counts. Once $WICK is worth $50k, the page may ask the week's top three for a public address, for a prize that people decide on and send by hand. `/api/run/winners` lists them for the owner. Nothing in it connects to a wallet or can pay anybody |
+| `src/components/john/` | John in the corner of every page, and the small window the same game is played in. He is drawn after the page has loaded, the game itself is fetched only when somebody opens it, and whoever puts him away doesn't see him again until they ask for him at `/run`. What he does there is decided in `src/game/corner.ts` |
 | `src/demo/` | The simulated market: a bonding curve, a seeded random generator and a cast of traders |
 | `src/data/` | What pages read: the demo or the live feed, behind one interface |
 | `src/app/`, `src/components/` | The pages and the API routes |

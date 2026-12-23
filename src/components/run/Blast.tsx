@@ -14,11 +14,12 @@ export const GROW_MS = 126
 /** Four drawings of the sheet in pieces. */
 export const TEAR_MS = 180
 
-/** Aims at whoever is looking, from this element. */
-export function aim(mouth: Element): Shot {
+/** Aims at whoever is looking, from this element: over the whole screen, or only over the window it is in. */
+export function aim(mouth: Element, within: Element | null = null): Shot {
   const r = mouth.getBoundingClientRect()
-  const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]
-  return { x, y, far: Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20, open: false }
+  const { left, top, width, height } = within?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight }
+  const [x, y] = [r.left + r.width / 2 - left, r.top + r.height / 2 - top]
+  return { x, y, far: Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) + 20, open: false }
 }
 
 /** The same every time, but never even. */

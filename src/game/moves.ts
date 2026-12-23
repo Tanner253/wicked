@@ -109,6 +109,19 @@ export const POSES = {
   yank: pose(24, 2, [0.45, 0.25, -0.6, 0.25], [0.35, 0.6, 1.1], [-0.15, 0.95, 1.3], [0.2, 0.35], [-2.85, 0]),
   /** A stick thrown straight down: knees out of the way. */
   blast: pose(25, 0, [0.3, 0.45, 0.9, 0.5], [1.95, 1.75, 0], [1.3, 2.25, 0.8], [-0.42, 0.02], [-2.2, 0]),
+
+  // When nobody is after him: the corner of the page (corner.ts)
+  /** On an edge, his legs over it. */
+  sit: pose(4.6, 0, [-0.12, 0.2, -0.3, 0.16], [1.46, 1.4, 0.2], [1.3, 1.12, 0.35], [0.5, 1.0], [-0.95, 0.1]),
+  /** Still on it, and gone. */
+  doze: pose(4.6, 0, [0.06, 0.62, 0.1, 0.62], [1.46, 1.44, 0.4], [1.34, 1.3, 0.5], [0.34, 0.5], [-1.1, 0.1]),
+  /** His back against something, one sole up on it. */
+  lean: pose(28, 5, [-0.3, 0.14, -0.6, 0.34], [0.34, 0.02, 0], [0.62, 1.5, 0.95], [0.42, 1.5], [-0.2, 0.1]),
+  /** Out from behind the edge of the page, as far as the collar. */
+  peek: pose(27, 2, [0.62, 0.1, 0.9, -0.42], [0.5, 0.42, 0], [-0.5, 0.2, 0.4], [1.25, 0.7], [-0.7, 0.1]),
+  /** Knees bent, a fist on the ground: let it blow over. */
+  duck: pose(15, 1, [0.92, 0.3, 0.6, 0.3], [1.5, 2.02, 0], [0.1, 1.62, 1.1], [0.35, 0.12], [-1.5, 0]),
+
   /** The end: thrown as on the poster, still reaching. */
   flung: pose(28, 0, [0.42, -0.4, 0.6, -0.35], [-0.35, 0.55, 1.3], [-0.95, 1.05, 1.9], [2.45, 0.08], [-1.2, 0]),
 } satisfies Record<string, Pose>
@@ -130,13 +143,15 @@ export const MOVES: Partial<Record<PoseName, readonly (readonly [from: number, d
 }
 
 /** How hard everything else snaps into place. */
-export const SNAP: Partial<Record<PoseName, number>> = { run: 44, slide: 62, roll: 40, push: 48, brace: 26, dive: 30, open: 30, fling: 34, blast: 60, stand: 9, climb: 30, mantle: 40 }
+export const SNAP: Partial<Record<PoseName, number>> = { run: 44, slide: 62, roll: 40, push: 48, brace: 26, dive: 30, open: 30, fling: 34, blast: 60, stand: 9, climb: 30, mantle: 40, sit: 13, doze: 4, lean: 13, peek: 15, duck: 30 }
 
 /** What the near arm does on top of whatever the body is doing: how long it takes, and the arm and elbow along the way. */
 export const ACTS = {
   /** The stick has gone on the first drawing: the rest is what the arm does about it. */
   throw: { long: 0.3, at: [[0, 2.0, 0.06], [0.05, 1.55, 0.02], [0.13, 0.45, 0.12], [0.22, 0.25, 0.3], [0.3, 0, 0.7]] },
   aim: { long: 0.42, at: [] },
+  /** Two fingers off the brow. */
+  salute: { long: 1.0, at: [[0, 0.6, 1.2], [0.14, 1.75, 2.15], [0.42, 1.75, 2.15], [0.56, 2.05, 0.75], [0.78, 2.0, 0.8], [1.0, 0.2, 0.7]] },
   swing: { long: 0.28, at: [[0, 4.1, 0.2], [0.03, 3.9, 0.2], [0.14, 1.1, 0], [0.2, 0.55, 0.05], [0.28, 0.5, 0.2]] },
 } as const satisfies Record<string, { long: number; at: readonly (readonly [number, number, number])[] }>
 export type Act = keyof typeof ACTS

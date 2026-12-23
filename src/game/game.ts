@@ -74,8 +74,12 @@ const ENDING_S = 1.15
 export class Game {
   stage: Stage = 'show'
   readonly sound: Sound
-  /** Left alone: deaf, silent, and once there is nothing left to show, its clock stands still. */
+  /** Where its keys are pressed. In a window on a page only what is pressed in there is meant for it; without one, everything is. */
+  den: Element | null = null
+  /** Left alone: silent, and once there is nothing left to show, its clock stands still. */
   away = false
+  /** Behind the cover of its own page. Keys are the page's again until the run goes on, or a new one begins. */
+  behind = false
   private readonly scene: Scene
   private maker!: CourseMaker
   private run!: Run
@@ -89,6 +93,8 @@ export class Game {
   private wake = 1
   private over = 0
   private told = false
+  /** From then on a press starts the next run. */
+  private again = AGAIN_S
   /** How many candles there are to beat, until they are beaten. */
   private mark = 0
   private trail: number[] = []
@@ -158,6 +164,7 @@ export class Game {
     this.before = { x: this.run.x, y: this.run.y }
     this.left = this.freeze = this.over = 0
     this.told = false
+    this.again = AGAIN_S
     this.trail = [1]
     this.heard = this.maker.course.phases[0].id
     this.wake = 1
@@ -175,7 +182,7 @@ export class Game {
 
   /** `held`: laid out and ready to be drawn, but its clock waits for go(). */
   start(held = false) {
-    this.away = false
+    this.away = this.behind = false
     const { runs, candles } = saved()
     this.sound.wake()
     this.lay(runs === 0)
@@ -199,7 +206,8 @@ export class Game {
   }
 
   pause() {
-    if (this.stage !== 'run') return
+    // One that is over has nothing left to wait for but its end card.
+    if (this.stage !== 'run' || this.run.mode === 'dead') return
     this.letGo()
     this.to('pause')
   }
@@ -207,8 +215,10 @@ export class Game {
   /** Whoever was playing is busy with something else on the page. */
   rest() {
     if (this.stage === 'show' || this.away) return
-    if (this.stage === 'run' && this.run.mode !== 'dead') this.pause()
+    this.pause()
     this.away = true
+    // The next frame silences it, if there is one.
+    if (!this.raf) this.sound.sleep()
   }
 
   /** Back to the page. True if there is a run that waits there. */
@@ -226,7 +236,7 @@ export class Game {
   resume() {
     if (this.stage !== 'pause') return
     this.sound.wake()
-    this.away = false
+    this.away = this.behind = false
     if (!this.raf) {
       this.last = performance.now()
       this.raf = requestAnimationFrame(this.frame)
@@ -252,6 +262,7 @@ export class Game {
     const ath = run.score > old.best
     save({ best: Math.max(old.best, run.score), candles: Math.max(old.candles, run.candles), runs: old.runs + 1 })
     this.told = true
+    this.again = this.over + AGAIN_S
     this.to('over')
     this.listener.ending({
       score: run.score,
@@ -279,7 +290,10 @@ export class Game {
   private press(kind: 'jump' | 'down' | 'fire') {
     if (this.stage === 'pause') return this.resume()
     if (this.run.mode === 'dead' && !this.bot) {
-      if (this.over > AGAIN_S && kind === 'jump') this.start()
+      if (this.over < this.again || kind !== 'jump') return
+      // In a hurry: straight to the end card. No run is dropped before it has been counted.
+      if (this.told) this.start()
+      else this.end()
       return
     }
     if (this.stage !== 'run') return
@@ -291,8 +305,9 @@ export class Game {
   private onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const on = e.target instanceof HTMLElement ? e.target : null
+    if (this.den && !this.den.contains(on)) return
     // Somebody typing a name isn't jumping.
-    if (this.stage === 'show' || this.away || on?.closest('input')) return
+    if (this.stage === 'show' || this.behind || on?.closest('input')) return
     // Escape is the page's: it leaves the game.
     if (e.code === 'KeyP') {
       if (e.repeat) return
@@ -302,8 +317,8 @@ export class Game {
     }
     const kind = JUMP_KEYS.has(e.code) ? 'jump' : DOWN_KEYS.has(e.code) ? 'down' : FIRE_KEYS.has(e.code) ? 'fire' : null
     if (!kind) return
-    // A focused button keeps its own keys once the run is over.
-    if (this.stage !== 'run' && on?.closest('a, button') && (e.code === 'Enter' || e.code === 'Space')) return
+    // A focused button keeps its own keys. One that was clicked isn't focused (Corner in run/screens.tsx).
+    if (on?.closest('a, button') && (e.code === 'Enter' || e.code === 'Space')) return
     e.preventDefault()
     if (!e.repeat) this.press(kind)
   }
@@ -315,8 +330,10 @@ export class Game {
 
   private onAway = (e: Event) => {
     if (e.type === 'blur' || document.hidden) {
-      if (this.stage === 'run' && this.run.mode !== 'dead') this.pause()
-      else this.letGo()
+      this.pause()
+      this.letGo()
+      // A page nobody sees gets no more frames, and the fuse would hiss on.
+      if (document.hidden) this.sound.sleep()
     }
   }
 

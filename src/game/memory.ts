@@ -12,8 +12,10 @@ export interface Saved {
   player: string
   /** The best run sent so far, and in which week. `ticketed` is the best of those that can win a prize. */
   sent: { week: string; score: number; ticketed?: number } | null
+  /** John was put away: he doesn't come to the corner of the page until he is asked back. */
+  away: boolean
 }
-const NEW: Saved = { best: 0, candles: 0, runs: 0, muted: false, name: '', player: '', sent: null }
+const NEW: Saved = { best: 0, candles: 0, runs: 0, muted: false, name: '', player: '', sent: null, away: false }
 
 export function saved(): Saved {
   try {

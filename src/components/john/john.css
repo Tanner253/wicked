@@ -1,0 +1,249 @@
+/*
+ * John's corner of the page: the bubble he lives in, and the small window the
+ * game opens in. Flat inks, a second one out of line, and nothing that glows.
+ *
+ * In front of the page and its header, behind the notice on /memes (50), the
+ * end of a round (60, 70) and the opening (100).
+ */
+.john-air {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+.john-air[hidden] { display: none; }
+/* He sits on the window: in front of it. */
+.john-air[data-open] { z-index: 56; }
+.john-air canvas { position: absolute; right: 0; bottom: 0; }
+
+.john-nook {
+  --d: 72px;
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 45;
+  width: var(--d);
+  height: var(--d);
+}
+@media (max-width: 639px), (max-height: 480px) {
+  .john-nook { --d: 58px; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+.john-nook[data-shut] { visibility: hidden; }
+.john-bubble {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 3px 3px 0 var(--color-red);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  animation: john-in 180ms steps(4) both;
+}
+/* As far as the edge of the screen he can be pressed, and there is no gap to fall into. */
+@media (hover: hover) { .john-bubble::after { content: ''; position: absolute; inset: 0 -16px 0 0; } }
+.john-bubble:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-red); }
+.john-bubble:focus-visible { outline-width: 3px; outline-offset: 4px; }
+.john-moon { display: block; width: 100%; height: 100%; }
+.john-moon .edge { fill: var(--color-abyss); }
+.john-moon .rim { fill: var(--color-ink); }
+.john-moon .ink { fill: var(--color-accent); }
+.john-moon .tone { fill: var(--color-accent-2); }
+.john-moon .road { fill: var(--color-abyss); }
+.john-moon .top { fill: var(--color-red); }
+
+/* His run waits. */
+.john-waits {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  padding: 2px 6px 3px;
+  background: var(--color-amber);
+  color: var(--color-abyss);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1;
+  transform: translateX(-50%) rotate(-3deg);
+  pointer-events: none;
+}
+
+/* What this is, and the way to be rid of it: only when somebody comes near. */
+.john-tag,
+.john-away { opacity: 0; }
+.john-tag {
+  position: absolute;
+  right: calc(100% + 14px);
+  bottom: 14px;
+  padding: 7px 12px 8px;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 var(--color-accent-2);
+  transform: rotate(-1.5deg);
+  pointer-events: none;
+}
+.john-away {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--color-abyss);
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  pointer-events: none;
+}
+.john-away svg { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .john-nook:not([data-aside]):hover .john-tag { opacity: 1; }
+  .john-nook:not([data-aside]):hover .john-away { opacity: 1; pointer-events: auto; }
+}
+.john-tag[data-lost],
+.john-bubble:focus-visible ~ .john-tag { opacity: 1; }
+.john-bubble:focus-visible ~ .john-away,
+.john-away:focus-visible { opacity: 1; pointer-events: auto; }
+
+.john-gone {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--john-lift, 0px));
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 14px;
+  background: var(--color-ink);
+  color: var(--color-abyss);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  box-shadow: 4px 4px 0 var(--color-accent-2);
+}
+.john-gone button { min-height: 44px; padding: 0 8px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+.john-gone :focus-visible { outline-color: var(--color-abyss); }
+
+.john-shot { position: absolute; inset: 0; animation: john-shut 200ms steps(3) 1200ms both; }
+.john-shot .line { fill: none; stroke: var(--color-ink); stroke-width: 2.5; stroke-dasharray: 90 400; animation: john-line 90ms steps(3) both; }
+.john-shot .hole { fill: var(--color-ink); }
+.john-shot .dark { fill: var(--color-abyss); }
+.john-shot g { animation: john-hole 1ms step-end 60ms both; }
+
+@keyframes john-in { from { scale: 0; } }
+@keyframes john-line { from { stroke-dashoffset: 90; } to { stroke-dashoffset: -400; opacity: 0; } }
+@keyframes john-hole { from { visibility: hidden; } }
+@keyframes john-shut { to { opacity: 0; } }
+
+/* -------------------------------------------------------------------- the window */
+.jw {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--john-lift, 0px));
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  width: 392px;
+  height: min(620px, 100dvh - 90px - var(--john-lift, 0px));
+  border: 2px solid var(--color-ink);
+  background: var(--color-abyss);
+  box-shadow: 7px 7px 0 var(--color-accent-2);
+}
+.jw[hidden] { display: none; }
+@media (max-width: 639px) {
+  .jw { left: calc(8px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom) + var(--john-lift, 0px)); width: auto; height: min(640px, 100dvh - 74px - var(--john-lift, 0px)); box-shadow: 4px 4px 0 var(--color-accent-2); }
+}
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .jw { left: auto; width: min(100vw - 20px, 600px); height: calc(100dvh - 58px - var(--john-lift, 0px)); bottom: calc(8px + env(safe-area-inset-bottom) + var(--john-lift, 0px)); }
+}
+/* Over everything, as on the game's own page. The one inside is what fills the screen. */
+.jw.full { z-index: 90; border: 0; box-shadow: none; }
+
+.jw-bar { display: flex; flex: none; align-items: center; height: 44px; padding-left: 12px; border-bottom: 2px solid #34343a; background: var(--color-deep); }
+.jw-bar b { font-family: var(--font-display); font-size: 1.25rem; font-variation-settings: 'opsz' 96, 'wdth' 75; font-weight: 800; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+/* He sits here, on the edge, and his legs hang in front of it. */
+.jw-bar i { flex: 1; align-self: stretch; min-width: 44px; margin-top: 0; }
+.jw-bar .run-corner { width: 42px; height: 42px; background: transparent; box-shadow: none; }
+.jw-bar .run-corner::after { content: none; }
+.jw-bar .run-corner:hover { background: var(--color-haze); transform: none; box-shadow: none; }
+.jw-bar .run-corner:active { transform: translate(1px, 1px); }
+.jw-bar .run-corner:focus-visible { outline: 3px solid var(--color-accent-text); outline-offset: -3px; }
+.jw-bar .run-corner svg { width: 22px; height: 22px; }
+
+.jw .run-stage:not(.full) { position: relative; inset: auto; flex: 1; min-height: 0; }
+.jw .run-stage { outline: none; }
+.jw .run-stage:not(.full):not([data-stage='show']) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+
+/* The cover: the name, him, and the button where the thumb is. */
+.jw-start { position: absolute; inset: 0; display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr); padding-top: 16px; --rim: 2px 0 0 #18181a, -2px 0 0 #18181a, 0 2px 0 #18181a, 0 -2px 0 #18181a; }
+.jw .jw-start > .run-title { position: relative; z-index: 1; grid-area: 1 / 1; margin-left: 14px; font-size: min(5.35rem, (100vw - 52px) / 4.2); }
+.jw .jw-start > .run-title > span { display: inline; }
+.jw .jw-start > .run-line-one { position: relative; z-index: 1; grid-area: 2 / 1; margin: 0.7em 0 0 16px; font-size: 1.1875rem; }
+.jw .cover { grid-area: 3 / 1 / 5 / 2; --low: 78px; --u: min((100cqh - var(--low)) / 890, 100cqw / 1200); }
+.jw-begin { position: relative; z-index: 1; grid-area: 4 / 1; display: flex; align-items: center; gap: 18px; padding: 0 16px 18px; }
+.jw .jw-begin > .run-go { width: auto; min-width: 168px; min-height: 56px; margin: 0; }
+.jw .jw-begin > .run-jam { width: auto; margin: 0; }
+.jw-best { padding: 5px 9px 6px; background: var(--color-abyss); color: var(--color-ink-2); font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25; }
+.jw-best b { display: block; color: var(--color-amber); font-size: 0.9375rem; }
+.jw-how { position: relative; z-index: 1; grid-area: 5 / 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 4px 0 14px; border-top: 2px solid #34343a; background: var(--color-abyss); color: var(--color-ink-2); font-size: 0.75rem; white-space: nowrap; }
+.jw-how kbd { margin-left: 4px; padding: 1px 5px 2px; border-radius: 2px; background: var(--color-ink); color: var(--color-abyss); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; }
+.jw-how kbd:first-child { margin-left: 0; }
+.jw-how button { min-height: 44px; padding: 0 10px; color: var(--color-ink-3); text-decoration: underline; text-underline-offset: 4px; }
+.jw-how button:hover { color: var(--color-ink); }
+@media (max-height: 480px) {
+  .jw-start { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); padding-top: 12px; }
+  .jw .jw-start > .run-title { font-size: 3.6rem; }
+  .jw .jw-start > .run-line-one { align-self: start; margin-top: 0.5em; }
+  .jw .cover { grid-area: 1 / 1 / 4 / 2; --low: 0px; }
+}
+
+/* The shot stays inside. */
+.jw .run-stage:not(.full) .blast { position: absolute; }
+.jw .run-stage:not(.full) .blast-wait { position: absolute; }
+
+/* The strip of the market, as narrow as on a phone. */
+.jw .run-stage:not(.full) .run-ticker { gap: 10px; height: 28px; padding: 0 10px 0 0; justify-content: space-between; font-size: 11.5px; }
+.jw .run-stage:not(.full) .run-ticker p:first-child b { padding: 0 8px 0 10px; }
+.jw .run-stage:not(.full) .run-wide { display: none; }
+.jw .run-stage:not(.full) .run-line { flex-basis: 44px; }
+
+/* The red band goes right across, however short the line under it is. */
+.jw .run-stage:not(.full) .run-middle { grid-template-columns: 100%; }
+.jw .run-stage:not(.full) .run-paused { width: 100%; font-size: 5.6rem; }
+.jw .run-stage:not(.full) .run-waits { max-width: calc(100% - 28px); font-size: 1rem; }
+
+/* The file on him, on a smaller sheet. */
+.jw .run-stage:not(.full) .run-end { inset: auto 10px 14px 10px; display: block; width: auto; max-height: calc(100% - 44px); padding: 12px 14px 15px; overflow: auto; transform: none; box-shadow: 5px 5px 0 var(--color-accent); animation-name: jw-slap; }
+.jw .run-stage:not(.full) .run-tab { display: none; }
+.jw .run-stage:not(.full) .run-got { font-size: 2.5rem; }
+.jw .run-stage:not(.full) .run-words { margin-top: 7px; font-size: 0.875rem; }
+.jw .run-stage:not(.full) .run-sum { margin-top: 9px; padding-top: 10px; font-size: 3rem; }
+.jw .run-stage:not(.full) .run-facts { margin-top: 11px; column-gap: 14px; }
+.jw .run-stage:not(.full) .run-facts div:last-child dd { width: min-content; }
+.jw .run-stage:not(.full) .run-fuse { margin-top: 6px; }
+.jw .run-stage:not(.full) .run-sign { margin-top: 7px; padding-top: 8px; }
+.jw .run-stage:not(.full) .run-acts { margin-top: 10px; }
+.jw .run-stage:not(.full) .run-again { min-height: 48px; }
+/* A phone on its side: the score on the left, what to do about it on the right. */
+@media (max-height: 480px) {
+  .jw .run-stage:not(.full) .run-end { display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; column-gap: 24px; bottom: 10px; padding: 11px 14px 14px; animation: none; }
+  .jw .run-stage:not(.full) .run-got { font-size: 2.2rem; }
+  .jw .run-stage:not(.full) .run-end > figure { margin-top: 0; grid-row: span 2; }
+}
+@keyframes jw-slap {
+  from { transform: translateY(110%); }
+  70% { transform: translateY(-8px); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .john-bubble, .jw .run-stage:not(.full) .run-end { animation: none; }
+}

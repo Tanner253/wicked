@@ -1,6 +1,6 @@
 import { BRAND } from '@/lib/brand'
 import { Strip, Trace, type P, type Pen } from './cloth'
-import { Hair } from './hair'
+import { CALM, Hair } from './hair'
 import { ACTS, DOWN, MOVES, POSES, SNAP, stride, type Act, type Pose, type PoseName } from './moves'
 
 export type { Act, Pose, PoseName }
@@ -27,7 +27,7 @@ const FORE = 9.2
 /** Everything that eases. The turn is set outright, and the bag swings by itself. */
 const KEYS = (Object.keys(POSES.stand) as (keyof Pose)[]).filter(k => k !== 'spin' && k !== 'sack')
 /** On these the lowest shoe is what holds him up, so the hips go wherever the legs put them. */
-const PLANTED = new Set<PoseName>(['run', 'stand', 'land', 'hard', 'trip', 'shove', 'mantle'])
+const PLANTED = new Set<PoseName>(['run', 'stand', 'land', 'hard', 'trip', 'shove', 'mantle', 'lean', 'peek', 'duck'])
 
 /** On these the near arm does as it likes, whatever is in it. */
 const FREE = new Set<PoseName>(['roll', 'breakout', 'open', 'fling', 'kick', 'blast', 'dive'])
@@ -53,6 +53,10 @@ export interface Motion {
   heat?: number
   /** There is a gun in the near hand. */
   armed?: boolean
+  /** Which way the air goes: towards the left, as in the game, or with 1 towards the right. */
+  wind?: 1 | -1
+  /** What he looks at, in radians above straight ahead. */
+  look?: number
 }
 
 /** The bag: how far it hangs from the hand, how heavy it is, how much the air holds it back and how stiff the wrist is. */
@@ -147,6 +151,8 @@ export class Figure {
   carry: 'shoulder' | 'level' | 'ready' | null = null
   /** How hard what is in the hand kicks. */
   heft = 1
+  /** Which way a gun points, in radians above level. */
+  sight = 0
   /** The bag has gone off. He is still holding what is left. */
   spent = false
   private doing: { act: Act; t: number } | null = null
@@ -257,7 +263,7 @@ export class Figure {
       snap = move[i][2]
     } else {
       Object.assign(goal, POSES[name === 'roll' ? 'tuck' : name as keyof typeof POSES])
-      if (name === 'stand') this.waits(m.still)
+      if (CALM.has(name)) this.waits(m)
       else if (name === 'climb') this.climbs(m)
     }
     this.crouch *= Math.exp(-dt * 13)
@@ -339,10 +345,27 @@ export class Figure {
   }
 
   /** Waiting is also something he is good at: he breathes, and now and then he listens. */
-  private waits(still: boolean) {
+  private waits({ still, look = 0 }: Motion) {
+    const { goal, name } = this
+    goal.nod -= look * 0.62
+    goal.curl -= look * 0.16
     if (still) return
-    const { goal } = this
-    const breath = Math.sin(this.t * 1.7)
+    const breath = Math.sin(this.t * (name === 'doze' ? 1.1 : 1.7))
+    if (name === 'doze') {
+      // Down it goes, a bit at a time, until he catches himself.
+      const u = (this.since % 5.2) / 5.2
+      goal.nod += u < 0.86 ? u * 0.34 : -0.3
+      goal.curl += breath * 0.05
+      return
+    }
+    if (name === 'sit') {
+      // One leg after the other, and the shoes a little late.
+      const [a, b] = [Math.sin(this.t * 2.6), Math.sin(this.t * 2.6 + 2.2)]
+      goal.kneeA -= a * 0.34
+      goal.kneeB -= b * 0.34
+      goal.footA -= Math.sin(this.t * 2.6 - 0.7) * 0.22
+      goal.footB -= Math.sin(this.t * 2.6 + 1.5) * 0.22
+    }
     goal.lean += breath * 0.014
     goal.arm += breath * 0.03
     goal.bagArm += breath * 0.02
@@ -392,13 +415,17 @@ export class Figure {
       const r = (this.recoil = u < 0 ? 0 : Math.exp(-u * 15) * Math.cos(u * 12) * this.heft)
       // Level in the world, whichever way up the rest of him is.
       pose.elbow = 0.05 + Math.max(0, r) * 0.62
-      pose.arm = Math.PI / 2 + r * 0.26 + (m.turn || pose.spin) - pose.elbow
+      pose.arm = Math.PI / 2 + this.sight + r * 0.26 + (m.turn || pose.spin) - pose.elbow
     } else {
       let i = 1
       while (i < at.length - 1 && at[i][0] < t) i++
       const u = Math.min(1, Math.max(0, (t - at[i - 1][0]) / (at[i][0] - at[i - 1][0])))
       pose.arm = at[i - 1][1] + (at[i][1] - at[i - 1][1]) * u
       pose.elbow = at[i - 1][2] + (at[i][2] - at[i - 1][2]) * u
+    }
+    if (doing.act === 'salute') {
+      if (t >= long) this.doing = null
+      return
     }
     // The whole of him gets behind it.
     const low = name === 'slide' || name === 'wall' || name === 'climb'
@@ -475,6 +502,7 @@ export class Figure {
     let angle = Math.atan2(x - hx, y - hy) * this.face
     // On its back the runner drags it along the ground; otherwise it never goes over the shoulder.
     if (this.name === 'yank' && this.since < 0.34) angle = -2.5
+    else if (this.name === 'sit' || this.name === 'doze') angle = -1.7
     else if (!this.pose.spin) angle = this.name === 'slide' ? Math.min(-1.15, Math.max(-1.5, angle)) : Math.min(1.2, Math.max(-1.95, angle))
     this.pose.sack = angle + this.pose.spin
   }
@@ -482,9 +510,9 @@ export class Figure {
   /** The blindfold's tails, the tie and the jacket, each held where it is sewn on. */
   private cloth(dt: number, m: Motion): void {
     const s = this.skeleton()
-    const calm = this.name === 'stand'
+    const calm = CALM.has(this.name)
     // There is always a little wind from ahead, or what goes up would drag its tails straight down.
-    const wind = m.still ? 0 : calm ? -130 - Math.sin(this.t * 0.9) * 60 : -170
+    const wind = m.still ? 0 : (calm ? 130 + Math.sin(this.t * 0.9) * 60 : 170) * (m.wind ?? -1)
     const floor = m.floor === null ? Infinity : -m.floor - 1.5
     const hold = (strip: Strip, at: P) => {
       const [x, y] = this.placed(at)
@@ -520,6 +548,11 @@ export class Figure {
     const { f } = this.skeleton().far
     const { sack } = this.pose
     return this.placed([f[0] + Math.sin(sack) * 14, f[1] + Math.cos(sack) * 14])
+  }
+
+  /** The neck of the bag, where he has hold of it, relative to the feet. */
+  neck(): P {
+    return this.placed(this.skeleton().far.f)
   }
 
   /** Where the free hand is, relative to the feet, and which way the forearm points: 0 is straight down, ahead is positive. */

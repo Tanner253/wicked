@@ -65,7 +65,8 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-abyss/15">
-        <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-abyss/70 sm:px-6">
+        {/* Room on the right, where John stands in the corner of a narrow page (components/john). */}
+        <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-abyss/70 max-lg:pr-24 sm:px-6 sm:max-lg:pr-28">
           Memecoins are volatile and you can lose everything you put in. Nothing here is financial advice, and a payout is never guaranteed.
         </p>
       </div>
