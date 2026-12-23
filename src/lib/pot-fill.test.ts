@@ -16,6 +16,9 @@ describe('how full the pot is', () => {
     expect(potFill(market({ results: [round(9), round(8)] }))).toMatchObject({ rolled: 2, orMore: true })
     expect(potFill(market({ results: [round(2), round(1)] }))).toMatchObject({ rolled: 2, orMore: false })
     expect(potFill(market({ results: [] }))).toMatchObject({ rolled: 0, orMore: false })
+    // The last payout is further back than the rounds here go, or there never was one.
+    expect(potFill(market({ results: [round(9), round(8)], lastPaid: round(3, 2) }))).toMatchObject({ rolled: 6, orMore: false })
+    expect(potFill(market({ results: [round(9), round(8)], lastPaid: null }))).toMatchObject({ rolled: 9, orMore: false })
   })
 
   it('says nothing where a pot of any size pays', () => {

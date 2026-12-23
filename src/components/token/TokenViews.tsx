@@ -7,13 +7,14 @@ import { LiveChart, type Focus } from '@/components/market/LiveChart'
 import { PayoutList } from '@/components/market/PayoutList'
 import { Sparkline } from '@/components/market/Sparkline'
 import { useWallet, WalletCard } from '@/components/market/WalletCard'
-import { useMoney } from '@/components/site/Money'
+import { Money, useMoney } from '@/components/site/Money'
 import { AddToPot } from './AddToPot'
 import { MyWallet } from './MyWallet'
 import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
-import { marketCap, onlyLast, settledRounds, type MarketView, type RoundResult } from '@/data/view'
+import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
+import { lastPaidOf, marketCap, onlyLast, settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PAYOUT_WALLET, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
 import { splitPot, tooSmall } from '@/engine/payout'
@@ -128,6 +129,9 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
     el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     el.focus({ preventScroll: true })
   }
+  // When the latest rounds all rolled over, the last one that paid still belongs on the list.
+  const lastPaid = lastPaidOf(market)
+  const paidBefore = lastPaid && !market.results.slice(0, 6).some(r => r.round === lastPaid.round) ? lastPaid : null
   const biggestPot = Math.max(...market.results.slice(0, 6).map(r => r.potBefore), 1e-9)
   const pickAndShow = (address: string | null) => {
     pick(address)
@@ -258,6 +262,18 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
                     </li>
                   )
                 })}
+                {paidBefore && (
+                  <li>
+                    <Link prefetch={false} href={`/t/${slug}/payouts/${paidBefore.round}`} className="flex min-h-11 items-center justify-between gap-2 px-1 py-2 text-sm hover:bg-ink/[0.04]">
+                      <span className="text-ink-2">
+                        Last payout: <span className="font-mono">round {paidBefore.round}</span> <span className="text-xs text-ink-3">{ago(market.now - paidBefore.at).replace(/ h .*min/, ' h')}</span>
+                      </span>
+                      <span className="font-mono text-[13px] whitespace-nowrap text-mint tabular">
+                        +<Money sol={paidBefore.winners.reduce((s, w) => s + w.sol, 0)} /> →
+                      </span>
+                    </Link>
+                  </li>
+                )}
               </ol>
             )}
           </section>
@@ -350,16 +366,35 @@ const OUTCOMES: [string, string][] = [
 
 export function TokenPayouts({ slug }: { slug: string }) {
   const listing = useListing(slug)
+  const before = usePaidBefore()
+  const [every, setEvery] = useState(false)
   if (!listing) return <Loading />
   const { market } = listing
-  const paidRounds = market.results.filter(r => r.winners.length).length
+  const paid = paidRounds(market, before)
+  // Live, that is every payout there was, once the older ones are in.
+  const ever = IS_LIVE && !PRACTICE_RUN
+  const loading = ever && !before && market.paidOutSol > 0
+  const show = paid.length === 0 && !loading ? 'latest' : every ? 'latest' : 'paid'
+  const tab = 'min-h-11 rounded-md px-3 sm:min-h-9'
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <PayoutList market={market} detailed slug={slug} />
+      <div>
+        {(paid.length > 0 || loading) && (
+          <div role="group" aria-label="Which rounds" className="mb-5 inline-flex rounded-lg border border-line p-0.5 text-sm">
+            <button type="button" aria-pressed={show === 'paid'} onClick={() => setEvery(false)} className={`${tab} ${show === 'paid' ? 'bg-ink font-semibold text-abyss' : 'text-ink-2 hover:text-ink'}`}>
+              {PRACTICE_RUN ? 'Would have paid' : 'Paid'}
+            </button>
+            <button type="button" aria-pressed={show === 'latest'} onClick={() => setEvery(true)} className={`${tab} ${show === 'latest' ? 'bg-ink font-semibold text-abyss' : 'text-ink-2 hover:text-ink'}`}>
+              Latest rounds
+            </button>
+          </div>
+        )}
+        {show === 'paid' && loading ? <div className="h-96 animate-pulse rounded-2xl bg-deep/60" /> : <PayoutList market={market} rounds={show === 'paid' ? paid : undefined} detailed slug={slug} />}
+      </div>
       <aside className="text-sm text-ink-3">
         <p>
-          <span className="font-mono text-2xl text-ink">{paidRounds}</span> of the last {market.results.length} rounds {PRACTICE_RUN ? 'would have paid' : 'paid'} out. A round with nobody
-          qualifying rolls its whole pot into the next. A paid round also keeps any share above what its winner is down.
+          <span className="font-mono text-2xl text-ink">{loading ? '–' : `${paid.length}${before?.all === false ? '+' : ''}`}</span> of {ever ? `${settledRounds(market)} rounds so far` : `the last ${market.results.length} rounds`}{' '}
+          {PRACTICE_RUN ? 'would have paid' : 'paid'} out. A round with nobody qualifying rolls its whole pot into the next. A paid round also keeps any share above what its winner is down.
         </p>
         <p className="mt-4">
           {PRACTICE_RUN
@@ -384,6 +419,7 @@ export function TokenPayouts({ slug }: { slug: string }) {
 
 export function TokenStats({ slug }: { slug: string }) {
   const listing = useListing(slug)
+  const before = usePaidBefore()
   const money = useMoney()
   if (!listing) return <Loading />
   const { market } = listing
@@ -395,7 +431,8 @@ export function TokenStats({ slug }: { slug: string }) {
   }
   // The counts cover every holder, and the list only the top of the board. One can be both in the hold and in profit.
   const standing = Math.max(1, market.holderCount ?? ranked.length, counts.qualify + counts.holding + counts.profit)
-  const paid = market.results.flatMap(r => r.winners)
+  const paidOnes = paidRounds(market, before)
+  const paid = paidOnes.flatMap(r => r.winners)
   const avgDrawdown = paid.length ? paid.reduce((s, w) => s + w.drawdownPct, 0) / paid.length : null
   const change = market.startPrice > 0 ? ((market.price - market.startPrice) / market.startPrice) * 100 : 0
   // For the skeptic: is the pot spread around, or does one wallet keep taking it?
@@ -408,8 +445,8 @@ export function TokenStats({ slug }: { slug: string }) {
   const topShare = paidTotal > 0 ? (Math.max(...[...byWallet.values()].map(e => e.sol)) / paidTotal) * 100 : null
   const repeat = [...byWallet.values()].filter(e => e.wins > 1).length
 
-  const paidRounds = market.results.filter(r => r.winners.length).length
-  const last = onlyLast(market)
+  // With every payout in, the numbers cover them all. Until then, and in a practice run, only the latest rounds.
+  const last = before?.all && !PRACTICE_RUN ? 0 : onlyLast(market)
   const span = last > 0 ? `In the last ${last} rounds` : undefined
   const wallets = PRACTICE_RUN ? byWallet.size : (market.paidWallets ?? byWallet.size)
   const hero: [string, string, string][] = [
@@ -418,7 +455,7 @@ export function TokenStats({ slug }: { slug: string }) {
       money.fmt(market.paidOutSol),
       IS_LIVE && !PRACTICE_RUN ? `to ${wallets} ${wallets === 1 ? 'wallet' : 'wallets'}` : `across ${paid.length} ${PRACTICE_RUN ? 'practice' : 'winner'} payouts`,
     ],
-    ['Rounds settled', String(settledRounds(market)), `${paidRounds}${last > 0 ? ` of the last ${last}` : ''} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
+    ['Rounds settled', String(settledRounds(market)), `${paidOnes.length}${last > 0 ? ` of the last ${last}` : ''} ${PRACTICE_RUN ? 'would have paid' : 'paid'} someone; the rest carried over`],
     ['Avg winner vs its buy', pct(avgDrawdown), `how far down winners were when paid${last > 0 ? `, last ${last} rounds` : ''}`],
   ]
   const spread: [string, string, string?][] = [

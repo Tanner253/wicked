@@ -42,6 +42,7 @@ export class LiveMarket implements MarketView {
   readonly supply
   readonly prices
   readonly results: readonly LiveResult[]
+  readonly lastPaid?: LiveResult | null
   readonly feed = []
   readonly trades
   readonly volumeSol
@@ -71,6 +72,7 @@ export class LiveMarket implements MarketView {
     this.supply = snap.supply
     this.prices = snap.prices
     this.results = snap.results
+    this.lastPaid = snap.lastPaid
     this.trades = snap.trades
     this.volumeSol = snap.volumeSol
     this.paidOutSol = snap.paidOutSol

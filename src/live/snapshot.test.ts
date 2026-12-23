@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LiveMarket, LiveUniverse } from '@/data/live-universe'
+import { paidRounds } from '@/data/paid-rounds'
+import { lastPaidOf } from '@/data/view'
 import { splitPot } from '@/engine/payout'
 import { rank } from '@/engine/ranking'
 import { wickRules } from '@/engine/listing'
+import { potFill } from '@/lib/pot-fill'
 import { firstRoundStart } from './clock'
 import type { StoredHolder } from './fold'
 import { buildSnapshot as buildStanding, standOf, toResult, type SnapshotInput } from './snapshot'
 import { closingPrice } from './prices'
-import { MemoryStore, type LiveStore } from './store'
+import { MemoryStore, type LiveStore, type RoundDoc } from './store'
 
 const buildSnapshot = async (s: LiveStore, input: SnapshotInput) => (await buildStanding(s, input)).snapshot
 
@@ -137,6 +140,42 @@ describe('looking a wallet up', () => {
     expect(standOf(standing, 'D129').place).toBe(1)
     expect(standOf(standing, 'PAYER')).toMatchObject({ place: null, excluded: true })
     expect(standOf(standing, 'STRANGER')).toMatchObject({ holder: null, place: null, excluded: false })
+  })
+})
+
+describe('the last payout in the snapshot', () => {
+  const settled = (round: number, status: 'paid' | 'rollover'): RoundDoc => ({
+    round, status, endsAt: START + round * 15 * MIN, at: START + round * 15 * MIN + 1, lockId: 'x', lockedAt: 0, attempts: 1, potBefore: 1, price: 0.00001,
+    split: splitPot(1, status === 'paid' ? 1 : 0), winners: status === 'paid' ? [{ wallet: 'A', place: 1, sol: 0.4, tokens: 0, drawdownPct: -50 }] : [], receipt: null, tx: null, error: null,
+  })
+  const after = async (...statuses: ('paid' | 'rollover')[]) => {
+    const s = await store()
+    for (const [i, status] of statuses.entries()) await s.insertRound(settled(i + 1, status))
+    const paid = statuses.filter(x => x === 'paid').length
+    await s.setMeta({ paidOutSol: paid * 0.4, lastSettledRound: statuses.length })
+    return buildSnapshot(s, input(START + (statuses.length * 15 + 2) * MIN))
+  }
+  const rolled = (n: number) => Array(n).fill('rollover') as 'rollover'[]
+
+  it('stays when every round since rolled over and it is off the list', async () => {
+    const snap = await after('rollover', 'paid', ...rolled(20))
+    expect(snap.results.some(r => r.winners.length > 0)).toBe(false)
+    expect(snap.lastPaid).toMatchObject({ round: 2, winners: [{ wallet: 'A', sol: 0.4 }] })
+    const m = new LiveMarket(snap, 0)
+    expect(lastPaidOf(m)?.round).toBe(2)
+    expect(potFill(m)).toMatchObject({ rolled: 20, orMore: false })
+    // The older payouts, asked for apart, and the feed's own make one list without doubles.
+    expect(paidRounds(m, { rounds: [toResult(settled(2, 'paid')), toResult(settled(1, 'paid'))], all: true }).map(r => r.round)).toEqual([2, 1])
+    expect(paidRounds(m, null).map(r => r.round)).toEqual([2])
+  })
+
+  it('is not sent twice, and is null before the first one', async () => {
+    const recent = await after('paid', ...rolled(3))
+    expect(recent).not.toHaveProperty('lastPaid')
+    expect(lastPaidOf(recent)?.round).toBe(1)
+    const never = await after(...rolled(20))
+    expect(never.lastPaid).toBeNull()
+    expect(potFill(new LiveMarket(never, 0))).toMatchObject({ rolled: 20, orMore: false })
   })
 })
 

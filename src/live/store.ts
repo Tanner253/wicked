@@ -335,6 +335,8 @@ export interface LiveStore {
    */
   recordWins(winners: readonly { wallet: string; sol: number }[], round: number): Promise<void>
   rounds(limit: number): Promise<RoundDoc[]>
+  /** The latest rounds that paid somebody, newest first. */
+  paidRounds(limit: number): Promise<RoundDoc[]>
   round(n: number): Promise<RoundDoc | null>
   /** Inserts a round if absent. False if it already exists. */
   insertRound(doc: RoundDoc): Promise<boolean>
@@ -575,6 +577,9 @@ export class MemoryStore implements LiveStore {
   }
   async rounds(limit: number) {
     return [...this.roundDocs.values()].sort((a, b) => b.round - a.round).slice(0, limit).map(clone)
+  }
+  async paidRounds(limit: number) {
+    return [...this.roundDocs.values()].filter(r => r.status === 'paid').sort((a, b) => b.round - a.round).slice(0, limit).map(clone)
   }
   async round(n: number) {
     const r = this.roundDocs.get(n)

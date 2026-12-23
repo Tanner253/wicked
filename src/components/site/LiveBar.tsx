@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useLiveUniverse } from '@/data/hooks'
 import { useMoney } from '@/components/site/Money'
+import { lastPaidOf, settledRounds } from '@/data/view'
+import { ago } from '@/lib/format'
 import { nobodyPaidYet, qualifying } from '@/lib/why'
 import { LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
 
@@ -19,7 +21,7 @@ export function LiveBar() {
   const state = universe?.state ?? 'connecting'
   const stage = m?.stage
   const money = useMoney()
-  const last = m?.results.find(r => r.winners.length > 0)
+  const last = m && lastPaidOf(m)
 
   let dot = 'bg-ink-3'
   let text: React.ReactNode = 'Connecting to the live feed…'
@@ -106,11 +108,18 @@ export function LiveBar() {
         See it →
       </Link>
     )
+    const since = settledRounds(m) - last.round
     dot = 'bg-mint'
     short = <>{paid} {link}</>
     text = (
       <>
         <strong className="font-semibold text-ink">Live on Solana.</strong> {paid} {link}
+        {since > 1 && (
+          <span className="text-ink-3">
+            {' '}
+            That was {ago(m.now - last.at).replace(/ h .*min/, ' h')}. The pot has rolled over {since} rounds since, and holds {money.fmt(m.pot)}.
+          </span>
+        )}
         {!m.snap.historyDone && <span className="text-ink-3"> Still importing older trades.</span>}
       </>
     )

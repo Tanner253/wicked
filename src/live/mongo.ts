@@ -350,6 +350,11 @@ export class MongoStore implements LiveStore {
     return docs.map(d => strip(d) as RoundDoc)
   }
 
+  async paidRounds(limit: number): Promise<RoundDoc[]> {
+    const docs = await this.roundsCol.find({ mint: this.mint, status: 'paid' }).sort({ round: -1 }).limit(limit).toArray()
+    return docs.map(d => strip(d) as RoundDoc)
+  }
+
   async round(n: number): Promise<RoundDoc | null> {
     return strip(await this.roundsCol.findOne({ _id: this.id(n) })) as RoundDoc | null
   }

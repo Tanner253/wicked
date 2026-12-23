@@ -47,6 +47,8 @@ export interface MarketView {
   readonly prices: readonly { at: number; price: number }[]
   /** Newest first. */
   readonly results: readonly RoundResult[]
+  /** The last round that paid somebody, when it is longer ago than `results` goes. Null if there never was one. */
+  readonly lastPaid?: RoundResult | null
   /** Newest first. */
   readonly feed: readonly FeedItem[]
   /** The latest buys and sells, newest first. */
@@ -89,6 +91,8 @@ export interface MarketView {
 export const settledRounds = (m: Pick<MarketView, 'results'>): number => m.results[0]?.round ?? 0
 /** How many rounds `results` goes back, when there were more. 0 when it holds them all. */
 export const onlyLast = (m: Pick<MarketView, 'results'>): number => (settledRounds(m) > m.results.length ? m.results.length : 0)
+/** The last round that paid somebody, however long ago. */
+export const lastPaidOf = (m: Pick<MarketView, 'results' | 'lastPaid'>): RoundResult | null => m.results.find(r => r.winners.length > 0) ?? m.lastPaid ?? null
 /** Tokens that exist now. */
 export const supplyOf = (m: Pick<MarketView, 'supply'>): number => m.supply ?? TOKEN_SUPPLY
 /** What the whole supply is worth at a price, in SOL. */

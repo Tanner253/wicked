@@ -5,7 +5,7 @@ import { useMoney } from '@/components/site/Money'
 import { BAGHOLDER } from '@/components/site/Bagholder'
 import { useListing } from '@/data/hooks'
 import { FEATURED_SLUG } from '@/data/tokens'
-import { settledRounds, type MarketView } from '@/data/view'
+import { lastPaidOf, settledRounds, type MarketView } from '@/data/view'
 import { clock } from '@/lib/format'
 import { ropeAt } from '@/lib/hero-fuse'
 import { stillNeeds } from '@/lib/pot-fill'
@@ -47,7 +47,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
   const n = m ? qualifying(m) : 0
   const busy = m != null && checking(m)
   const needs = m ? stillNeeds(m) : null
-  const paid = m?.results.find(r => r.winners.length > 0)
+  const paid = m && lastPaidOf(m)
   const minutes = m ? Math.ceil(m.displayMsLeft / 60_000) : 0
   return (
     <div className={className}>

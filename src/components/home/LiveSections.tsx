@@ -7,12 +7,13 @@ import { Money, useMoney } from '@/components/site/Money'
 import { Sparkline } from '@/components/market/Sparkline'
 import type { Listing } from '@/data/demo-universe'
 import { useListings } from '@/data/hooks'
+import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
 import { settledRounds } from '@/data/view'
 import { rulesSummary } from '@/engine/listing'
 import { winners } from '@/engine/ranking'
 import { ago, clock, pct, shortAddress } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
-import { LAUNCHED, PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
 
 /** Three live listings: the platform token, then whichever pay out soonest. With only one token its own board, just below, says it all. */
 export function FeaturedTokens() {
@@ -123,10 +124,12 @@ export function totals(listings: Listing[]) {
 /** The latest payouts on any listing. */
 export function RecentPayouts({ limit = 6 }: { limit?: number }) {
   const listings = useListings()
-  if (!listings) return <div className="h-72 animate-pulse rounded-2xl bg-deep/60" />
+  const before = usePaidBefore()
+  // The feed says at once that somebody was paid. Who they were may still be on its way.
+  if (!listings || (IS_LIVE && !before && listings.some(l => l.market.paidOutSol > 0))) return <div className="h-72 animate-pulse rounded-2xl bg-deep/60" />
 
   const rows = listings
-    .flatMap(l => l.market.results.filter(r => r.winners.length).map(r => ({ l, r, age: l.market.now - r.at })))
+    .flatMap(l => paidRounds(l.market, before).map(r => ({ l, r, age: l.market.now - r.at })))
     .sort((a, b) => a.age - b.age)
     .slice(0, limit)
 

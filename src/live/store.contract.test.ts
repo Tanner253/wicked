@@ -228,6 +228,10 @@ function contract(name: string, open: () => Promise<LiveStore>) {
         [2, 'settling'],
         [1, 'paid'],
       ])
+      await s.insertRound({ ...round(3), status: 'rollover' })
+      await s.insertRound({ ...round(4), status: 'paid' })
+      expect((await s.paidRounds(5)).map(r => r.round)).toEqual([4, 1])
+      expect((await s.paidRounds(1)).map(r => r.round)).toEqual([4])
     })
 
     it('lets only the holder of a round’s current transaction move it on', async () => {

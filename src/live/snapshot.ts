@@ -90,6 +90,8 @@ export interface LiveSnapshot {
   prices: { at: number; price: number }[]
   /** Newest first. */
   results: LiveResult[]
+  /** The last round that paid somebody, when it is longer ago than `results` goes. Null if there never was one. */
+  lastPaid?: LiveResult | null
   /** A payout in progress, from 0:00 until it confirms. */
   stage: { round: number; status: 'settling' | 'sending'; sig: string | null } | null
   volumeSol: number
@@ -307,6 +309,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const results = docs.filter(d => FINAL_STATUSES.has(d.status)).slice(0, RESULTS).map(toResult)
   // A past winner can be looked into on the chart, so its buys come along too.
   for (const r of results) for (const w of r.practice?.winners ?? r.winners) buys[w.wallet] ??= marksOf(byWallet.get(w.wallet))
+  const paidBefore = results.some(r => r.winners.length > 0) ? undefined : meta.paidOutSol > 0 ? (await store.paidRounds(1))[0] : null
   const open = docs.find(d => !FINAL_STATUSES.has(d.status) && d.endsAt <= now)
   const due = roundEnd(round - 1, start, rules.roundMinutes)
   const stage =
@@ -332,6 +335,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     ...(meta.supply ? { supply: Math.round(meta.supply.tokens) } : {}),
     prices,
     results,
+    ...(paidBefore === undefined ? {} : { lastPaid: paidBefore && toResult(paidBefore) }),
     stage,
     volumeSol: meta.volumeSol,
     paidOutSol: meta.paidOutSol,

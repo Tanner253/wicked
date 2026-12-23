@@ -13,19 +13,23 @@ import { nameOf, type NameMode } from './names'
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
 export function PayoutList({
   market,
+  rounds,
   limit,
   names = 'address',
   detailed = false,
   slug,
 }: {
   market: MarketView
+  /** Which rounds to list, when not the latest. */
+  rounds?: readonly RoundResult[]
   limit?: number
   names?: NameMode
   detailed?: boolean
   /** The listing these rounds belong to; links each round to its share page. */
   slug?: string
 }) {
-  const results = limit ? market.results.slice(0, limit) : market.results
+  const listed = rounds ?? market.results
+  const results = limit ? listed.slice(0, limit) : listed
   if (results.length === 0) return <p className="text-sm text-ink-3">No rounds settled yet.</p>
 
   return (

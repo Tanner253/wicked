@@ -9,12 +9,13 @@ import { useListings } from '@/data/hooks'
 import { Who } from './Who'
 import { WhyNobody } from './WhyNobody'
 import { FEATURED_SLUG } from '@/data/tokens'
+import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
 import { onlyLast } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import { ago, pct } from '@/lib/format'
 import { GOT, PLUS } from '@/lib/got'
 import { nobodyPaidYet } from '@/lib/why'
-import { PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 
 interface Paid {
   wallet: string
@@ -30,11 +31,12 @@ interface Paid {
 /** Hall of fame across every listing: the biggest single blasts and the most-paid wallets. */
 export function Winners() {
   const listings = useListings()
+  const before = usePaidBefore()
   const m = useMoney()
   if (!listings) return <div className="h-[600px] animate-pulse rounded-2xl bg-deep/60" />
 
   const all: Paid[] = listings.flatMap(({ token, market }) =>
-    market.results.flatMap(r => r.winners.map(w => ({ ...w, token, round: r.round, age: market.now - r.at }))),
+    paidRounds(market, before).flatMap(r => r.winners.map(w => ({ ...w, token, round: r.round, age: market.now - r.at }))),
   )
   const biggest = [...all].sort((a, b) => b.sol - a.sol).slice(0, 10)
   const deepest = [...all].sort((a, b) => a.drawdownPct - b.drawdownPct).slice(0, 10)
@@ -55,8 +57,10 @@ export function Winners() {
 
   const own = listings.find(l => l.token.slug === FEATURED_SLUG)?.market
   const rules = own?.rules
-  const last = own ? onlyLast(own) : 0
-  const span = last > 0 ? `, last ${last} rounds` : ''
+  const paidEver = listings.some(l => l.market.paidOutSol > 0)
+  // Live, every payout there was. A practice run knows only the latest rounds.
+  const last = own && (!IS_LIVE || PRACTICE_RUN) ? onlyLast(own) : 0
+  const span = last > 0 ? `, last ${last} rounds` : before?.all === false ? ', lately' : ''
 
   return (
     <div className="grid gap-16">
@@ -64,7 +68,8 @@ export function Winners() {
         <CurrencySwitch className="mb-6 justify-end" />
         <PlatformStats />
       </div>
-      {all.length === 0 && (
+      {paidEver && IS_LIVE && !before && <div className="h-96 animate-pulse rounded-2xl bg-deep/60" />}
+      {!paidEver && all.length === 0 && (
         <div className="grid gap-10 border-y border-line py-10 md:grid-cols-2">
           <div>
             <h2 className="display text-2xl font-semibold sm:text-3xl">Why nobody has been paid yet</h2>
@@ -93,7 +98,7 @@ export function Winners() {
           )}
         </div>
       )}
-      <div className={all.length ? 'grid gap-12 lg:grid-cols-3' : 'hidden'}>
+      <div className={all.length && (before || !IS_LIVE) ? 'grid gap-12 lg:grid-cols-3' : 'hidden'}>
         <Board title={`Biggest payouts${span}`} rows={biggest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: PLUS + m.fmt(p.sol), sub: `round ${p.round} · ${ago(p.age)}` }))} />
         <Board title={`${PRACTICE_RUN ? 'Deepest when picked' : 'Deepest when paid'}${span}`} rows={deepest.map(p => ({ key: `${p.token.slug}-${p.round}-${p.wallet}`, p, value: pct(p.drawdownPct), sub: `${PRACTICE_RUN ? 'would get' : 'got'} ${m.fmt(p.sol)} · round ${p.round}`, red: true }))} />
         <section aria-labelledby="most-heading">
