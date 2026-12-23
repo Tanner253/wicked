@@ -161,7 +161,8 @@ describe.each(stores)('a minute with many coins, on $name', ({ openListings }) =
     for (const second of [30, 41]) {
       vi.setSystemTime(END + 15 * MIN - (60 - second) * 1000)
       const { ms } = await timed(w.listings.tick())
-      expect(ms).toBeLessThan(5_000)
+      // About 5 s with a real database, whose answers cost pretend time. Waiting for 0:00 would make it 50.
+      expect(ms).toBeLessThan(15_000)
     }
     for (const m of w.mints) expect((await w.book.get(m))!.slowAt).toBe(0)
   })
