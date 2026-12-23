@@ -76,6 +76,7 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | --- | --- |
 | The pot and every transaction | The payout wallet, [`BAvUrFA7Yv51TYhroyrfUkATq4QrPYTr7ukAaUs2Frnv`](https://solscan.io/account/BAvUrFA7Yv51TYhroyrfUkATq4QrPYTr7ukAaUs2Frnv), on Solscan |
 | The live settings | [/api/live/status](https://gotwicked.fun/api/live/status): the rules, the pot, the fee split, who is never paid, and whether anything is wrong |
+| Every burn | [Every burn so far](https://gotwicked.fun/tokenomics#burns): the transaction that bought the $WICK and the one that burned it. As data: [/api/live/burns](https://gotwicked.fun/api/live/burns) |
 | Who won, and why | Open a round under [Payouts](https://gotwicked.fun/t/wick/payouts) and press "Check it yourself". Your browser reruns the rules over the round's receipt. |
 | That the winners really bought and held | The same button. Your browser asks a public Solana node, not us, for every transaction of the winners' token accounts, and compares them and the payout with the receipt ([`proof.ts`](src/live/proof.ts)). |
 | That a receipt hasn't changed | Hash it: `curl -s https://gotwicked.fun/t/wick/payouts/ROUND/receipt \| sha256sum`. A paid round's memo reads `Wicked round ROUND receipt sha256 HASH`. |
@@ -107,6 +108,7 @@ npm run build
 | `src/live/` | Live mode: transaction parser, ledger, rounds, settlement, votes, Solana and MongoDB |
 | `src/game/` | John Wicked, the game at `/run`. The rules, the course, the tests that prove every course can be passed, and the leaderboard, which plays every run again before it counts. Once $WICK is worth $50k, the page may ask the week's top three for a public address, for a prize that people decide on and send by hand. `/api/run/winners` lists them for the owner. Nothing in it connects to a wallet or can pay anybody |
 | `src/components/john/` | John in the corner of every page, and the small window the same game is played in. He is drawn after the page has loaded, the game itself is fetched only when somebody opens it, and whoever puts him away doesn't see him again until they ask for him at `/run`. What he does there is decided in `src/game/corner.ts` |
+| `src/lib/tune.ts`, `src/lib/site-band.ts` | The site's music. It is off until somebody switches it on, and then the game's band plays the live chart: climbing, slipping, quiet, the last minute of a round. Made in the browser, so there are no sound files, and its code is fetched with the first press |
 | `src/demo/` | The simulated market: a bonding curve, a seeded random generator and a cast of traders |
 | `src/data/` | What pages read: the demo or the live feed, behind one interface |
 | `src/app/`, `src/components/` | The pages and the API routes |
