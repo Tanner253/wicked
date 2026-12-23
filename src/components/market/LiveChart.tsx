@@ -5,7 +5,8 @@ import { useMoney } from '@/components/site/Money'
 import { MusicSwitch } from '@/components/site/MusicSwitch'
 import { supplyOf, type MarketView, type RoundResult } from '@/data/view'
 import type { Ranked } from '@/engine/ranking'
-import { niceTicks, priceAt, spread, type PricePoint } from '@/lib/chart'
+import type { Prices } from '@/data/price-life'
+import { niceTicks, priceAt, spread, thin, type PricePoint } from '@/lib/chart'
 import { ago, clock, depth, pct, shortAddress } from '@/lib/format'
 import { nextInLine, type Next } from '@/lib/next-in-line'
 import { stillNeeds } from '@/lib/pot-fill'
@@ -21,6 +22,8 @@ export interface Focus {
   entry: number | null
   drawdownPct: number | null
   buys: readonly { at: number; sol: number }[]
+  /** Its very first buy, which may be longer ago than the buys listed. */
+  since?: number | null
   /** Its place in line, or the place it was paid at in a past round. */
   place: number | null
   /** What it gets at 0:00, or got. */
@@ -33,6 +36,9 @@ export interface Focus {
 
 interface Props {
   market: MarketView
+  prices: Prices
+  /** Every round to mark: the latest, and the older ones that paid somebody. */
+  rounds: readonly RoundResult[]
   /** The visitor's own wallet, called "You". */
   me: string | null
   ranked: Ranked[]
@@ -45,7 +51,15 @@ interface Props {
 }
 
 const MIN = 60_000
-const RANGES = [30, 60, 180, 360]
+const DAY = 1440
+/** In minutes. After them comes the coin's whole life. */
+const RANGES = [30, 60, 180, 360, DAY, 7 * DAY]
+/** What the live feed holds by itself. */
+const FEED = 360
+const ALL = Number.POSITIVE_INFINITY
+const KEEP = 'wicked:chart-range'
+/** Rounds closer together than this get one mark each instead of a stack of winners. */
+const CROWDED = 18
 const TOP = 34
 const BOTTOM = 46
 const CHIP_H = 20
@@ -53,17 +67,25 @@ const CHAR = 7.3
 /** Winners drawn per round; the rest of a longer line are in the round itself. */
 const STACK = 5
 
-/** Everything drawn before `at` that a line of samples needs, thinned to about one point per pixel. */
+/** The prices between two moments, thinned to what the pixels can show, with the price going in. */
 function windowOf(prices: readonly PricePoint[], from: number, to: number, max: number): PricePoint[] {
   if (prices.length === 0) return []
-  const inside = prices.filter(p => p.at > from && p.at < to)
-  const step = Math.max(1, Math.ceil(inside.length / max))
-  const out = inside.filter((_, i) => i % step === 0 || i === inside.length - 1)
+  const out = [...thin(prices.filter(p => p.at > from && p.at < to), max)]
   if (prices[0].at <= from) out.unshift({ at: from, price: priceAt(prices, from) })
   return out
 }
 
-const minutes = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`)
+const minutes = (m: number) => (m === ALL ? 'All' : m >= DAY ? `${m / DAY}d` : m >= 60 ? `${m / 60}h` : `${m}m`)
+
+/** The range picked last time, on any coin. */
+function kept(): number | null {
+  try {
+    const s = localStorage.getItem(KEEP)
+    return s === 'all' ? ALL : Number(s) || null
+  } catch {
+    return null
+  }
+}
 
 /**
  * The token's market as it happens, drawn like the example on the home page:
@@ -73,10 +95,18 @@ const minutes = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`)
  * wallet or a round to look into it.
  * Single trades are in the list beside it: on the line they buried the story.
  */
-export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }: Props) {
+export function LiveChart({ market, prices: { points: prices, whole, loading }, rounds, me, ranked, focus, round, onPick, onRound }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(0)
-  const [range, setRange] = useState<number | null>(null)
+  const [picked, setPicked] = useState<number | null>(kept)
+  const pickRange = (r: number) => {
+    setPicked(r)
+    try {
+      localStorage.setItem(KEEP, r === ALL ? 'all' : String(r))
+    } catch {
+      // Private browsing: it lasts as long as the page.
+    }
+  }
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const money = useMoney()
 
@@ -98,22 +128,26 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const plotH = H - TOP - BOTTOM
 
   const roundMin = market.rules.roundMinutes
-  const ranges = RANGES.filter(r => r >= roundMin * 2)
-  const { now, price, prices } = market
+  const { now, price } = market
   const history = prices[0]?.at ?? now
-  const firstBuy = focus?.buys.length ? Math.min(...focus.buys.map(b => b.at)) : null
-  // Unless a range was picked: four rounds, or as far back as it takes to show where the wallet bought.
-  const reachBack = firstBuy != null && firstBuy > now - ranges[ranges.length - 1] * MIN ? ((now + market.displayMsLeft - firstBuy) / MIN) * 1.05 : 0
-  const minutesShown = range ?? ranges.find(r => r >= Math.max(roundMin * 4, reachBack)) ?? ranges[ranges.length - 1]
+  const age = (now - history) / MIN
+  // Those that show less than there is, and then all there is.
+  const timed = RANGES.filter(r => r >= roundMin * 2 && (r < age || r === RANGES[0]) && (whole || r <= FEED))
+  const ranges = whole || age < FEED * 0.9 ? [...timed, ALL] : timed
+  const firstBuy = [...(focus?.buys.map(b => b.at) ?? []), ...(focus?.since ? [focus.since] : [])].reduce<number | null>((a, b) => (a == null ? b : Math.min(a, b)), null)
+  // Unless a range was picked: the coin's whole life, until that is longer than a week.
+  const range = picked != null && ranges.includes(picked) ? picked : null
+  const minutesShown = range ?? (age <= 7 * DAY ? ranges[ranges.length - 1] : timed[timed.length - 1])
 
   // Live, the right edge is 0:00. In a past round the payout sits a little in from the right, so what came after shows too.
-  const span = minutesShown * MIN
+  const span = minutesShown === ALL ? now + market.displayMsLeft - history : minutesShown * MIN
   let to = now + market.displayMsLeft
   let from = Math.max(to - span, Math.min(history, now - 5 * MIN))
   if (round) {
-    const reach = Math.max(span, firstBuy != null ? (round.at - firstBuy) * 1.15 : 0)
+    // Four rounds, or a longer range that was picked, and always back to where its winner bought.
+    const reach = Math.max(range == null ? roundMin * 4 * MIN : span, firstBuy != null && firstBuy < round.at ? (round.at - firstBuy) * 1.08 : 0)
     to = Math.min(now, round.at + reach * 0.12)
-    from = Math.max(round.at - Math.min(reach, 12 * 60 * MIN), history)
+    from = Math.max(round.at - reach, history)
   }
   if (to - from < MIN) from = to - MIN
   const end = Math.min(now, to)
@@ -126,6 +160,13 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const cap = (p: number) => money.fmt(p * supply)
   const high = Math.max(...line.map(p => p.price))
   const lowest = Math.min(...line.map(p => p.price))
+  // A wallet that bought before what is shown, at a price this stretch never saw: its loss hangs from the top in view
+  // (its gain stands on the low), instead of filling the chart from a line nobody can see the price leave.
+  const entry = focus?.entry ?? null
+  const early = entry != null && (firstBuy == null || firstBuy < from)
+  const slack = (high - lowest) * 0.25
+  const above = early && entry > high + slack
+  const below = early && entry < lowest - slack
   // With nobody in line and nobody picked, the wallet a dip would reach first.
   const first = !round && !focus ? (nextInLine(ranked, price)[0] ?? null) : null
   // Once somebody is in line, a full pot pays.
@@ -133,7 +174,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   // Where the focus wallet, or that one, starts to qualify. Far below everything else it would flatten the chart: then only the sentence says it.
   const target = !round && focus?.qualifyAt && focus.qualifyAt > lowest * 0.5 ? focus.qualifyAt : first && first.at > lowest * 0.7 ? first.at : null
   // Everybody's line gets some room under it, so the price can be seen to reach it.
-  const low = Math.min(lowest, target == null ? lowest : first ? target - (high - target) * 0.14 : target)
+  const low = Math.min(lowest, entry != null && !below ? entry : lowest, target == null ? lowest : first ? target - (high - target) * 0.14 : target)
 
   // Wallets under water: the ones in line first, then the deepest still waiting.
   const waiting = round
@@ -141,9 +182,8 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
     : ranked
         .filter(r => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && r.verdict.entry != null && (r.verdict.drawdownPct ?? 0) < 0)
         .slice(0, narrow ? 4 : 5)
-  const entries = waiting.map(r => r.verdict.entry!).concat(focus?.entry ? [focus.entry] : [])
-  // One bag bought far above everything else would flatten the chart: past three times the price it is drawn at the top edge.
-  const hi = Math.max(high, Math.min(high * 3, Math.max(0, ...entries)))
+  // The scale is the price's own. What the others paid may be above it: then they are at the top edge, with an arrow.
+  const hi = Math.max(high, entry != null && !above ? Math.min(high * 3, entry) : 0)
   const pad = (hi - low || hi * 0.1 || 1e-12) * 0.08
   const [yLo, yHi] = [Math.max(0, low - pad), hi + pad]
   const x = (t: number) => ((t - from) / (to - from)) * plotW
@@ -155,8 +195,9 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const [nx, ny] = pts[pts.length - 1]
 
   // The focus wallet: from its first buy on, green while it is up and red while it is down.
-  const ey = focus?.entry ? y(focus.entry) : null
-  const startAt = firstBuy != null && firstBuy > from ? firstBuy : from
+  const ey = entry == null ? null : y(above ? high : below ? lowest : entry)
+  const turn = above || below ? line.find(p => p.price === (above ? high : lowest))!.at : null
+  const startAt = turn ?? (firstBuy != null && firstBuy > from ? firstBuy : from)
   const endAt = round ? Math.min(round.at, end) : end
   const story = ey != null ? [{ at: startAt, price: priceAt(line, startAt) }, ...line.filter(p => p.at > startAt && p.at < endAt), { at: endAt, price: priceAt(line, endAt) }].map(p => [x(p.at), y(p.price)] as const) : []
   const area = (side: 'under' | 'over') =>
@@ -168,14 +209,21 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   // The highest price in view.
   const [tx, ty] = pts.reduce((best, p) => (p[1] < best[1] ? p : best), pts[0])
 
-  const ends = market.results.filter(r => r.at > from && r.at < to)
-  const gap = ends.length > 1 ? (roundMin * MIN * plotW) / (to - from) : plotW
+  const between = (roundMin * MIN * plotW) / (to - from)
+  const crowded = between < CROWDED
+  // The feed has the rounds that paid nobody only for the latest dozen: they are marked where it has all of them.
+  const everyRound = !crowded && (market.results[market.results.length - 1]?.at ?? now) <= from + 1.5 * roundMin * MIN
+  const ends = rounds.filter(r => r.at > from && r.at < to && (everyRound || round?.round === r.round || winnersOf(r).length > 0))
+  const gap = ends.length > 1 ? between : plotW
   const roomy = gap > 96
   const gets = focus?.getsSol != null && focus.getsSol > 0 ? `${round ? (PRACTICE_RUN || round.practice ? 'would get' : 'got') : '#' + focus.place} ${money.fmt(focus.getsSol)}` : null
 
   // Everyone a round paid, on the price line where it ended: the winner that got the most on the line, the others stacked above it (below it near the top edge).
   const most = Math.max(0, ...ends.flatMap(r => winnersOf(r).map(w => w.sol)))
-  const bubbles = ends.flatMap(r => {
+  const mostPaid = Math.max(0, ...ends.map(paidIn))
+  // Zoomed out, a round is one mark, bigger if it paid more.
+  const marks = crowded ? ends.filter(r => paidIn(r) > 0).map(r => ({ round: r, x: x(r.at), y: y(priceAt(line, r.at)), r: 4 + 4.5 * Math.sqrt(paidIn(r) / mostPaid) })) : []
+  const bubbles = (crowded ? [] : ends).flatMap(r => {
     const paid = winnersOf(r).slice(0, STACK)
     const [rx, ry] = [x(r.at), y(priceAt(line, r.at))]
     const size = (sol: number) => (narrow ? 7 : 8) + 5 * Math.sqrt(most > 0 ? sol / most : 0)
@@ -202,6 +250,23 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
   const tip = hover && hover.x <= x(end) ? { ...hover, at: from + (hover.x / plotW) * (to - from) } : null
 
   const over = tip && bubbles.find(b => Math.hypot(b.x - tip.x, b.y - tip.y) <= b.r + 3)
+  const overMark = tip && marks.reduce<(typeof marks)[number] | null>((best, m) => (Math.hypot(m.x - tip.x, m.y - tip.y) <= m.r + 4 && (!best || Math.abs(m.x - tip.x) < Math.abs(best.x - tip.x)) ? m : best), null)
+
+  // What each round paid, under the chart: the round looked into, then the biggest, as many as fit.
+  const tagOf = (r: RoundResult) => (crowded ? money.fmt(paidIn(r)) : paidIn(r) > 0 ? `R${r.round} ${money.fmt(paidIn(r))}` : `R${r.round} –`)
+  const spots: { round: number; x: number; w: number }[] = []
+  // A tag that would run under what the wallet in focus gets is a dot, like in a tight row.
+  const room = plotW - (gets && !round ? chipWidth(gets) + 4 : 0)
+  for (const r of [...ends].sort((a, b) => Number(b.round === round?.round) - Number(a.round === round?.round) || paidIn(b) - paidIn(a) || b.at - a.at)) {
+    const w = chipWidth(tagOf(r)) / 2
+    const at = Math.min(Math.max(x(r.at), w), plotW - w)
+    if (r.round === round?.round || ((roomy || paidIn(r) > 0) && at + w < room && spots.every(s => Math.abs(s.x - at) > s.w + w + 4))) spots.push({ round: r.round, x: at, w })
+  }
+  const tagged = new Set(spots.map(s => s.round))
+
+  const name = focus && (focus.wallet === me ? 'you' : shortAddress(focus.wallet))
+  // A past round picks its own stretch unless a range was chosen.
+  const shown = round && range == null ? null : minutesShown
 
   const place = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -215,7 +280,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
         <figcaption className="min-w-0 text-sm text-ink-2">
           <Caption focus={focus} round={round} me={me} cap={cap} fmt={money.fmt} from={from} why={whyShort(market.blocked ?? blockedBy(ranked), market.rules)} first={first} />
         </figcaption>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {round && (
             <button type="button" onClick={() => onRound(null)} className="inline-flex min-h-11 items-center rounded-lg bg-amber px-3 text-xs font-semibold text-abyss sm:min-h-8">
               Back to live
@@ -227,9 +292,10 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               <button
                 key={r}
                 type="button"
-                aria-pressed={minutesShown === r}
-                onClick={() => setRange(r)}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2.5 sm:min-h-7 sm:min-w-0 ${minutesShown === r ? 'bg-ink text-abyss' : 'text-ink-2 hover:text-ink'}`}
+                aria-pressed={shown === r}
+                title={r === ALL ? 'Since the first trade' : undefined}
+                onClick={() => pickRange(r)}
+                className={`inline-flex min-h-11 min-w-10 items-center justify-center rounded-md px-2 sm:min-h-7 sm:min-w-0 sm:px-2.5 ${shown === r ? 'bg-ink text-abyss' : 'text-ink-2 hover:text-ink'}`}
               >
                 {minutes(r)}
               </button>
@@ -239,7 +305,8 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
       </div>
 
       <div ref={box} className="relative mt-3" style={{ height: H }}>
-        {W > 0 && (
+        {loading && <div className="absolute inset-0 animate-pulse rounded-xl bg-deep/60" aria-busy="true" aria-label="Loading prices" />}
+        {W > 0 && !loading && (
           <svg
             viewBox={`0 0 ${W} ${H}`}
             width={W}
@@ -277,18 +344,16 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               const rx = x(r.at)
               const on = round?.round === r.round
               const paid = winnersOf(r)
-              const text = paid.length ? `R${r.round} ${money.fmt(paid.reduce((s, w) => s + w.sol, 0))}` : `R${r.round} –`
-              // A tag that would run under what the wallet in focus gets is a dot, like in a tight row.
-              const tag = on || (roomy && rx + chipWidth(text) / 2 < plotW - (gets && !round ? chipWidth(gets) + 4 : 0))
+              const tag = tagged.has(r.round)
               return (
                 <g key={r.round}>
                   <line x1={rx} x2={rx} y1={TOP} y2={floor + 4} className={on ? 'stroke-amber' : 'stroke-amber/45'} strokeWidth={on ? 1.5 : 1} strokeDasharray={on ? undefined : '2 5'} />
                   <Press label={`Look into round ${r.round}`} onPress={() => onRound(on ? null : r.round)}>
                     <rect x={rx - Math.max(14, Math.min(gap / 2, 48))} y={floor} width={Math.max(28, Math.min(gap, 96))} height={26} className="fill-transparent" />
                     {tag ? (
-                      <Chip x={rx} y={floor + 4} W={plotW} text={text} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
+                      <Chip x={rx} y={floor + 4} W={plotW} text={tagOf(r)} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
                     ) : (
-                      <circle cx={rx} cy={floor + 12} r={paid.length ? 5 : 3} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
+                      <circle cx={rx} cy={floor + 12} r={crowded ? 2.5 : paid.length ? 5 : 3} className={paid.length ? 'fill-amber' : 'fill-ink-3'} />
                     )}
                   </Press>
                 </g>
@@ -300,7 +365,7 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               <g pointerEvents="none">
                 <path d={area('over')!} className="fill-mint/15" />
                 <path d={area('under')!} className="fill-red/20" />
-                <line x1={story[0][0]} x2={round ? x(round.at) : plotW} y1={ey} y2={ey} className="stroke-red" strokeWidth={1.5} strokeDasharray="6 5" />
+                {!above && !below && <line x1={story[0][0]} x2={round ? x(round.at) : plotW} y1={ey} y2={ey} className="stroke-red" strokeWidth={1.5} strokeDasharray="6 5" />}
               </g>
             )}
 
@@ -326,15 +391,25 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
                 {(() => {
                   const bx = round ? x(round.at) : nx
                   const by = round ? y(focus.entry! * (1 + focus.drawdownPct / 100)) : ny
+                  // Off the top: an arrow says that it goes on.
+                  const ty = above ? TOP - 4 : ey
                   return (
                     <>
-                      <line x1={bx} x2={bx} y1={ey} y2={by} className="stroke-red" strokeWidth={2} />
-                      {by - ey > 24 && <Chip x={bx - 34} y={(ey + by) / 2 - CHIP_H / 2} W={plotW} text={pct(focus.drawdownPct)} className="fill-red" />}
+                      <line x1={bx} x2={bx} y1={ty} y2={by} className="stroke-red" strokeWidth={2} />
+                      {above && <path d={`M${bx - 5} ${ty + 6}L${bx} ${ty - 2}L${bx + 5} ${ty + 6}Z`} className="fill-red" />}
+                      {by - ty > 24 && <Chip x={bx - 34} y={(ty + by) / 2 - CHIP_H / 2} W={plotW} text={pct(focus.drawdownPct)} className="fill-red" />}
                     </>
                   )
                 })()}
               </g>
             )}
+            {/* Zoomed out: every round that paid. */}
+            {marks.map(m => (
+              <Press key={m.round.round} label={`Round ${m.round.round} ${PRACTICE_RUN || m.round.practice ? 'would have paid' : 'paid'} ${winnersOf(m.round).length} wallets ${money.fmt(paidIn(m.round))}`} onPress={() => onRound(m.round.round)}>
+                <rect x={m.x - 10} y={m.y - 12} width={20} height={24} className="fill-transparent" />
+                <circle cx={m.x} cy={m.y} r={m.r} className="fill-amber stroke-abyss" strokeWidth={1.5} />
+              </Press>
+            ))}
             {/* The wallets each round paid. */}
             {bubbles.map(b => {
               const on = round ? round.round === b.round.round && focus?.wallet === b.w.wallet : focus?.wallet === b.w.wallet
@@ -390,7 +465,6 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
               const ly = labelY.get(r.holder.wallet)!
               const inLine = r.place != null && r.place <= market.rules.shares.length
               const on = focus?.wallet === r.holder.wallet
-              const over = r.verdict.entry! > yHi
               return (
                 <Press key={r.holder.wallet} label={`Show wallet ${shortAddress(r.holder.wallet)}, ${pct(r.verdict.drawdownPct)}`} onPress={() => onPick(r.holder.wallet)}>
                   <path d={`M${plotW} ${y(r.verdict.entry!)}L${plotW + 10} ${ly}`} className={inLine ? 'stroke-mint/60' : 'stroke-line-strong'} fill="none" />
@@ -400,7 +474,6 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
                     {narrow ? '' : ` ${r.holder.wallet.slice(0, 4)}`}
                   </text>
                   <text x={W - 5} y={ly + 4} textAnchor="end" className={`text-[11px] ${on ? 'fill-abyss font-semibold' : 'fill-red-text'}`}>
-                    {over ? '↑' : ''}
                     {narrow ? `${Math.round(r.verdict.drawdownPct!)}%` : pct(r.verdict.drawdownPct)}
                   </text>
                 </Press>
@@ -436,7 +509,14 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
             className="pointer-events-none absolute z-10 rounded-md border border-line-strong bg-sea px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-ink-2"
             style={{ top: Math.max(0, Math.min(tip.y - 52, floor - 60)), ...(tip.x > plotW / 2 ? { right: W - tip.x + 12 } : { left: tip.x + 12 }) }}
           >
-            {over ? (
+            {overMark ? (
+              <>
+                <span className="block text-ink">
+                  Round {overMark.round.round}, {ago(now - overMark.round.at)}
+                </span>
+                {PRACTICE_RUN || overMark.round.practice ? 'would have paid' : 'paid'} {holders(winnersOf(overMark.round).length)} <span className="text-amber">{money.fmt(paidIn(overMark.round))}</span>
+              </>
+            ) : over ? (
               <>
                 <span className="block text-ink">
                   Round {over.round.round}, #{over.w.place} {shortAddress(over.w.wallet)}
@@ -459,7 +539,22 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
             <span className={PRACTICE_RUN ? 'text-amber' : 'text-mint'}>①</span> a wallet a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it got more{market.rules.shares.length > STACK && `, the first ${STACK} of each round`} (tap it)
           </li>
         )}
-        {focus && (
+        {marks.length > 0 && (
+          <li>
+            <span className="text-amber">●</span> a round {PRACTICE_RUN ? 'would have paid' : 'paid'}, bigger if it paid more (tap it)
+          </li>
+        )}
+        {above && (
+          <li>
+            <span className="text-red">■</span> the fall from the top in view: {name} paid more, {cap(entry!)}
+          </li>
+        )}
+        {below && (
+          <li>
+            <span className="text-mint">■</span> the climb from the low in view: {name} paid less, {cap(entry!)}
+          </li>
+        )}
+        {focus && !above && !below && (
           <>
             <li>
               <span className="text-mint">●</span> where the {bubbles.length > 0 ? 'chosen ' : ''}wallet bought
@@ -469,21 +564,25 @@ export function LiveChart({ market, me, ranked, focus, round, onPick, onRound }:
             </li>
           </>
         )}
-        <li>
-          <span className="text-amber">¦</span> a round ended{ends.length > 0 && ' (tap to look into it)'}
-        </li>
+        {!crowded && (
+          <li>
+            <span className="text-amber">¦</span> a round ended{ends.length > 0 && ' (tap to look into it)'}
+          </li>
+        )}
         {first && target != null && (
           <li>
             <span className="text-mint">··</span> under this at 0:00, somebody is in line{pays && ' and the pot pays'}
           </li>
         )}
-        {waiting.length > 0 && <li>right: wallets under water, at what they paid (tap one)</li>}
+        {waiting.length > 0 && <li>right: wallets under water, at what they paid{waiting.some(r => r.verdict.entry! > yHi) && ', or at the top if that is off this chart'} (tap one)</li>}
       </ul>
     </figure>
   )
 }
 
 const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
+const paidIn = (r: RoundResult) => winnersOf(r).reduce((s, w) => s + w.sol, 0)
+const holders = (n: number) => `${n} ${n === 1 ? 'holder' : 'holders'}`
 
 /** The biggest buys, as many as fit side by side. */
 function labelled<T extends { x: number; sol: number }>(buys: T[], most: number): T[] {
@@ -495,13 +594,13 @@ function labelled<T extends { x: number; sol: number }>(buys: T[], most: number)
 /** A few round times before now, spaced so their labels don't meet the ends. */
 function timeTicks(from: number, end: number, now: number, plotW: number, narrow: boolean): { x: number; label: string }[] {
   const mins = (end - from) / MIN
-  const step = [5, 10, 15, 30, 60, 120, 180].find(s => mins / s <= (narrow ? 3 : 6)) ?? 360
+  const step = [5, 10, 15, 30, 60, 120, 180, 360, 720, DAY, 2 * DAY, 5 * DAY, 10 * DAY, 30 * DAY, 90 * DAY].find(s => mins / s <= (narrow ? 3 : 6)) ?? 365 * DAY
   const last = Math.ceil((now - end) / MIN / step) * step
   const out: { x: number; label: string }[] = []
   for (let m = last; now - m * MIN >= from; m += step) {
     const at = now - m * MIN
     const x = ((at - from) / (Math.max(end, at) - from || 1)) * plotW
-    out.push({ x: x, label: m === 0 ? 'now' : m >= 60 && m % 60 === 0 ? `${m / 60}h ago` : `${m}m ago` })
+    out.push({ x: x, label: m === 0 ? 'now' : m >= 2 * DAY && m % DAY === 0 ? `${m / DAY}d ago` : m >= 60 && m % 30 === 0 ? `${m / 60}h ago` : `${m}m ago` })
   }
   return out.filter(t => t.x > 24 && t.x < plotW - 44)
 }

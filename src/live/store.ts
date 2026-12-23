@@ -283,6 +283,12 @@ export interface BurnDoc {
 
 export type NumericMeta = 'potSol' | 'paidOutSol' | 'burnedTokens' | 'volumeSol' | 'burnOwedSol' | 'burnSpentSol' | 'feesSol' | 'giftsSol' | 'unburnedTokens'
 
+/** What the price did in one stretch of time: where it ended, and how high and low it went on the way. */
+export interface Candle extends PricePoint {
+  high: PricePoint
+  low: PricePoint
+}
+
 export interface LiveStore {
   /** Reads the meta document, creating it with `start` (and the round length) if this is the first call. */
   meta(start: number, roundMinutes?: number): Promise<LiveMeta>
@@ -316,6 +322,14 @@ export interface LiveStore {
    * Worked out by the database in one query.
    */
   tradeBuckets(from: number, to: number, bucketMs: number, minSol: number): Promise<PricePoint[]>
+  /**
+   * The same prices for `slotMs` slots, summed up once more: one candle for
+   * each `bucketMs` that had any, oldest first. This way a long stretch comes
+   * back as a few hundred points that still hold its real top and bottom.
+   */
+  candles(from: number, to: number, slotMs: number, bucketMs: number, minSol: number): Promise<Candle[]>
+  /** When the first buy or sell was, or null if there was none. */
+  firstTradeAt(): Promise<number | null>
   /** Raises meta.ingestedUntil to `at`, and ingestedSlot to `slot`, if those are later. */
   noteIngested(at: number, slot?: number): Promise<void>
   /** Buys with no cap yet and `at` at or before `maturedBy`, oldest first, at most `limit`. */
@@ -536,6 +550,19 @@ export class MemoryStore implements LiveStore {
       .filter(([, b]) => b.sol >= minSol)
       .sort(([a], [b]) => a - b)
       .map(([, b]) => ({ at: b.at, price: b.sol / b.tokens }))
+  }
+  async candles(from: number, to: number, slotMs: number, bucketMs: number, minSol: number) {
+    const out = new Map<number, Candle>()
+    for (const p of await this.tradeBuckets(from, to, slotMs, minSol)) {
+      const k = Math.floor(p.at / bucketMs)
+      const c = out.get(k) ?? { ...p, high: p, low: p }
+      out.set(k, { ...p, high: p.price >= c.high.price ? p : c.high, low: p.price < c.low.price ? p : c.low })
+    }
+    return [...out.values()]
+  }
+  async firstTradeAt() {
+    const at = [...this.events.values()].filter(e => isTrade(e) && e.tokens > 0).map(e => e.at)
+    return at.length ? at.reduce((a, b) => Math.min(a, b)) : null
   }
   async noteIngested(at: number, slot = 0) {
     if (!this.metaDoc) throw new Error('meta not created')

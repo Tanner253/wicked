@@ -63,6 +63,29 @@ export function priceAt(prices: readonly PricePoint[], t: number): number {
   return a.price + ((b.price - a.price) * (t - a.at)) / Math.max(1, b.at - a.at)
 }
 
+/**
+ * About `max` of the points at most, without losing a peak or a dip: the
+ * first, lowest, highest and last of each stretch of time.
+ */
+export function thin(points: readonly PricePoint[], max: number): readonly PricePoint[] {
+  if (points.length <= max) return points
+  const [from, to] = [points[0].at, points[points.length - 1].at]
+  const width = Math.max(1, (to - from) / Math.max(1, Math.floor(max / 4)))
+  const out: PricePoint[] = []
+  for (let i = 0; i < points.length; ) {
+    const k = Math.floor((points[i].at - from) / width)
+    let [lo, hi, last] = [i, i, i]
+    for (let j = i; j < points.length && Math.floor((points[j].at - from) / width) === k; j++) {
+      if (points[j].price < points[lo].price) lo = j
+      if (points[j].price > points[hi].price) hi = j
+      last = j
+    }
+    for (const j of [...new Set([i, lo, hi, last])].sort((a, b) => a - b)) out.push(points[j])
+    i = last + 1
+  }
+  return out
+}
+
 /** Round numbers across [lo, hi] for a chart's scale, about `count` of them. */
 export function niceTicks(lo: number, hi: number, count = 4): number[] {
   if (!(hi > lo)) return []
@@ -132,6 +155,6 @@ export function chartFrom(to: number, buys: readonly number[], historyStart: num
 /** "−60m"-style labels for the left edge and the midpoint. */
 export function axisLabels(from: number, to: number): [string, string] {
   const mins = Math.round((to - from) / 60_000)
-  const fmt = (m: number) => (m >= 120 ? `−${Math.round(m / 60)}h` : `−${m}m`)
+  const fmt = (m: number) => (m >= 2880 ? `−${Math.round(m / 1440)}d` : m >= 120 ? `−${Math.round(m / 60)}h` : `−${m}m`)
   return [fmt(mins), fmt(Math.round(mins / 2))]
 }

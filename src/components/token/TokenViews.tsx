@@ -15,6 +15,7 @@ import { VotePanel } from './VotePanel'
 import { WhyNobody } from './WhyNobody'
 import { useFastFeed, useListing } from '@/data/hooks'
 import { paidRounds, usePaidBefore } from '@/data/paid-rounds'
+import { usePrices, type Prices } from '@/data/price-life'
 import { lastPaidOf, marketCap, onlyLast, settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { IS_LIVE, PAYOUT_WALLET, PRACTICE_RUN } from '@/live/public'
 import { describeRules } from '@/engine/listing'
@@ -23,7 +24,7 @@ import { stillNeeds } from '@/lib/pot-fill'
 import { closeWindow, twap } from '@/engine/price'
 import { winners, type Ranked } from '@/engine/ranking'
 import type { Verdict } from '@/engine/rules'
-import { priceAt } from '@/lib/chart'
+import { priceAt, thin } from '@/lib/chart'
 import type { Holds } from '@/lib/answer'
 import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT } from '@/lib/got'
@@ -47,6 +48,7 @@ export function Skeleton({ tall = false }: { tall?: boolean }) {
 
 export function TokenBoard({ slug }: { slug: string }) {
   const listing = useListing(slug)
+  const prices = usePrices(slug, listing?.market ?? null)
   useFastFeed()
   if (!listing) {
     return (
@@ -55,7 +57,7 @@ export function TokenBoard({ slug }: { slug: string }) {
       </div>
     )
   }
-  return <Board market={listing.market} slug={slug} ticker={listing.token.ticker} votes={PRACTICE_RUN || listing.token.platform === true} />
+  return <Board market={listing.market} prices={prices} slug={slug} ticker={listing.token.ticker} votes={PRACTICE_RUN || listing.token.platform === true} />
 }
 
 const stillWaiting = (r: Ranked) => r.holder.balance > 0 && !r.holder.sold && !r.holder.movedOut && (r.verdict.drawdownPct ?? 0) < 0
@@ -65,7 +67,8 @@ const onlyPrice = (v: Verdict | null) => v != null && !v.eligible && v.checks.ev
 
 const winnersOf = (r: RoundResult) => (r.winners.length ? r.winners : (r.practice?.winners ?? []))
 
-function Board({ market, slug, ticker, votes }: { market: MarketView; slug: string; ticker: string; votes: boolean }) {
+function Board({ market, prices, slug, ticker, votes }: { market: MarketView; prices: Prices; slug: string; ticker: string; votes: boolean }) {
+  const before = usePaidBefore(slug)
   const [picked, setPicked] = useState<string | null>(null)
   const [roundNo, setRoundNo] = useState<number | null>(null)
   const money = useMoney()
@@ -84,7 +87,10 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
   const getsAt = (place: number | null) => (place == null || small ? null : (pay[place - 1] ?? null))
 
   // A finished round to look into, and which of its winners; otherwise the wallet picked, yours, the first in line, or the deepest one still waiting.
-  const round = roundNo == null ? null : (market.results.find(r => r.round === roundNo) ?? null)
+  // The feed has the latest rounds; the chart goes back further, to every one that paid.
+  const older = paidRounds(market, before).filter(r => !market.results.some(m => m.round === r.round))
+  const rounds = [...market.results, ...older]
+  const round = roundNo == null ? null : (rounds.find(r => r.round === roundNo) ?? null)
   const paid = round ? winnersOf(round) : []
   const winner = paid.find(w => w.wallet === picked) ?? paid[0]
   const wallet = round ? (winner?.wallet ?? null) : (picked ?? market.youAddress ?? (myStand.holder ? mine : null) ?? inLine[0]?.holder.wallet ?? ranked.find(stillWaiting)?.holder.wallet ?? null)
@@ -92,12 +98,13 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
 
   let focus: Focus | null = null
   if (round && winner) {
-    const close = round.price ?? twap(market.prices, ...closeWindow(round.at, market.rules)) ?? priceAt(market.prices, round.at)
+    const close = round.price ?? twap(market.prices, ...closeWindow(round.at, market.rules)) ?? priceAt(prices.points, round.at)
     focus = {
       wallet: winner.wallet,
       entry: close / (1 + winner.drawdownPct / 100),
       drawdownPct: winner.drawdownPct,
       buys: stand.buys.filter(b => b.at <= round.at),
+      since: stand.holder?.firstBuyAt ?? null,
       place: winner.place,
       getsSol: winner.sol,
     }
@@ -107,6 +114,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
       entry: stand.verdict?.entry ?? null,
       drawdownPct: stand.verdict?.drawdownPct ?? null,
       buys: stand.buys,
+      since: stand.holder?.firstBuyAt ?? null,
       place: stand.place,
       getsSol: getsAt(stand.place),
       waitsFor: stand.verdict?.blocker ?? null,
@@ -157,7 +165,7 @@ function Board({ market, slug, ticker, votes }: { market: MarketView; slug: stri
             onShow={() => pickAndShow(mine)}
           />
           <div ref={chart} tabIndex={-1} className="scroll-mt-32 min-w-0 outline-none">
-            <LiveChart market={market} me={me} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
+            <LiveChart market={market} prices={prices} rounds={rounds} me={me} ranked={ranked} focus={focus} round={round} onPick={round ? setPicked : pick} onRound={look} />
           </div>
           {paid.length > 1 && (
             <div role="group" aria-label={`Wallets picked in round ${round!.round}`} className="flex flex-wrap gap-2">
@@ -447,6 +455,7 @@ export function TokenPayouts({ slug }: { slug: string }) {
 export function TokenStats({ slug }: { slug: string }) {
   const listing = useListing(slug)
   const before = usePaidBefore(slug)
+  const prices = usePrices(slug, listing?.market ?? null)
   const money = useMoney()
   if (!listing) return <Loading />
   const { market } = listing
@@ -540,9 +549,9 @@ export function TokenStats({ slug }: { slug: string }) {
       </section>
       <section aria-labelledby="price-heading">
         <h2 id="price-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">
-          Price, whole history
+          {prices.whole ? 'Price since launch' : 'Price, last 6 hours'}
         </h2>
-        <Sparkline prices={market.prices} points={2000} className="mt-4 h-56 w-full" />
+        <Sparkline prices={thin(prices.points, 1200)} points={2000} className="mt-4 h-56 w-full" />
       </section>
       <section aria-labelledby="mix-heading">
         <h2 id="mix-heading" className="font-mono text-[11px] tracking-wider text-ink-3 uppercase">

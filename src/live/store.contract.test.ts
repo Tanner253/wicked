@@ -168,6 +168,32 @@ function contract(name: string, open: () => Promise<LiveStore>) {
       expect((await s.eventsOf(['W1'])).find(e => e.id === 'c1:0')?.cap).toBe(0.005)
     })
 
+    it('sums trades up into candles that keep the top and the bottom', async () => {
+      const s = await open()
+      await s.meta(START)
+      expect(await s.firstTradeAt()).toBeNull()
+      const at = (id: string, ms: number, sol: number, tokens = 100, kind: LedgerEvent['kind'] = 'buy') => ({ ...event(id, 'W1', kind, START + ms, ms), sol, tokens })
+      await s.insertEvents([
+        at('k0:0', 1, 0, 50, 'in'),
+        at('k1:0', 5, 1),
+        at('k2:0', 15, 5),
+        at('k3:0', 25, 0.5, 100, 'sell'),
+        // Two trades of one slot make one price between them.
+        at('k4:0', 35, 2),
+        at('k5:0', 36, 4),
+        // Alone in its slot, dust makes no price, however high.
+        at('k6:0', 45, 0.001, 0.0001),
+        at('k7:0', 125, 1.5),
+      ])
+      expect(await s.firstTradeAt()).toBe(START + 5)
+      expect(await s.candles(START, START + 200, 10, 100, 0.01)).toEqual([
+        { at: START + 36, price: 0.03, high: { at: START + 15, price: 0.05 }, low: { at: START + 25, price: 0.005 } },
+        { at: START + 125, price: 0.015, high: { at: START + 125, price: 0.015 }, low: { at: START + 125, price: 0.015 } },
+      ])
+      expect(await s.candles(START + 20, START + 40, 10, 100, 0.01)).toMatchObject([{ price: 0.03, high: { price: 0.03 }, low: { price: 0.005 } }])
+      expect(await s.candles(START + 126, START + 200, 10, 100, 0.01)).toEqual([])
+    })
+
     it('only ever raises how far the ledger is known to reach', async () => {
       const s = await open()
       expect((await s.meta(START)).ingestedUntil).toBe(0)

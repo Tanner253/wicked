@@ -9,7 +9,8 @@ import { splitPot } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
 import { useMoney } from '@/components/site/Money'
 import { marketCap } from '@/data/view'
-import { axisLabels, chartFrom, chartGeometry } from '@/lib/chart'
+import { usePrices } from '@/data/price-life'
+import { axisLabels, chartFrom, chartGeometry, thin } from '@/lib/chart'
 import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
 import { clock, depth, pct, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
@@ -28,6 +29,7 @@ const SAMPLES = 160
 export function HeroLive() {
   const listing = useListing(FEATURED_SLUG)
   const m = listing?.market
+  const history = usePrices(FEATURED_SLUG, m ?? null).points
   const money = useMoney()
 
   if (!m) return <div aria-hidden className="h-[25rem] rounded-xl border border-line bg-deep" />
@@ -44,10 +46,8 @@ export function HeroLive() {
   const capped = pay.map((p, i) => p < (full[i] ?? 0) * 0.9995)
   const payoutAt = m.now + m.displayMsLeft
   const buys = first ? m.buysOf(first.holder.wallet).map(b => b.at) : []
-  const from = chartFrom(payoutAt, buys, m.prices[0]?.at ?? m.now)
-  const window = m.prices.filter(p => p.at >= from)
-  const step = Math.max(1, Math.ceil(window.length / SAMPLES))
-  const prices = window.filter((_, i) => i % step === 0 || i === window.length - 1)
+  const from = chartFrom(payoutAt, buys, history[0]?.at ?? m.now)
+  const prices = [...thin(history.filter(p => p.at >= from), SAMPLES)]
   if (prices.at(-1)?.at !== m.now) prices.push({ at: m.now, price: m.price })
   // Nobody in line: the price that would put somebody there, unless it is so far down that it would flatten the chart.
   const dip = next && next.away >= 0.05 && next.at > m.price * 0.7 ? next.at : null

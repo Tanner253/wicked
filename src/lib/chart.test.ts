@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartGeometry, niceTicks, priceAt, spread } from './chart'
+import { axisLabels, chartGeometry, niceTicks, priceAt, spread, thin } from './chart'
 
 describe('the area under the average buy', () => {
   const prices = [{ at: 0, price: 4 }, { at: 50, price: 4 }, { at: 100, price: 2 }]
@@ -28,6 +28,28 @@ describe('a price the chart has to show', () => {
   })
   it('is left alone without one', () => {
     for (const none of [undefined, null]) expect(at(none)).toMatchObject({ dipY: null, end: [100, 100] })
+  })
+})
+
+describe('thinning a long line', () => {
+  const long = Array.from({ length: 5_000 }, (_, i) => ({ at: i * 1000, price: 10 + Math.sin(i / 40) }))
+  long[1_234] = { at: 1_234_000, price: 99 }
+  long[4_321] = { at: 4_321_000, price: 1 }
+  it('keeps the one trade at the top and the one at the bottom', () => {
+    const out = thin(long, 300)
+    expect(out.length).toBeLessThanOrEqual(304)
+    expect(out).toContainEqual({ at: 1_234_000, price: 99 })
+    expect(out).toContainEqual({ at: 4_321_000, price: 1 })
+    expect([out[0], out[out.length - 1]]).toEqual([long[0], long[long.length - 1]])
+    expect(out.every((p, i) => i === 0 || p.at > out[i - 1].at)).toBe(true)
+  })
+  it('leaves a short one alone, and copes with trades at one moment', () => {
+    expect(thin(long.slice(0, 300), 300)).toEqual(long.slice(0, 300))
+    expect(thin([], 10)).toEqual([])
+    expect(thin(Array.from({ length: 9 }, (_, i) => ({ at: 5, price: i })), 4)).toEqual([{ at: 5, price: 0 }, { at: 5, price: 8 }])
+  })
+  it('names a span in days once it is that long', () => {
+    expect([axisLabels(0, 60 * 60_000), axisLabels(0, 31 * 3_600_000), axisLabels(0, 10 * 86_400_000)]).toEqual([['−60m', '−30m'], ['−31h', '−16h'], ['−10d', '−5d']])
   })
 })
 

@@ -4,7 +4,7 @@ import type { AuditMark } from './audit'
 import type { StoredHolder } from './fold'
 import type { LedgerEvent } from './parse'
 import type { Ballot } from '@/engine/ballot'
-import { emptyMeta, CHECKS_KEPT, PER_ADDRESS, VOTE_AGAIN_MS, type Cast, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard, type VoteDoc, type BurnDoc } from './store'
+import { emptyMeta, CHECKS_KEPT, PER_ADDRESS, VOTE_AGAIN_MS, type Candle, type Cast, type LiveMeta, type LiveStore, type PricePoint, type MetaGuard, type NumericMeta, type RoundDoc, type RoundGuard, type VoteDoc, type BurnDoc } from './store'
 
 /**
  * Live mode's MongoDB store. Its own `v2_` collections, so it can share a
@@ -236,6 +236,28 @@ export class MongoStore implements LiveStore {
       ])
       .toArray()
     return docs.map(d => ({ at: d.at, price: d.sol / d.tokens }))
+  }
+
+  async candles(from: number, to: number, slotMs: number, bucketMs: number, minSol: number): Promise<Candle[]> {
+    // Documents compare by their first field first, so the highest one is the highest price, with the time it was reached.
+    const point = { price: '$price', at: '$at' }
+    return this.eventsCol
+      .aggregate<Candle>([
+        { $match: { mint: this.mint, kind: { $in: ['buy', 'sell'] }, at: { $gte: from, $lte: to }, tokens: { $gt: 0 } } },
+        { $group: { _id: { $floor: { $divide: ['$at', slotMs] } }, at: { $max: '$at' }, sol: { $sum: '$sol' }, tokens: { $sum: '$tokens' } } },
+        { $match: { sol: { $gte: minSol } } },
+        { $project: { at: 1, price: { $divide: ['$sol', '$tokens'] } } },
+        { $sort: { _id: 1 } },
+        { $group: { _id: { $floor: { $divide: ['$at', bucketMs] } }, at: { $last: '$at' }, price: { $last: '$price' }, high: { $max: point }, low: { $min: point } } },
+        { $sort: { _id: 1 } },
+        { $project: { _id: 0 } },
+      ])
+      .toArray()
+  }
+
+  async firstTradeAt(): Promise<number | null> {
+    const first = await this.eventsCol.findOne({ mint: this.mint, kind: { $in: ['buy', 'sell'] }, tokens: { $gt: 0 } }, { sort: { at: 1 }, projection: { at: 1 } })
+    return first?.at ?? null
   }
 
   async noteIngested(at: number, slot = 0) {

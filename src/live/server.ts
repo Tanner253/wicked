@@ -450,7 +450,8 @@ export async function roundOf(n: number, open: () => Promise<Live | null>, place
   const winners = doc.winners.length ? doc.winners : (doc.practice?.winners ?? [])
   const top = winners.find(w => w.place === place) ?? winners[0]
   const buys = top ? ((await live.store.eventsOf([top.wallet])).filter(e => e.kind === 'buy' && e.at <= to).map(e => e.at).sort((a, b) => a - b).slice(-8)) : []
-  const from = Math.max(to - 6 * 3_600_000, Math.min(to - 3_600_000, (buys[0] ?? to) - 5 * 60_000))
+  // Back to where it bought, however long ago: a fall drawn from a price that isn't in the picture explains nothing.
+  const from = Math.min(to - 3_600_000, (buys[0] ?? to) - Math.max(5 * 60_000, (to - (buys[0] ?? to)) * 0.05))
   const step = Math.max(5_000, Math.ceil((to - from) / 180))
   const [inWindow, before] = await Promise.all([live.store.pricePoints(from, to, step), live.store.lastTradeAt(from)])
   const prices: { at: number; price: number }[] = before && before.tokens > 0 ? [{ at: from, price: before.sol / before.tokens }] : []
