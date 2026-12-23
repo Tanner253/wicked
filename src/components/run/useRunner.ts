@@ -8,6 +8,9 @@ import { save, saved } from '@/game/memory'
 import { GROW_MS, TEAR_MS, aim, type Shot } from './Blast'
 import { load, painted, wait } from './screens'
 
+/** Long enough that a last frantic press doesn't skip the end card. */
+const AGAIN_MS = 450
+
 /** The parts of the page the game is played in. */
 interface Parts {
   /** What the game fills, and what the fingers are on. */
@@ -27,11 +30,22 @@ function fit(game: Game | null, den: Parts['den'], ticker: Parts['ticker']) {
   game.headroom(ticker.current?.getBoundingClientRect().height ?? 0)
 }
 
+const justOver = (since: number) => performance.now() - since < AGAIN_MS
+/** Whatever start is on its way: it doesn't arrive any more. */
+const callOff = (turn: RefObject<number>) => void turn.current++
+
 function hide(game: Game | null, den: Parts['den']) {
   if (!game?.leave()) return false
   // A window has a place of its own for a run that waits.
   game.behind = !den
   return true
+}
+
+/** The run that waits on a page nobody is on. There is one at the most. */
+let kept: Game | null = null
+function keep(game: Game | null) {
+  if (kept !== game) kept?.destroy()
+  kept = game
 }
 
 function resume(game: Game | null, box: Parts['box'], den: Parts['den']) {
@@ -51,6 +65,10 @@ function resume(game: Game | null, box: Parts['box'], den: Parts['den']) {
 export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
   const game = useRef<Game | null>(null)
   const firing = useRef(false)
+  /** Counts the starts, and what called one off. One that isn't the latest any more goes no further. */
+  const turn = useRef(0)
+  /** When the last run ended. */
+  const ended = useRef(0)
   const again = useRef<HTMLButtonElement>(null)
   const [stage, setStage] = useState<Stage>('show')
   const [ending, setEnding] = useState<Ending | null>(null)
@@ -70,7 +88,12 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
   }, [])
 
   useEffect(() => {
-    const first = requestAnimationFrame(recall)
+    // Two pages have the game (app/run). The run that waited here has made room for one that waits there.
+    if (!den && game.current && game.current !== kept) game.current = null
+    const first = requestAnimationFrame(() => {
+      if (!game.current) setStage('show')
+      recall()
+    })
     // Behind the cover the game keeps the size it had in the run.
     const watch = new ResizeObserver(([entry]) => {
       if (game.current && game.current.stage !== 'show' && !game.current.behind) game.current.resize(entry.contentRect.width, entry.contentRect.height)
@@ -79,16 +102,18 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
     return () => {
       cancelAnimationFrame(first)
       watch.disconnect()
-      game.current?.destroy()
-      game.current = null
-      // The page may be kept for when somebody comes back. The game that was on it isn't.
+      callOff(turn)
       firing.current = false
-      setStage('show')
       setEnding(null)
       setShot(null)
       setJammed(false)
+      // The page is kept for when somebody comes back, and so is a run that isn't over.
+      if (!den && hide(game.current, den)) return keep(game.current)
+      game.current?.destroy()
+      game.current = null
+      setStage('show')
     }
-  }, [box, recall])
+  }, [box, den, recall])
 
   useEffect(() => {
     // Whoever is typing somewhere else on the page by now keeps the keyboard.
@@ -97,9 +122,9 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
 
   /** The first press makes the game, with a way to be heard that was opened inside the press. */
   const ready = useCallback(
-    async (ear?: AudioContext) => {
+    async (ear: AudioContext | undefined, off: () => boolean) => {
       const { Game } = await load()
-      if (!canvas.current) throw new Error('left')
+      if (!canvas.current || off()) throw new Error('left')
       const made = (game.current ??= new Game(
         canvas.current,
         {
@@ -108,6 +133,7 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
             if (to === 'run') setEnding(null)
           },
           ending: e => {
+            ended.current = performance.now()
             setEnding(e)
             setBest(e.best)
           },
@@ -125,12 +151,15 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
     // The key that starts the run must not press the button again as the first jump.
     if (den) box.current?.focus({ preventScroll: true })
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (firing.current) return
+    // Nor may the last frantic press of the run before.
+    if (firing.current || justOver(ended.current)) return
     recall()
     // On its own page, a run that waits behind the cover makes room for the new one.
     if (game.current?.away && !den) game.current.show()
     if (game.current && game.current.stage !== 'show') return game.current.start()
     firing.current = true
+    const mine = ++turn.current
+    const off = () => turn.current !== mine
     const ear = game.current ? undefined : openEar()
     game.current?.sound.wake()
     const calm = !mouth.current || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -140,8 +169,10 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
     try {
       // Once the shot has been handed to the browser it goes on by itself, however busy the page is with making the game.
       if (!calm) await painted()
-      const made = await ready(ear)
+      if (off()) return void ear?.close()
+      const made = await ready(ear, off)
       await up
+      if (off()) return
       // The game is sized for its place once, and the first and heaviest frame is drawn: all behind the sheet.
       flushSync(() => made.start(true))
       const { width, height } = box.current!.getBoundingClientRect()
@@ -149,6 +180,7 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
       made.resize(width, height)
       if (!calm) {
         await painted()
+        if (off()) return
         setShot(s => (s && s !== 'calm' ? { ...s, open: true } : null))
       }
       // Gone somewhere else while it was on its way: then the run waits before it has begun.
@@ -160,8 +192,10 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
       if (!calm) await wait(TEAR_MS)
     } catch {
       void ear?.close()
-      if (canvas.current) setJammed(true)
+      if (off()) return
+      setJammed(true)
     }
+    if (off()) return
     setShot(null)
     firing.current = false
   }
@@ -174,6 +208,9 @@ export function useRunner({ box, canvas, ticker, mouth, den }: Parts) {
 
   /** Out of the full screen. True if there is a run that waits: it can go on. */
   const leave = useCallback(() => {
+    callOff(turn)
+    firing.current = false
+    setShot(null)
     setEnding(null)
     return hide(game.current, den)
   }, [den])

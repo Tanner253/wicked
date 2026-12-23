@@ -29,7 +29,8 @@ export function BagRunner() {
   const [out, setOut] = useState(false)
   /** The same, for a run that was begun in the small window. */
   const other = useWaiting()
-  const waits = out || !!other
+  const mine = out && stage !== 'show'
+  const waits = mine || !!other
 
   useEffect(() => {
     const first = requestAnimationFrame(() => {
@@ -39,9 +40,9 @@ export function BagRunner() {
     })
     return () => {
       cancelAnimationFrame(first)
-      setOut(false)
+      setOut(leave())
     }
-  }, [])
+  }, [leave])
 
   // While a run is on, the game has the whole screen and the page behind it stays put.
   const full = stage !== 'show' && !out
@@ -56,7 +57,8 @@ export function BagRunner() {
     setOut(leave())
     requestAnimationFrame(() => play.current?.focus({ preventScroll: true }))
   }, [leave])
-  useWayOut(full, away)
+  // From the shot on: behind it the game is on its way, and that may take a while.
+  useWayOut(full || !!shot, away)
 
   const begin = () => {
     other?.drop()
@@ -92,7 +94,7 @@ export function BagRunner() {
                 <button
                   ref={play}
                   type="button"
-                  onClick={out ? () => goOn(() => setOut(false)) : (other?.goOn ?? begin)}
+                  onClick={mine ? () => goOn(() => setOut(false)) : (other?.goOn ?? begin)}
                   {...SOON}
                   onFocus={() => {
                     soon()

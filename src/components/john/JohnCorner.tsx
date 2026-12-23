@@ -1,7 +1,7 @@
 'use client'
 
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import { stepOff } from '@/components/run/wayOut'
+import { useNoEmptyStep } from '@/components/run/wayOut'
 import { saved } from '@/game/memory'
 
 const Nobody = () => null
@@ -28,7 +28,7 @@ export const BACK = 'john-back'
 export function JohnCorner() {
   const [here, setHere] = useState(false)
 
-  useEffect(stepOff, [])
+  useNoEmptyStep()
   useEffect(() => {
     let soon = 0
     const idle = (then: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(then, { timeout: 4000 }) : setTimeout(then, 600))

@@ -35,6 +35,8 @@ export interface Place {
 /** Something on the page to sit on: a top corner of it, and which way his legs go. */
 export interface Perch extends Spot {
   side: 1 | -1
+  /** It isn't there any more. */
+  gone?: boolean
 }
 
 /** A bit of paper he has kicked up. */
@@ -127,7 +129,7 @@ export class John {
 
   /** Fast asleep: he can be left exactly as he is. */
   get asleep(): boolean {
-    return this.pose === 'doze' && this.quiet > QUIET.doze + 100
+    return this.pose === 'doze' && !this.lit && this.quiet > QUIET.doze + 100
   }
 
   // ------------------------------------------------------------------ told to him
@@ -536,7 +538,7 @@ export class John {
       yield* this.jumps(seat, 30, perch.y - ground() > 130 ? 1 : 0)
       yield* this.lands(seat, 0.12)
       this.face = perch.side
-      yield* this.stays(9 + this.rnd() * 6, 'sit', seat, false, () => this.called || this.lit > 0)
+      yield* this.stays(9 + this.rnd() * 6, 'sit', seat, false, () => this.called || this.lit > 0 || perch.gone)
       yield* this.jumps(() => ({ x: Math.min(perch.x + off, this.at.home.x - this.at.round - 60), y: ground() }), 14, 1)
       // It goes on into a roll.
       const from = this.x

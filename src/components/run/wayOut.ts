@@ -3,9 +3,24 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 /** Marks the game's own step in the browser's history. */
 const STEP = 'john'
 
+/** How many games have the whole screen. */
+let filled = 0
+
 /** Loaded again in the middle of a run, a page is still on the game's step, with itself under it. */
 export function stepOff() {
   if (history.state?.[STEP]) history.back()
+}
+
+/** For every page: nobody stays on the game's step without the game, whichever way they have come to it. */
+export function useNoEmptyStep() {
+  useEffect(() => {
+    const landed = () => {
+      if (!filled) stepOff()
+    }
+    landed()
+    addEventListener('popstate', landed)
+    return () => removeEventListener('popstate', landed)
+  }, [])
 }
 
 /** Once the browser is off the game's step, which it is a moment after the game has left the screen. */
@@ -20,6 +35,7 @@ export function useWayOut(full: boolean, leave: () => void) {
   const out = useEffectEvent(leave)
   useEffect(() => {
     if (!full) return
+    filled++
     if (!history.state?.[STEP]) history.pushState({ [STEP]: true }, '')
     const key = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
@@ -34,6 +50,7 @@ export function useWayOut(full: boolean, leave: () => void) {
     return () => {
       removeEventListener('keydown', key)
       removeEventListener('popstate', back)
+      filled--
       stepOff()
     }
   }, [full])

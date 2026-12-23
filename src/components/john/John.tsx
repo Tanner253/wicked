@@ -12,7 +12,6 @@ import './john.css'
 
 const fetchWindow = () => import('./GameWindow')
 const soon = () => void fetchWindow().catch(() => {})
-const CALM = '(prefers-reduced-motion: reduce)'
 
 /** What the last minute of a round does to him, and how it ends. */
 function Round({ life }: { life: RefObject<Life | null> }) {
@@ -56,30 +55,21 @@ export default function John({ onGone }: { onGone: () => void }): ReactNode {
   const [leaving, setLeaving] = useState(false)
   /** The time to think again is over. */
   const [gone, setGone] = useState(false)
-  /** Somebody asked for less motion, maybe just now. */
-  const [calm, setCalm] = useState(() => matchMedia(CALM).matches)
   // The window stays behind when its visitor goes to the game's own page.
   if (page && open) setOpen(false)
-
-  useEffect(() => {
-    const asked = matchMedia(CALM)
-    const heard = () => setCalm(asked.matches)
-    asked.addEventListener('change', heard)
-    return () => asked.removeEventListener('change', heard)
-  }, [])
 
   const corner = !page && !leaving
   useEffect(() => {
     if (!corner) return
-    const made = new Life({ air: air.current!, canvas: canvas.current!, nook: nook.current!, bubble: bubble.current! }, { covered: setCovered }, calm)
+    const made = new Life({ air: air.current!, canvas: canvas.current!, nook: nook.current!, bubble: bubble.current! }, { covered: setCovered })
     life.current = made
     return () => {
       made.destroy()
       life.current = null
     }
-  }, [corner, calm])
+  }, [corner])
   // The game has the whole screen: nobody sees him.
-  useEffect(() => life.current?.behind(full), [full, corner, calm])
+  useEffect(() => life.current?.behind(full), [full, corner])
 
   useEffect(() => {
     if (!leaving) return

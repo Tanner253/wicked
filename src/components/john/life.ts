@@ -52,7 +52,8 @@ export interface Ears {
 export class Life {
   private readonly touch = matchMedia('(pointer: coarse)').matches
   private readonly place: Place
-  private readonly john: John
+  private john: John
+  private still: boolean
   private readonly g: CanvasRenderingContext2D
   private prints: Prints | null = null
   private dpr = 1
@@ -89,12 +90,16 @@ export class Life {
   constructor(
     private readonly parts: Parts,
     private readonly ears: Ears,
-    private readonly still: boolean,
   ) {
+    const less = matchMedia('(prefers-reduced-motion: reduce)')
+    this.still = less.matches
+    const changed = () => this.calm(less.matches)
+    less.addEventListener('change', changed)
+    this.off.push(() => less.removeEventListener('change', changed))
     this.g = parts.canvas.getContext('2d')!
     this.place = { home: { x: 0, y: 0 }, rim: { x: 0, y: 0 }, round: 39, ground: 4, wide: 400, aside: false, seat: null, eye: null }
     this.measure()
-    this.john = new John(this.place, { perch: () => this.perch(), shot: at => this.shot(at) }, this.still)
+    this.john = this.born()
     this.bands = new ResizeObserver(() => this.watchBand())
     this.listen()
     this.watchBand()
@@ -212,6 +217,18 @@ export class Life {
     }
     this.put()
     this.wake()
+  }
+
+  /** Somebody has changed their mind about motion, maybe in the middle of all this. */
+  private calm(on: boolean) {
+    this.still = on
+    this.john = this.born()
+    if (this.open) this.john.toWindow()
+    this.wake()
+  }
+
+  private born() {
+    return new John(this.place, { perch: () => this.perch(), shot: at => this.shot(at) }, this.still)
   }
 
   /** How far the round is from its end: 0 until its last minute, 1 at the very end. */
@@ -395,13 +412,27 @@ export class Life {
     if (!found.length) return null
     const { el, in: at } = found[Math.floor(Math.random() * found.length)]
     // It goes wherever the page goes.
+    const spot = { x: 0, y: 0, gone: false }
+    const now = () => {
+      const r = el.getBoundingClientRect()
+      // Gone with its page, or taken out of it: he goes by where it was.
+      if (!r.width) spot.gone = true
+      else {
+        spot.x = (r.left + at - parts.air.clientWidth) / k
+        spot.y = (parts.air.clientHeight - r.top) / k
+      }
+      return spot
+    }
     return {
       side: -1,
       get x() {
-        return (el.getBoundingClientRect().left + at - parts.air.clientWidth) / k
+        return now().x
       },
       get y() {
-        return (parts.air.clientHeight - el.getBoundingClientRect().top) / k
+        return now().y
+      },
+      get gone() {
+        return now().gone
       },
     }
   }
