@@ -247,6 +247,11 @@ export default async function Home() {
             <Link href="/launch" className="rounded-lg bg-ink px-6 py-3 font-semibold text-abyss hover:bg-white">
               List a token
             </Link>
+            {listingsOpen() && (
+              <Link href="/what-if" className="rounded-lg border-2 border-white/60 px-6 py-2.5 font-semibold hover:border-white">
+                What did my holders miss?
+              </Link>
+            )}
             <span className="text-sm">{listingsOpen() ? 'Your creator fees fill the pot. Listing burns 10,000 $WICK, once.' : 'Listings aren\u2019t open yet. See how it will work.'}</span>
           </div>
         </div>

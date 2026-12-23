@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http'
 import { BN } from '@coral-xyz/anchor'
-import { PUMP_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_SDK, bondingCurvePda, feeSharingConfigPda } from '@pump-fun/pump-sdk'
+import { GLOBAL_PDA, PUMP_AMM_PROGRAM_ID, PUMP_FEE_CONFIG_PDA, PUMP_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_SDK, bondingCurvePda, canonicalPumpPoolPda, feeSharingConfigPda, getPumpAmmProgram } from '@pump-fun/pump-sdk'
 import { ExtensionType, MINT_SIZE, MintLayout, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token'
-import { Keypair, PublicKey } from '@solana/web3.js'
+import { Connection, Keypair, PublicKey } from '@solana/web3.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CoinReader, shareOf } from './coin-check'
 
@@ -151,5 +151,81 @@ describe('a coin somebody wants to list', () => {
     expect(facts.name.length).toBeLessThanOrEqual(40)
     expect(facts.name).not.toMatch(/[\u202E\u0007]/)
     expect(facts.ticker).toBe('SUNK')
+  })
+})
+
+describe('what pump.fun pays a coin’s creator', () => {
+  type Idl = { types: { name: string; type: { fields?: { name: string; type: unknown }[]; variants?: { name: string }[] } }[] }
+  const [bn, zero] = [(v: number) => new BN(v), PublicKey.default]
+  /** An account with nothing in it, by pump.fun's own description of it, so only what a test is about has to be written out. */
+  const blank = (idl: Idl, type: unknown): unknown => {
+    if (type === 'pubkey') return zero
+    if (type === 'bool') return false
+    if (typeof type === 'string') return /^[ui](64|128)$/.test(type) ? bn(0) : 0
+    const t = type as { array?: [unknown, number]; vec?: unknown; defined?: { name: string } }
+    if (t.array) return Array.from({ length: t.array[1] }, () => blank(idl, t.array![0]))
+    if (!t.defined) return t.vec ? [] : null
+    const { fields, variants } = idl.types.find(x => x.name === t.defined!.name)!.type
+    return variants ? { [variants[0].name]: {} } : Object.fromEntries(fields!.map(f => [f.name, blank(idl, f.type)]))
+  }
+  const idlOf = (name: 'offlinePumpProgram' | 'offlinePumpFeeProgram') => (PUMP_SDK as unknown as Record<string, { idl: Idl }>)[name].idl
+  const fees = (creator: number) => ({ lpFeeBps: bn(20), protocolFeeBps: bn(5), creatorFeeBps: bn(creator) })
+  const amm = getPumpAmmProgram(new Connection('http://127.0.0.1:1'))
+  /** The kit's own encoder has room for a thousand bytes, and this account is longer. */
+  const globalAccount = (value: object): Buffer => {
+    const coder = accounts('offlinePumpProgram') as unknown as { accountLayouts: Map<string, { discriminator: number[]; layout: { encode(v: unknown, b: Buffer): number } }> }
+    const { discriminator, layout } = coder.accountLayouts.get('global')!
+    const data = Buffer.alloc(4_000)
+    return Buffer.concat([Buffer.from(discriminator), data.subarray(0, layout.encode(value, data))])
+  }
+
+  async function paid({ curve = 0, pool = null as number | null, configurable = true, sent = false } = {}) {
+    const c = await coin({ curve: { creatorFeeBps: bn(curve) } })
+    const mint = new PublicKey(c.mint)
+    const table = async (rows: [number, number][]): Promise<Account> => ({
+      owner: PUMP_FEE_PROGRAM_ID,
+      // On the chain the account is always full length, with nothing after its last row.
+      data: Buffer.concat([
+        await accounts('offlinePumpFeeProgram').encode('feeConfig', {
+          ...(blank(idlOf('offlinePumpFeeProgram'), { defined: { name: 'feeConfig' } }) as object),
+          feeTiers: rows.map(([sol, creator]) => ({ marketCapLamportsThreshold: bn(sol).mul(bn(1e9)), fees: fees(creator) })),
+        }),
+        Buffer.alloc(4_000),
+      ]),
+    })
+    const inPool = PublicKey.findProgramAddressSync([Buffer.from('fee_config'), PUMP_AMM_PROGRAM_ID.toBuffer()], PUMP_FEE_PROGRAM_ID)[0]
+    c.chain.set(PUMP_FEE_CONFIG_PDA.toBase58(), await table([[0, 30]]))
+    c.chain.set(inPool.toBase58(), await table([[1470, 90], [0, 30], [420, 95]]))
+    c.chain.set(GLOBAL_PDA.toBase58(), { owner: PUMP_PROGRAM_ID, data: globalAccount({ ...(blank(idlOf('offlinePumpProgram'), { defined: { name: 'global' } }) as object), creatorFeeConfigurable: configurable }) })
+    const at = canonicalPumpPoolPda(mint)
+    if (pool != null) c.chain.set(at.toBase58(), { owner: PUMP_AMM_PROGRAM_ID, data: await amm.coder.accounts.encode('pool', { ...(blank(amm.idl as unknown as Idl, { defined: { name: 'pool' } }) as object), creatorFeeBps: bn(pool) }) })
+    if (sent) c.chain.set(at.toBase58(), { owner: PublicKey.default, data: Buffer.alloc(0) })
+    return { ...c, pool: at.toBase58() }
+  }
+
+  it('comes from its tables, lowest market cap first, for the curve and for the pool', async () => {
+    const c = await paid()
+    expect(await (await reader(c.chain)).pays(c.mint)).toEqual({
+      pool: c.pool,
+      tables: { curve: [{ from: 0, bps: 30 }], pool: [{ from: 0, bps: 30 }, { from: 420, bps: 95 }, { from: 1470, bps: 90 }] },
+    })
+  })
+
+  it('or is what the creator chose: on the curve, and after that in the pool', async () => {
+    const own = async (over: Parameters<typeof paid>[0]) => {
+      const c = await paid(over)
+      const { own } = await (await reader(c.chain)).pays(c.mint)
+      server!.closeAllConnections()
+      server!.close()
+      return own
+    }
+    expect([await own({ curve: 55 }), await own({ curve: 55, pool: 70 }), await own({ curve: 55, pool: 0 }), await own({ curve: 55, sent: true }), await own({ curve: 55, configurable: false })]).toEqual([55, 70, undefined, 55, undefined])
+    server = null
+  })
+
+  it('is never guessed when the tables can’t be read', async () => {
+    const c = await paid()
+    c.chain.delete(PUMP_FEE_CONFIG_PDA.toBase58())
+    await expect((await reader(c.chain)).pays(c.mint)).rejects.toThrow(/could not be read/)
   })
 })

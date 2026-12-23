@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { BRAND, LINKS } from '@/lib/brand'
+import { listingsOpen } from '@/live/listings-config'
 import { LAUNCHED, OUR_TOKEN, pumpFunCoin } from '@/live/public'
 import { BrandMark } from './BrandMark'
 import { MusicSwitch } from './MusicSwitch'
@@ -11,6 +12,7 @@ const COLUMNS = [
       { href: '/tokens', label: 'Tokens' },
       { href: '/winners', label: 'Winners' },
       { href: '/launch', label: 'List a token' },
+      ...(listingsOpen() ? [{ href: '/what-if', label: 'Look back at a coin' }] : []),
       { href: '/memes', label: 'Memes' },
       { href: '/run', label: 'Play John Wicked' },
     ],

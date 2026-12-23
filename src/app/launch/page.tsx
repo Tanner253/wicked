@@ -40,7 +40,12 @@ export default function LaunchPage() {
           </p>
           {OPEN && (
             <div className="mt-10 grid gap-10">
-              <StartListing />
+              <div>
+                <StartListing />
+                <Link href="/what-if" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-accent-text hover:underline">
+                  First see what its last day of fees would have put aside →
+                </Link>
+              </div>
               <ListingSteps />
             </div>
           )}

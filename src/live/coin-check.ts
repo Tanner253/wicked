@@ -1,8 +1,9 @@
-import { PUMP_SDK, bondingCurvePda, feeSharingConfigPda, hasCoinCreatorMigratedToSharingConfig, isSharingConfigEditable } from '@pump-fun/pump-sdk'
+import { GLOBAL_PDA, PUMP_AMM_PROGRAM_ID, PUMP_FEE_CONFIG_PDA, PUMP_FEE_PROGRAM_ID, PUMP_SDK, bondingCurvePda, canonicalPumpPoolPda, feeSharingConfigPda, getPumpAmmProgram, hasCoinCreatorMigratedToSharingConfig, isSharingConfigEditable } from '@pump-fun/pump-sdk'
 import { ExtensionType, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getExtensionData, unpackMint } from '@solana/spl-token'
 import { Connection, PublicKey, type AccountInfo } from '@solana/web3.js'
 import { PUMP_PROGRAM } from '@/engine/pump/events'
 import { text as plainText } from '@/lib/coin-profile'
+import type { FeeTable, FeeTables } from '@/lib/look-back'
 import { isProgram } from './parse'
 
 /**
@@ -33,7 +34,18 @@ export interface CoinSource {
   sol(address: string): Promise<number>
 }
 
+/** What pump.fun pays a coin's creator out of its trades. */
+export interface CreatorPay {
+  /** The pool the coin moves to when it graduates, whether or not it has. */
+  pool: string
+  tables: FeeTables
+  /** The rate the creator chose for this coin, in hundredths of a percent, if they chose one. */
+  own?: number
+}
+
 const RPC_TIMEOUT_MS = 8_000
+/** pump.fun's fee tables for its pools. The kit only names the one for its curve. */
+const POOL_FEE_CONFIG = PublicKey.findProgramAddressSync([Buffer.from('fee_config'), PUMP_AMM_PROGRAM_ID.toBuffer()], PUMP_FEE_PROGRAM_ID)[0]
 /** Characters that take up room and show nothing. A name of these would leave a listing without one. */
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u2800]/gu
 const METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s')
@@ -77,6 +89,23 @@ export class CoinReader implements CoinSource {
 
   async sol(address: string) {
     return (await this.conn.getBalance(new PublicKey(address), 'confirmed')) / 1e9
+  }
+
+  /** Read fresh from pump.fun's own accounts, because it changes its tables now and then. */
+  async pays(address: string): Promise<CreatorPay> {
+    const mint = new PublicKey(address)
+    const pool = canonicalPumpPoolPda(mint)
+    const [curve, poolInfo, global, onCurve, inPool] = await this.conn.getMultipleAccountsInfo([bondingCurvePda(mint), pool, GLOBAL_PDA, PUMP_FEE_CONFIG_PDA, POOL_FEE_CONFIG], 'confirmed')
+    if (!curve || !global || !onCurve || !inPool) throw new Error('pump.fun’s fee tables could not be read')
+    const table = (info: AccountInfo<Buffer>): FeeTable =>
+      PUMP_SDK.decodeFeeConfig(info)
+        .feeTiers.map(t => ({ from: Number(t.marketCapLamportsThreshold.toString()) / 1e9, bps: t.fees.creatorFeeBps.toNumber() }))
+        .sort((a, b) => a.from - b.from)
+    // A coin that graduated is paid by what its pool says. Anybody can send SOL to a pool's address before there is one.
+    const graduated = poolInfo?.owner.equals(PUMP_AMM_PROGRAM_ID)
+    const chosen = graduated ? getPumpAmmProgram(this.conn).coder.accounts.decode<{ creatorFeeBps?: { toNumber(): number } }>('pool', poolInfo!.data) : PUMP_SDK.decodeBondingCurve(curve)
+    const own = PUMP_SDK.decodeGlobal(global).creatorFeeConfigurable ? (chosen.creatorFeeBps?.toNumber() ?? 0) : 0
+    return { pool: pool.toBase58(), tables: { curve: table(onCurve), pool: table(inPool) }, ...(own > 0 ? { own } : {}) }
   }
 
   async coin(address: string): Promise<CoinFacts> {
