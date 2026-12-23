@@ -336,6 +336,8 @@ export class Game {
     if (e.type === 'blur' || document.hidden) {
       this.pause()
       this.letGo()
+      // The page may never come back from this. The run counts.
+      if (document.hidden && this.stage === 'run' && this.run.mode === 'dead' && !this.told && !this.bot) this.end()
       // A page nobody sees gets no more frames, and the fuse would hiss on.
       if (document.hidden) this.sound.sleep()
     }

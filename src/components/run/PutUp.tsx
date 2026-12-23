@@ -4,20 +4,31 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { flushSync } from 'react-dom'
 import type { Placed } from '@/game/entries'
 import type { Ending } from '@/game/game'
-import { saved } from '@/game/memory'
+import { save, saved } from '@/game/memory'
 import { NAME_MAX, anyName, whyNot } from '@/game/names'
-import { boardNow, couldSave, loadBoard, nameNow, notSaved, onItsWay, sendAll, watchBoard, wouldStand } from '@/game/post'
+import { bestStands, boardNow, couldSave, loadBoard, nameNow, notSaved, onItsWay, sendAll, watchBoard, wouldStand } from '@/game/post'
 import { PrizeClaim } from './PrizeClaim'
 
 /** What is in the field. Whoever runs again before saving finds it there. */
 const field = { name: '', typed: false }
-const suggested = () => (field.name ||= saved().name || anyName())
+const suggested = () => (field.name ||= saved().name || offered())
+/** The same one every time, until they put another in its place. */
+function offered(): string {
+  const { draft } = saved()
+  if (!whyNot(draft)) return draft
+  const made = anyName()
+  save({ draft: made })
+  return made
+}
+const offerNext = (name: string) => {
+  if (!whyNot(name)) save({ draft: name })
+}
 /** Unless somebody has typed one, a name that was chosen in another tab by now goes first. */
 const nameFor = (name: string) => (field.typed ? name : saved().name || name)
 /** Where there is no field to correct it in: a name that will do. */
 const nameThatWillDo = () => {
   const name = nameNow() || suggested()
-  return whyNot(name) ? (field.name = anyName()) : name
+  return whyNot(name) ? (field.name = offered()) : name
 }
 const comma = (n: number) => n.toLocaleString('en-US')
 
@@ -70,7 +81,10 @@ export function PutUp({ ending, onBoard }: { ending: Ending; onBoard: () => void
     if (busy) return
     const as = nameFor(name)
     const no = whyNot(as)
-    if (!no) return send(as)
+    if (!no) {
+      offerNext(as)
+      return send(as)
+    }
     setError(no)
     input.current?.focus()
   }
@@ -101,6 +115,7 @@ export function PutUp({ ending, onBoard }: { ending: Ending; onBoard: () => void
                 setError('')
               }}
               onFocus={e => e.target.select()}
+              onBlur={() => offerNext(name)}
               maxLength={NAME_MAX}
               aria-label="Your name on the leaderboard"
               aria-describedby={`${id}offer ${id}error`}
@@ -176,7 +191,7 @@ export function SaveLater() {
     if (busy) return
     const runs = notSaved()
     setBusy(true)
-    const answer = runs.length ? await sendAll(nameThatWillDo(), runs) : { error: 'That week is over, and its board is closed.' }
+    const answer = runs.length ? await sendAll(nameThatWillDo(), runs) : { error: bestStands() ? 'Your best this week stands.' : 'That week is over, and its board is closed.' }
     const here = document.activeElement === button.current
     flushSync(() => {
       setBusy(false)

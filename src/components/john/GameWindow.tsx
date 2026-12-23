@@ -157,9 +157,11 @@ export default function GameWindow({ open, page, covered, life, onClose, onWaits
 
   const keys = (e: KeyboardEvent) => {
     // Over the whole screen it only leads back to here.
-    if (full || e.key !== 'Escape' || e.repeat || e.target instanceof HTMLInputElement) return
+    if (full || e.key !== 'Escape' || e.repeat) return
     e.stopPropagation()
-    minimise()
+    // Out of the field first, as over the whole screen.
+    if (e.target instanceof HTMLInputElement) box.current?.focus({ preventScroll: true })
+    else minimise()
   }
 
   // ------------------------------------------------------------------ John, up there

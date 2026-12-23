@@ -87,13 +87,16 @@ describe('a run that was not saved', () => {
   const run = (keys: string, ticket?: string, seed = 1) => ({ rules: 3, seed, lesson: false, keys, ticket })
   /** A browser with a server behind it that takes everything, and says that tickets are good for 20 minutes. */
   async function page({ storage = true } = {}) {
-    vi.resetModules()
     vi.useFakeTimers({ toFake: ['Date'], now: monday + day })
     const kept = new Map<string, string>()
+    const disk = { full: false }
     const no = () => {
       throw new Error('blocked')
     }
-    vi.stubGlobal('localStorage', storage ? { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) } : { getItem: no, setItem: no })
+    vi.stubGlobal(
+      'localStorage',
+      storage ? { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => (disk.full ? no() : void kept.set(k, v)), removeItem: (k: string) => void kept.delete(k) } : { getItem: no, setItem: no, removeItem: no },
+    )
     const at: { online: boolean; wait?: Promise<void> } = { online: true }
     const sent: { keys: string; player: string; name: string }[] = []
     vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
@@ -104,14 +107,19 @@ describe('a run that was not saved', () => {
       if (keys === 'broken') return Response.json({ error: 'That run doesn’t add up.' }, { status: 422 })
       return Response.json({ place: { week: 1, ever: 1 }, prize: null, held: !!ticket && Date.now() - Number(ticket.split('.')[1]) - minute < 20 * minute, of: weekOf(Date.now()), board: { week: [{ name: 'a', score: 900 }, { name: 'b', score: 500 }], ever: [] } })
     })
-    const post = await import('./post')
+    /** The page as it is when it has just loaded, in the same browser. A second one is another tab. */
+    const load = async () => {
+      vi.resetModules()
+      return import('./post')
+    }
+    const post = await load()
     /** A run of a minute that ends now, on a course that was fetched when it began, or that long before. */
     const over = (score: number, keys: string, ticket: boolean | number = true) => {
       const r = run(keys, ticket === false ? undefined : `${score}.${Date.now() - minute - (ticket === true ? 0 : ticket)}.x.y`, score)
       post.runOver(score, r, 60)
       return r
     }
-    return { ...post, over, sent, at, keys: () => post.notSaved().map(r => r.run.keys), wait: (ms: number) => vi.setSystemTime(Date.now() + ms) }
+    return { ...post, over, sent, at, kept, disk, load, keys: () => post.notSaved().map(r => r.run.keys), wait: (ms: number) => vi.setSystemTime(Date.now() + ms) }
   }
 
   it('can be saved after the next one, if it was better', async () => {
@@ -209,6 +217,100 @@ describe('a run that was not saved', () => {
     expect(await better).toHaveProperty('place')
     expect(sent.map(s => s.keys)).toEqual(['first', 'better'])
     expect(new Set(sent.map(s => s.player)).size).toBe(1)
+  })
+
+  it('is still there when the page has been loaded again, with its chance to win', async () => {
+    const { over, load, sent, kept } = await page()
+    over(700, 'good')
+    over(200, 'poor')
+    const again = await load()
+    expect(again.couldSave()).toBe(700)
+    expect(again.notSaved()[0].run.ticket).toMatch(/^700\./)
+    // A worse one after that doesn't take its place, and a better one does.
+    again.runOver(300, run('worse', undefined, 300), 60)
+    expect(again.couldSave()).toBe(700)
+    await again.sendAll('Dan', again.notSaved())
+    expect(sent.map(s => s.keys)).toEqual(['good'])
+    // Nothing of it is left behind.
+    expect([again.couldSave(), (await load()).couldSave()]).toEqual([0, 0])
+    expect([...kept.keys()]).toEqual(['wicked-bag-runner'])
+  })
+
+  it('is there for another tab, and is gone there once this one has saved it', async () => {
+    const { over, load, couldSave, sendAll, notSaved } = await page()
+    const other = await load()
+    over(700, 'here')
+    expect(other.couldSave()).toBe(700)
+    other.runOver(900, run('there', undefined, 900), 60)
+    expect(couldSave()).toBe(900)
+    await sendAll('Dan', notSaved())
+    expect([couldSave(), other.couldSave()]).toEqual([0, 0])
+  })
+
+  it('is forgotten after its week, and when the game has changed since', async () => {
+    const { over, load, wait, kept } = await page()
+    over(700, 'last week')
+    wait(7 * day)
+    const next = await load()
+    expect(next.couldSave()).toBe(0)
+    // The first ticket tells the time for certain.
+    vi.stubGlobal('fetch', async () => Response.json({ seed: 1, ticket: `1.${Date.now()}.x.y` }))
+    next.courseAhead()
+    await vi.waitFor(() => expect(kept.has('wicked-unsaved-runs')).toBe(false))
+    next.runOver(500, { ...run('older game'), rules: 2 }, 60)
+    expect((await load()).couldSave()).toBe(0)
+  })
+
+  it('is not taken for last week’s by a clock that is wrong', async () => {
+    const { load } = await page()
+    // Three hours slow: Sunday evening here, an hour into Monday at the server.
+    vi.setSystemTime(monday + 7 * day - 120 * minute)
+    vi.stubGlobal('fetch', async () => Response.json({ seed: 1, ticket: `1.${monday + 7 * day + 60 * minute}.x.y` }))
+    const first = await load()
+    first.courseAhead()
+    await vi.waitFor(() => expect(first.takeCourse()).not.toBeNull())
+    first.runOver(700, run('good'), 60)
+    expect((await load()).couldSave()).toBe(700)
+    // The same when the run was over before the time was known.
+    localStorage.removeItem('wicked-unsaved-runs')
+    const second = await load()
+    second.runOver(800, run('early'), 60)
+    second.courseAhead()
+    await vi.waitFor(() => expect(second.takeCourse()).not.toBeNull())
+    expect([second.couldSave(), (await load()).couldSave()]).toEqual([800, 800])
+  })
+
+  it('is left alone by a tab that still has the older game', async () => {
+    const { over, couldSave, kept } = await page()
+    kept.set('wicked-unsaved-runs', JSON.stringify({ behind: 0, runs: [{ score: 9_000, at: Date.now(), seconds: 60, run: { ...run('newer game'), rules: 4 } }] }))
+    over(50, 'here')
+    expect(couldSave()).toBe(50)
+    expect(kept.get('wicked-unsaved-runs')).toMatch(/newer game/)
+  })
+
+  it('holds for the visit when there is no room for it, and nonsense in its place is nothing', async () => {
+    const { over, couldSave, disk, kept, load } = await page()
+    over(300, 'small')
+    disk.full = true
+    over(700, 'good')
+    expect(couldSave()).toBe(700)
+    for (const text of ['', '{', 'null', '[]', '{"runs":[null]}', '{"runs":[{"score":"9","run":{}}]}', JSON.stringify({ runs: [{ score: 9, at: Date.now(), seconds: 60, run: { ...run('a'), ticket: 5 } }] })]) {
+      kept.set('wicked-unsaved-runs', text)
+      expect((await load()).couldSave()).toBe(0)
+    }
+  })
+
+  it('that is not the best is not offered once it cannot win any more', async () => {
+    const { over, sendAll, notSaved, at, wait, couldSave, keys, bestStands } = await page()
+    over(4_000, 'can win')
+    over(5_000, 'no ticket', false)
+    // Only the better one got through.
+    await sendAll('Dan', notSaved().slice(1))
+    expect([keys(), at.online]).toEqual([['can win'], true])
+    wait(25 * minute)
+    expect([couldSave(), bestStands()]).toEqual([0, true])
+    wait(7 * day)
+    expect(bestStands()).toBe(false)
   })
 
   it('last week stays in last week', async () => {

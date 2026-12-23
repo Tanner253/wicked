@@ -1,6 +1,7 @@
 import type { Board, Placed, Standing } from './entries'
 import { SHOWN, WEEK_MS, weekOf } from './entries'
 import { save, saved } from './memory'
+import { RULES } from './tune'
 
 /** The page's side of the leaderboard: reading it, fetching courses for it, and sending a run in. */
 
@@ -34,8 +35,18 @@ const show = (next: Board | null) => {
 export const boardNow = () => board
 export const prizeNow = () => prize
 export function watchBoard(f: () => void): () => void {
+  // Another tab may save a run, or leave one. And while nobody was looking, a ticket may have run out.
+  if (!watching.size) {
+    addEventListener('storage', tell)
+    document.addEventListener('visibilitychange', tell)
+  }
   watching.add(f)
-  return () => watching.delete(f)
+  return () => {
+    watching.delete(f)
+    if (watching.size) return
+    removeEventListener('storage', tell)
+    document.removeEventListener('visibilitychange', tell)
+  }
 }
 
 export async function loadBoard() {
@@ -79,6 +90,9 @@ async function askCourse(at: number) {
     if (Number.isInteger(seed) && seed >= 0 && seed < 2 ** 31 && typeof ticket === 'string') {
       ahead = { seed, ticket, at }
       behind = issued(ticket) - Date.now() || 0
+      // Now that the time is known for certain, last week's runs can go.
+      if (!unsent().every(thisWeek)) keep(unsent().filter(thisWeek))
+      tell()
     }
   } catch {
     // Offline, most likely. The game picks its own course, as it always could.
@@ -120,28 +134,80 @@ export interface Scored {
 }
 type Answer = { place: Placed; name: string } | { error: string }
 
-/** A ticket is good for the run and 20 minutes more (SPARE_S in tickets.ts). Some of them are for saving it. */
+/** A ticket is good for the run and 20 minutes more (SPARE_S in tickets.ts). */
+const GOOD_MS = 20 * 60_000
+/** Some of them are for saving it. */
 const CAN_WIN_MS = 15 * 60_000
+/** `at` is by this browser's clock, right or wrong: how wrong may only be known later. */
 type Ended = Scored & { at: number; seconds: number }
-/** Of this week's runs that aren't on the board: the best one, and the best of those that can still win. Whoever runs again without saving can do it later. */
-let unsent: Ended[] = []
+
+const WAITING = 'wicked-unsaved-runs'
+/** What was last read or kept, and whether the browser really keeps it. `newer` belongs to a tab that has a newer game than this one. */
+let waiting: { text: string | null; runs: Ended[]; newer: Ended[] } = { text: null, runs: [], newer: [] }
+let keeps = true
+
+/**
+ * Of this week's runs that aren't on the board: the best one, and the best of
+ * those that can still win. Whoever runs again without saving can do it later,
+ * and so can somebody whose page was loaded again in between: apps with a
+ * browser of their own do that when one comes back to them.
+ */
+function unsent(): Ended[] {
+  if (keeps)
+    try {
+      const text = localStorage.getItem(WAITING)
+      if (text !== waiting.text) waiting = { text, ...unpackRuns(text ?? '') }
+    } catch {
+      keeps = false
+    }
+  return waiting.runs
+}
+function keep(runs: Ended[]) {
+  const { newer } = waiting
+  const text = runs.length + newer.length ? JSON.stringify({ behind, runs: [...runs, ...newer] }) : null
+  waiting = { text, runs, newer }
+  try {
+    if (text) localStorage.setItem(WAITING, text)
+    else localStorage.removeItem(WAITING)
+    keeps = true
+  } catch {
+    // Full, or not allowed. They hold for this visit.
+    keeps = false
+  }
+}
+function unpackRuns(text: string): { runs: Ended[]; newer: Ended[] } {
+  try {
+    const kept = JSON.parse(text) as { behind: number; runs: Ended[] }
+    // Until there is a ticket to tell the time by.
+    behind ||= Number(kept.behind) || 0
+    const runs = kept.runs.filter(
+      ({ score, at, seconds, run }) => [score, at, seconds, run.seed, run.rules].every(Number.isFinite) && typeof run.lesson === 'boolean' && typeof run.keys === 'string' && ['string', 'undefined'].includes(typeof run.ticket),
+    )
+    // The server doesn't take runs from an older game.
+    return { runs: runs.filter(r => r.run.rules === RULES), newer: runs.filter(r => r.run.rules > RULES) }
+  } catch {
+    return { runs: [], newer: [] }
+  }
+}
+
+const idOf = ({ seed, lesson, keys }: Sendable) => `${seed} ${lesson} ${keys}`
 /** On their way to the server right now, and under which name. */
-const underway = new Set<Sendable>()
+const underway = new Set<string>()
 let under = ''
 /** The last run of somebody who is on the board, on its way there by itself. */
 let going: { run: Sendable; answer: Promise<Answer> } | null = null
 
 /** The name this browser is on the board with, or is about to be. */
 export const nameNow = () => saved().name || under
-const thisWeek = (r: Ended) => weekOf(r.at) === weekOf(now())
-const canWin = ({ run, seconds }: Ended) => !!run.ticket && now() - issued(run.ticket) - seconds * 1000 < CAN_WIN_MS
+const thisWeek = (r: Ended) => weekOf(r.at + behind) === weekOf(now())
+const canWin = ({ run, seconds }: Ended, within: number) => !!run.ticket && now() - issued(run.ticket) - seconds * 1000 < within
 const best = (of: Ended[]) => of.reduce<Ended | null>((a, b) => (a && a.score > b.score ? a : b), null)
 
 /** A run is over, whether or not anybody gets to see its end card. */
 export function runOver(score: number, run: Sendable, seconds: number) {
-  const all = [...unsent, { score, run, seconds, at: now() }].filter(r => r.score > 0 && thisWeek(r))
-  const two = [best(all.filter(canWin)), best(all)]
-  unsent = two.filter((r, i): r is Ended => !!r && two.indexOf(r) === i)
+  const all = [...unsent(), { score, run, seconds, at: Date.now() }].filter(r => r.score > 0 && thisWeek(r))
+  const two = [best(all.filter(r => canWin(r, CAN_WIN_MS))), best(all)]
+  keep(two.filter((r, i): r is Ended => !!r && two.indexOf(r) === i))
   // Somebody who is on the board stays on it. A run that would change nothing isn't sent.
   const name = nameNow()
   const runs = name ? notSaved() : []
@@ -152,18 +218,20 @@ export function runOver(score: number, run: Sendable, seconds: number) {
 export const onItsWay = (run: Sendable) => (going?.run === run ? going.answer : null)
 
 /** The runs that would change something on the board and aren't on their way there, the best one last. */
-export const notSaved = (): Scored[] => unsent.filter(r => thisWeek(r) && !underway.has(r.run) && beatsWhatWasSent(r.score, r.run.ticket))
+export const notSaved = (): Scored[] => unsent().filter(r => thisWeek(r) && !underway.has(idOf(r.run)) && beatsWhatWasSent(r.score, canWin(r, GOOD_MS) ? r.run.ticket : undefined))
+/** Nothing to save, because this week's best is on the board already. If not, the week is over. */
+export const bestStands = () => saved().sent?.week === weekOf(now())
 /** What the best of them scored. */
 export const couldSave = (): number => notSaved().at(-1)?.score ?? 0
 
 /** One after the other: what is said about the last one is the answer. */
 export async function sendAll(name: string, runs: Scored[]): Promise<Answer> {
   let answer: Answer = { error: '' }
-  for (const { run } of runs) underway.add(run)
+  for (const { run } of runs) underway.add(idOf(run))
   under = name
   for (const { score, run } of runs) {
     answer = await sendRun(name, score, run)
-    underway.delete(run)
+    underway.delete(idOf(run))
   }
   if (!underway.size) under = ''
   tell()
@@ -179,21 +247,24 @@ export function wouldStand(score: number): number | null {
 
 /** What the server says to a run that doesn't add up, is too long, or is from an older game. */
 const NEVER = new Set([409, 413, 422])
+const done = (run: Sendable) => keep(unsent().filter(r => idOf(r.run) !== idOf(run)))
 
 export async function sendRun(name: string, score: number, run: Sendable): Promise<Answer> {
   try {
-    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, player: playerId(), ...run }) })
+    const body = JSON.stringify({ name, player: playerId(), ...run })
+    // It goes on when the page is closed, unless it is longer than browsers allow for that.
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 30_000 })
     const answer = (await res.json()) as { place: Placed; prize?: Standing | null; held?: boolean; of?: string; board: Board } | { error: string }
     if ('error' in answer) {
       // Not this run, today or ever. The next ones aren't to wait behind it.
-      if (NEVER.has(res.status)) unsent = unsent.filter(r => r.run !== run)
+      if (NEVER.has(res.status)) done(run)
       return answer
     }
     const week = answer.of ?? weekOf(now())
     const { sent } = saved()
     const before = sent?.week === week ? sent : { score: 0, ticketed: undefined }
     save({ name, sent: { week, score: Math.max(score, before.score), ticketed: answer.held ? Math.max(score, before.ticketed ?? 0) : before.ticketed } })
-    unsent = unsent.filter(r => r.run !== run)
+    done(run)
     prize = answer.prize ?? null
     show(answer.board)
     return { place: answer.place, name }
