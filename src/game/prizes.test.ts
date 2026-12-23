@@ -6,7 +6,7 @@ import { MongoClient } from 'mongodb'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStore, MongoStore, claim, enter, prizeBoard, readBoard, type Proof, type Store } from './board'
 import { Bot, LOOK } from './bot'
-import { SHOWN, WEEK_MS, type Entry, type Standing } from './entries'
+import { SHOWN, WEEK_MS, weekOf, type Entry, type Standing } from './entries'
 import { CourseMaker } from './generator'
 import { newRun, step } from './physics'
 import { canBePaid, looksSecret, prizesAt } from './prizes'
@@ -19,7 +19,7 @@ import { addressIn } from '@/lib/my-wallet'
 
 // Outside of Next there is no request to wait for.
 vi.mock('next/server', () => ({ connection: async () => {} }))
-const site = vi.hoisted(() => ({ config: null as { cronSecret: string | null; mongoUri: string | null } | null }))
+const site = vi.hoisted(() => ({ config: null as { cronSecret: string | null; mongoUri: string | null; mongoDb?: string } | null }))
 vi.mock('@/live/config', async real => ({
   ...(await real<typeof import('@/live/config')>()),
   boardConfig: () => site.config,
@@ -329,6 +329,35 @@ describe('the routes', () => {
     expect(all.lastWeek.top).toEqual([])
     expect(all.thisWeek.top).toMatchObject([{ place: 1, name: 'Ann', address, waitedSeconds: 3, run: { rules: RULES, seed, lesson: false, keys: tape.keys } }])
     expect(all.thisWeek.top[0].signs).toEqual(signsOf(tape.keys))
+  })
+
+  it.runIf(uri)('save a run in the database the way the live site does, and show it to the next visitor', async () => {
+    const [run, tickets] = await Promise.all([import('@/app/api/run/route'), import('@/app/api/run/ticket/route')])
+    // The database clears out old weeks by its own clock, so this one runs today.
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+    // Nothing is open yet: the first request connects and makes the indexes.
+    g.__runBoard = undefined
+    site.config = { cronSecret: 'a long enough secret', mongoUri: uri!, mongoDb: `${dbName}_live` }
+    try {
+      const { seed, ticket } = (await (await tickets.POST(post({}, '3.3.3.3'))).json()) as { seed: number; ticket: string }
+      const tape = played(seed, 6)
+      vi.setSystemTime(Date.now() + tape.seconds * 1000 + 2_000)
+      const body = { name: 'Ann', player: id(1), rules: RULES, seed, lesson: false, keys: tape.keys, ticket }
+      const score = Math.round(tape.score)
+      const put = await run.POST(post(body, '3.3.3.3'))
+      expect(put.status).toBe(200)
+      expect(await put.json()).toMatchObject({ place: { week: 1, ever: 1 }, prize: { place: 1, can: true }, held: true, of: weekOf(Date.now()), board: { week: [{ name: 'Ann', score }], ever: [{ name: 'Ann', score }] } })
+      // The same press again, after a lost answer: still one run.
+      expect(await (await run.POST(post(body, '3.3.3.3'))).json()).toMatchObject({ place: { week: 1, ever: 1 }, held: true })
+      // Another server, that has only the database to go by.
+      g.__runBoard = undefined
+      expect(await (await run.GET(new Request('https://x/api/run'))).json()).toEqual({ week: [expect.objectContaining({ name: 'Ann', score })], ever: [expect.objectContaining({ name: 'Ann', score })] })
+    } finally {
+      const live = await (globalThis as unknown as { __tbMongo?: Promise<MongoClient> }).__tbMongo
+      await live?.db(`${dbName}_live`).dropDatabase()
+      await live?.close()
+    }
   })
 
   it('play a run without a ticket, or with a bad one, as they always did', async () => {
