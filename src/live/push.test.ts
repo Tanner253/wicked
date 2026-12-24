@@ -80,10 +80,12 @@ describe('what they are told', () => {
 describe('a pot that is nearly full', () => {
   it('says how far it has to go, and your place if you have one', () => {
     const pot = { holds: 0.2049, needs: 0.25 }
-    expect(nearMessage(about, pot, 1, { fill: 122, usd: 60 })).toEqual({ title: 'The $WICK pot is 81% full', body: 'You’re #2 in line right now. $2.71 to go until it pays.', tag: 'wicked-near-122', url: '/t/wick', lasts: 3_600 })
-    expect(nearMessage(about, pot, -1, { fill: 122, usd: null }).body).toBe('0.045 SOL to go. Once it’s full, the next 0:00 pays the holders who are down the most.')
+    expect(nearMessage(about, pot, ['W2', 'W1'], 'W1', { fill: 122, usd: 60 })).toEqual({ title: 'The $WICK pot is 81% full', body: 'You’re #2 in line right now. $2.71 to go until it pays.', tag: 'wicked-near-122', url: '/t/wick', lasts: 3_600 })
+    for (const wallet of [null, 'W9']) expect(nearMessage(about, pot, ['W2', 'W1'], wallet, { fill: 122, usd: null }).body).toBe('0.045 SOL to go. Once it’s full, the next 0:00 pays the holders who are down the most.')
+    // Everybody is in profit: a full pot wouldn’t pay either.
+    expect(nearMessage(about, pot, [], 'W1', { fill: 122, usd: null }).body).toBe('0.045 SOL to go. Nobody is in line right now: once it’s full, it waits for a holder who is down enough.')
     // Never "100% full" while it isn't.
-    expect(nearMessage(about, { holds: 0.24999, needs: 0.25 }, -1, { fill: 0, usd: null }).title).toBe('The $WICK pot is 99% full')
+    expect(nearMessage(about, { holds: 0.24999, needs: 0.25 }, [], null, { fill: 0, usd: null }).title).toBe('The $WICK pot is 99% full')
   })
 })
 

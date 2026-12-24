@@ -201,12 +201,18 @@ export const helloMessage = (about: About, wallet: string | null): Message => ({
   lasts: 60,
 })
 
-/** `at` is the place this wallet would have, from 0, or -1. No amount: what it gets is only known once the pot is full. */
-export function nearMessage(about: About, pot: Pot, at: number, o: { fill: number; usd: number | null }): Message {
+/** `front` is who a full pot would pay right now, first to last. No amount: what it gets is only known once the pot is full. */
+export function nearMessage(about: About, pot: Pot, front: readonly string[], wallet: string | null, o: { fill: number; usd: number | null }): Message {
+  const at = wallet == null ? -1 : front.indexOf(wallet)
   const toGo = `${amount(pot.needs - pot.holds, o.usd)} to go`
   return {
     title: `The $${about.ticker} pot is ${Math.floor((pot.holds / pot.needs) * 100)}% full`,
-    body: at >= 0 ? `You’re #${at + 1} in line right now. ${toGo} until it pays.` : `${toGo}. Once it’s full, the next 0:00 pays the holders who are down the most.`,
+    body:
+      at >= 0
+        ? `You’re #${at + 1} in line right now. ${toGo} until it pays.`
+        : front.length > 0
+          ? `${toGo}. Once it’s full, the next 0:00 pays the holders who are down the most.`
+          : `${toGo}. Nobody is in line right now: once it’s full, it waits for a holder who is down enough.`,
     tag: `wicked-near-${o.fill}`,
     url: about.page,
     lasts: 3_600,
@@ -328,7 +334,7 @@ export async function tellRound(store: PushStore, about: About, r: Round, o: { u
     if (await store.claim(`near:${about.page}:${fill}`, now, FILL_MS)) {
       const devices = await store.all()
       const [front, usd] = devices.length ? await Promise.all([r.front(), o.usd()]) : [[], null]
-      told.near = await tell(store, devices, d => nearMessage(about, pot, d.wallet == null ? -1 : front.indexOf(d.wallet), { fill, usd }), o.send)
+      told.near = await tell(store, devices, d => nearMessage(about, pot, front, d.wallet, { fill, usd }), o.send)
     }
   }
   return told
