@@ -7,7 +7,7 @@ const STEPS = [
   ['Sign your settings', 'With the wallet that controls the coin’s creator fees. It’s free, sends no transaction, and the coin gets a payout wallet of its own.'],
   [`Burn ${LISTING_BURN_WICK.toLocaleString('en-US')} $WICK`, 'Once. Your wallet does it from this site, or you paste the transaction.'],
   ['Share your creator fees', `On pump.fun, with that payout wallet: all of them, or at least ${MIN_SHARE_BPS / 100}%. Add ${STARTER_SOL} SOL for network fees.`],
-  ['Round 1 starts by itself', 'Your coin gets its own page, chart and pot. Once the pot is full, the next 0:00 pays.'],
+  ['Round 1 starts by itself', 'Your coin gets its own page, chart and pot. Once the pot is full, the next 0:00 pays whoever is in line.'],
 ]
 
 export function ListingSteps() {

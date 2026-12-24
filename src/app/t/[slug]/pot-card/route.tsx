@@ -33,7 +33,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
   const line = !fill
     ? `At 0:00 it pays ${who}.`
     : fill.full
-      ? `Full. The next 0:00 pays ${who}.`
+      ? `Full. At 0:00 it pays ${who}, if anybody is in line.`
       : `${Math.floor(fill.share * 100)}% full. At ${fill.needs} SOL it pays ${who}.`
   const at = new Date(s.serverNow).toISOString()
 

@@ -181,6 +181,8 @@ function Fuse({ left, hot }: { left: number; hot: boolean }) {
 function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
   const f = potFill(market)
   const share = f?.share ?? 1
+  // A pot only pays when somebody is in line for it.
+  const pays = market.holdsBack !== 'off' && winners(market.ranked(), market.rules).length > 0
   const slip = useRef<HTMLSpanElement>(null)
   const mark = useRef<PotMark | null>(null)
   const { pot, round } = market
@@ -217,7 +219,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
           <Roll text={fmt(pot)} />
           <span ref={slip} aria-hidden className="ov-slip" />
         </span>
-        <span className="ov-small">{!f ? 'paid out at 0:00' : f.full ? 'full: pays at 0:00' : `pays from ${fmt(f.needs)}`}</span>
+        <span className="ov-small">{f && !f.full ? `pays from ${fmt(f.needs)}` : !pays ? `${f ? 'full, ' : ''}nobody in line yet` : f ? 'full: pays at 0:00' : 'paid out at 0:00'}</span>
       </span>
     </div>
   )

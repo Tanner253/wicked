@@ -101,6 +101,9 @@
 .ov-card .ov-pot { flex-direction: column; align-items: stretch; justify-content: center; gap: calc(var(--u) * 14); width: auto; padding: 0 calc(var(--u) * 20) calc(var(--u) * 14); }
 .ov-card .ov-sticks { width: auto; height: calc(var(--u) * 48); }
 .ov-card .ov-money { flex: none; }
+.ov-card .ov-sum { line-height: 1.15; }
+/* Room for the lit fuses under the clock. */
+.ov-card .ov-pot.full { padding-top: calc(var(--u) * 20); }
 .ov-card .ov-stage { clip-path: none; align-items: flex-start; padding: calc(var(--u) * 16) calc(var(--u) * 20); }
 .ov-card .ov-big { font-size: calc(var(--u) * 38); }
 .ov-card .ov-rows { height: calc(var(--u) * 80); gap: calc(var(--u) * 4); flex-direction: column; flex-wrap: nowrap; }

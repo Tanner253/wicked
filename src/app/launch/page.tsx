@@ -5,6 +5,7 @@ import { BiggestPayout } from '@/components/launch/BiggestPayout'
 import { LaunchForm } from '@/components/launch/LaunchForm'
 import { ListingSteps } from '@/components/launch/ListingSteps'
 import { StartListing } from '@/components/launch/StartListing'
+import { WhatYouGet } from '@/components/launch/WhatYouGet'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
 import { LISTING_BURN_WICK } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
@@ -63,6 +64,7 @@ export default function LaunchPage() {
       <Link href="/tokenomics" className="mt-3 inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline">
         Where every fee goes →
       </Link>
+      {OPEN && LAUNCHED && OUR_TOKEN && <WhatYouGet ticker={`$${OUR_TOKEN.ticker}`} />}
       {!OPEN && (
         <div className="mt-12">
           <LaunchForm />
