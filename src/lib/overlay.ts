@@ -24,7 +24,7 @@ export function overlayPath(slug: string, look: Look, { inSol = false, replay = 
 /** The looks for a website, with the shape each has there. */
 export const SITE_LOOKS = {
   card: { shape: '440/640', most: 440, about: 'Fits anywhere, also on a phone.' },
-  bar: { shape: '1280/210', most: null, about: 'For a wide page. On a phone it gets very small, so use the card there.' },
+  bar: { shape: '1600/210', most: null, about: 'For a wide page. On a phone it gets very small, so use the card there.' },
 } as const satisfies Partial<Record<Look, { shape: string; most: number | null; about: string }>>
 export type SiteLook = keyof typeof SITE_LOOKS
 

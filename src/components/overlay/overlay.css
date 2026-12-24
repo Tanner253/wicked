@@ -77,6 +77,15 @@
 .ov-bar .ov-rows { height: calc(var(--u) * 82); gap: calc(var(--u) * 6); }
 .ov-bar .ov-row { height: calc(var(--u) * 38); }
 
+/* Narrower than it was drawn: the last block is what gives, so it says it smaller. */
+@container (max-aspect-ratio: 7 / 1) {
+  .ov-bar .ov-big { font-size: calc(var(--u) * 29); }
+  .ov-bar .ov-stage .ov-small { font-size: calc(var(--u) * 18); }
+  .ov-bar .ov-stage { padding-left: calc(var(--u) * 42); padding-right: calc(var(--u) * 12); }
+  .ov-bar .ov-rows { gap: calc(var(--u) * 4); }
+  .ov-bar .ov-row { height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 7); font-size: calc(var(--u) * 14); gap: calc(var(--u) * 6); }
+}
+
 /* A whole screen's width leaves room to say it louder. */
 .ov-full .ov-big { font-size: calc(var(--u) * 58); }
 .ov-full .ov-stage .ov-small { font-size: calc(var(--u) * 25); }
