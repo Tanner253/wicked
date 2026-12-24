@@ -22,6 +22,7 @@ export interface LiveMeta {
    * `start` in this many minutes, so a different TOPBLAST_LISTING
    * roundMinutes later would renumber them: settlement stops instead. A vote
    * can change it: vote.ts then moves `start` along, so no round is renumbered.
+   * Below zero it means the same length on sealed books (lock.ts).
    */
   roundMinutes?: number
   /** Newest round with a final status. 0 before the first payout. */

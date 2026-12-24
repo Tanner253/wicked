@@ -22,6 +22,20 @@ export const isLocked = (above: number | null | undefined, meta: Books, at = Inf
   above != null && !(meta.unlocked?.above === above && meta.unlocked.at <= at)
 
 /**
+ * Keeps versions of the site from before the lock away from the pot. The host
+ * goes on answering with the last version for hours when somebody asks for it,
+ * and one that never heard of the lock would pay a full pot. Every version so
+ * far refuses to settle when the round length in the books isn't its own, so
+ * the length is written below zero, which only versions from this one on read
+ * as the same length. Not while a vote is about to change it.
+ */
+export async function sealBooks(store: LiveStore, above: number | null | undefined, meta: Pick<LiveMeta, 'roundMinutes' | 'voteNext'>, roundMinutes: number): Promise<string | null> {
+  if (above == null || meta.voteNext || (meta.roundMinutes ?? 0) < 0) return null
+  await store.setMeta({ roundMinutes: -roundMinutes })
+  return 'books sealed: older versions of the site can no longer pay'
+}
+
+/**
  * Looks for the trade that sets the new high, and writes down when it was. The
  * prices are the ones the chart draws: only trades in the coin's own pool count,
  * summed over 15 seconds, so a speck of a trade can't make a high.

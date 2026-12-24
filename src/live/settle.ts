@@ -192,7 +192,7 @@ function blankRound(rules: Rules, round: number, status: RoundStatus, endsAt: nu
  * rounds were numbered with. Settling then would pay the wrong rounds.
  */
 export const roundLengthChanged = (meta: Pick<LiveMeta, 'roundMinutes'>, roundMinutes: number) =>
-  meta.roundMinutes !== undefined && meta.roundMinutes !== roundMinutes
+  meta.roundMinutes !== undefined && Math.abs(meta.roundMinutes) !== roundMinutes
 
 export async function settleDue(d: SettleDeps): Promise<SettleReport> {
   const now = d.now?.() ?? Date.now()
@@ -202,7 +202,7 @@ export async function settleDue(d: SettleDeps): Promise<SettleReport> {
     const meta = await d.store.meta(firstRoundStart(now, listing.roundMinutes), listing.roundMinutes)
     const rules = rulesNow(listing, meta)
     if (roundLengthChanged(meta, rules.roundMinutes)) {
-      notes.push(`rounds started at ${meta.roundMinutes} minutes but the listing now says ${rules.roundMinutes}: not settling`)
+      notes.push(`rounds started at ${Math.abs(meta.roundMinutes!)} minutes but the listing now says ${rules.roundMinutes}: not settling`)
       return { due: meta.lastSettledRound, notes }
     }
     // Every round below is one the votes in place hold for. Those a pending change is for come after it is in place.

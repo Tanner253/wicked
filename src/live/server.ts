@@ -17,7 +17,7 @@ import { MongoListings } from './listings-mongo'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
 import { LIVE_TOKEN } from './public'
-import { isLocked, openLock } from './lock'
+import { isLocked, openLock, sealBooks } from './lock'
 import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
 import { paidOf } from './paid-to'
 import type { RawTransaction } from './parse'
@@ -339,6 +339,8 @@ export async function tick(live: Live, turn?: Turn) {
   const meta = await metaOf(live, now)
   const { start, rules } = clockNow(config.rules, meta, now)
   await store.setMeta({ lastTickAt: now })
+  const sealed = await step('seal', () => sealBooks(store, config.payoutsOver, meta, rules.roundMinutes))
+  if (sealed) notes.push(sealed)
 
   // Schedulers ping on the minute, which is exactly when rounds end. Wait out the
   // settling margin here rather than leave an unwatched round to the next minute.

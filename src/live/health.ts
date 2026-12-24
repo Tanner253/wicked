@@ -57,8 +57,8 @@ export function findProblems(h: HealthInput): Problem[] {
 
   for (const e of h.listingErrors) add('settings', true, `Payouts are off because a setting is wrong: ${e}`)
   if (paying && h.chainError) add('chain', true, `Payouts are on but can't run: ${h.chainError}.`)
-  if (meta.roundMinutes !== undefined && meta.roundMinutes !== rules.roundMinutes) {
-    add('round-length', true, `Rounds started at ${meta.roundMinutes} minutes but the listing says ${rules.roundMinutes}. Nothing settles until it is put back.`)
+  if (meta.roundMinutes !== undefined && Math.abs(meta.roundMinutes) !== rules.roundMinutes) {
+    add('round-length', true, `Rounds started at ${Math.abs(meta.roundMinutes)} minutes but the listing says ${rules.roundMinutes}. Nothing settles until it is put back.`)
   }
 
   // Before the first ping there is nothing to compare with except the round clock.

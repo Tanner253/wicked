@@ -84,7 +84,7 @@ export async function applyVote(store: LiveStore, listing: Rules, now = Date.now
   const applied = await store.applyMeta(
     { settledBelow: round, voteNextAt: meta.voteNext!.decidedAt },
     {},
-    { start, began: meta.began ?? meta.start, roundMinutes: ballot.roundMinutes, voted: ballot, voteNext: null, voteLog: [{ at, round, from, to: ballot }, ...(meta.voteLog ?? [])].slice(0, LOG) },
+    { start, began: meta.began ?? meta.start, roundMinutes: (meta.roundMinutes ?? 1) < 0 ? -ballot.roundMinutes : ballot.roundMinutes, voted: ballot, voteNext: null, voteLog: [{ at, round, from, to: ballot }, ...(meta.voteLog ?? [])].slice(0, LOG) },
   )
   return applied ? [`vote: round ${round} on runs with ${words(ballot)}`] : []
 }

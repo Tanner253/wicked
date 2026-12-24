@@ -4,12 +4,14 @@ import { splitPot } from '@/engine/payout'
 import { recheck, type Receipt } from '@/engine/receipt'
 import { firstRoundStart } from './clock'
 import type { StoredHolder } from './fold'
-import { isLocked, PAYOUT_LOCK } from './lock'
+import { isLocked, PAYOUT_LOCK, sealBooks } from './lock'
 import { finishClaim, settleDue } from './settle'
 import { roundNow, type Live } from './server'
 import { buildSnapshot } from './snapshot'
 import type { LiveStore } from './store'
 import { FakeChain, FakeRpc, testStores } from './testing'
+import { applyVote } from './vote'
+import { findProblems } from './health'
 
 /** Payouts paused until a new all-time high: nothing is sent before it, everything else goes on, and after it rounds pay as always. */
 
@@ -124,6 +126,34 @@ function suite(name: string, open: () => Promise<LiveStore>) {
       expect((await store.round(1))!.status).toBe('paid')
       expect(isLocked(null, {})).toBe(false)
       expect(isLocked(2, { unlocked: { above: 1, at: 0 } })).toBe(true)
+    })
+
+    it('keeps older versions of the site from settling, and nothing else changes', async () => {
+      const store = await seeded()
+      /** What every version before the lock asks before it settles a round. */
+      const olderRefuses = async () => (await store.meta(START)).roundMinutes !== 15
+      expect(await olderRefuses()).toBe(false)
+      expect(await sealBooks(store, null, await store.meta(START), 15)).toBeNull()
+      expect(await sealBooks(store, ABOVE, await store.meta(START), 15)).toContain('sealed')
+      expect(await olderRefuses()).toBe(true)
+      expect(await sealBooks(store, ABOVE, await store.meta(START), 15)).toBeNull()
+      expect((await store.meta(START)).roundMinutes).toBe(-15)
+
+      const chain = new FakeChain()
+      await settleDue(deps(store, chain, END(1) + 2_000))
+      expect((await store.round(1))!.status).toBe('paused')
+      const problems = findProblems({ meta: await store.meta(START), rounds: [], rules: RULES, now: END(1), payoutsEnabled: true, chainError: null, listingErrors: [], webhook: true, launcherKnown: true, reserveSol: 0.02, minBurnSol: 0.2 })
+      expect(problems.map(p => p.id)).not.toContain('round-length')
+
+      // A vote for another length takes over as always, and the books stay sealed.
+      const ballot = { winners: 3, split: 'top', roundMinutes: 30, minPot: 0.25 } as const
+      await store.setMeta({ voteNext: { ballot, fromRound: 2, decidedAt: 7 } })
+      expect(await sealBooks(store, ABOVE, { voteNext: { ballot, fromRound: 2, decidedAt: 7 } }, 15)).toBeNull()
+      await applyVote(store, RULES, END(1) + 3_000)
+      expect(await store.meta(START)).toMatchObject({ voteNext: null, roundMinutes: -30 })
+      await store.insertEvents([trade('high', END(1) + 2 * MIN, ABOVE * 1.02), trade('dip', END(1) + 4 * MIN, PRICE)])
+      await settleDue(deps(store, chain, END(3) + 2_000))
+      expect((await store.round(2))!.status).toBe('paid')
     })
 
     it('tells the pages which price to beat, and tells nobody that a full pot is about to pay', async () => {

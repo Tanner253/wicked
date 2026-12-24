@@ -77,7 +77,7 @@ export async function GET(req: Request) {
   if (roundLengthChanged(meta, rules.roundMinutes)) {
     out.listingErrors = [
       ...config.listingErrors,
-      `TOPBLAST_LISTING roundMinutes is ${config.rules.roundMinutes}, but this token's rounds started at ${meta.roundMinutes}. Payouts are stopped until it is put back.`,
+      `TOPBLAST_LISTING roundMinutes is ${config.rules.roundMinutes}, but this token's rounds started at ${Math.abs(meta.roundMinutes!)}. Payouts are stopped until it is put back.`,
     ]
   }
   out.ledger = {
