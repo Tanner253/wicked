@@ -4,8 +4,8 @@ import { makeKeys, sendPush, type PushKeys, type Sent, type Subscription } from 
 
 /**
  * Alerts for people who don't have the site open: the pot is nearly full, a
- * full pot is about to pay and whether your wallet is in line for it, your
- * wallet was paid. A browser signs itself
+ * full pot found nobody to pay, a full pot is about to pay and whether your
+ * wallet is in line for it, your wallet was paid. A browser signs itself
  * up on the token's page, with the wallet its owner typed in there or without
  * one, and is forgotten when they switch alerts off or the browser is gone.
  *
@@ -219,6 +219,19 @@ export function nearMessage(about: About, pot: Pot, front: readonly string[], wa
   }
 }
 
+/** A full pot that had nobody to pay. `next` is who a dip puts in line, first to last. */
+export function waitingMessage(about: About, holds: number, next: readonly string[], wallet: string | null, o: { fill: number; msLeft: number; usd: number | null }): Message {
+  const at = wallet == null ? -1 : next.indexOf(wallet)
+  return {
+    title: `The $${about.ticker} pot is full`,
+    body: `${amount(holds, o.usd)} is waiting, and nobody was in line at 0:00. ${at < 0 ? 'The first round that finds a holder who is down enough pays.' : at === 0 ? 'If the price dips, you’re the first to get in line.' : `If the price dips, you’re #${at + 1} to get in line.`}`,
+    tag: `wicked-full-${o.fill}`,
+    url: about.page,
+    // The next 0:00 may pay it.
+    lasts: Math.max(1, Math.floor(o.msLeft / 1000)),
+  }
+}
+
 export function lineMessage(about: About, line: readonly Share[], wallet: string | null, o: { round: number; msLeft: number; usd: number | null }): Message {
   const at = wallet == null ? -1 : line.findIndex(w => w.wallet === wallet)
   const min = minutes(o.msLeft)
@@ -305,14 +318,18 @@ export interface Round {
   fill: () => Promise<number>
   /** The wallets a full pot would pay, in order. */
   front: () => Promise<readonly string[]>
+  /** The 0:00 (unix ms) of the round before this one, if its pot was full and it had nobody to pay. */
+  idleAt: number | null
+  /** The wallets only the price keeps out of line, the first a dip reaches in front. */
+  next: () => Promise<readonly string[]>
   /** The last round that is over. */
   last: { round: number; paidAt: number; winners: readonly Share[] } | null
 }
 
 /** Tells whoever has to be told now. Each message goes out once, however many servers look at the round. */
-export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ near: number; line: number; paid: number }> {
+export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ near: number; full: number; line: number; paid: number }> {
   const now = o.now ?? Date.now()
-  const told = { near: 0, line: 0, paid: 0 }
+  const told = { near: 0, full: 0, line: 0, paid: 0 }
   if (r.last && now - r.last.paidAt < NEWS_MS && (await store.claim(`paid:${about.page}:${r.last.round}`, now))) {
     const { round, winners } = r.last
     const devices = await store.following(winners.map(w => w.wallet))
@@ -335,6 +352,15 @@ export async function tellRound(store: PushStore, about: About, r: Round, o: { u
       const devices = await store.all()
       const [front, usd] = devices.length ? await Promise.all([r.front(), o.usd()]) : [[], null]
       told.near = await tell(store, devices, d => nearMessage(about, pot, front, d.wallet, { fill, usd }), o.send)
+    }
+  }
+  // Once per fill as well: with everybody in profit, it can be so for many rounds.
+  if (pot && r.idleAt != null && now - r.idleAt < NEWS_MS && r.msLeft > TELL_FROM_MS) {
+    const fill = await r.fill()
+    if (await store.claim(`full:${about.page}:${fill}`, now, FILL_MS)) {
+      const devices = await store.all()
+      const [next, usd] = devices.length ? await Promise.all([r.next(), o.usd()]) : [[], null]
+      told.full = await tell(store, devices, d => waitingMessage(about, pot.holds, next, d.wallet, { fill, msLeft: r.msLeft, usd }), o.send)
     }
   }
   return told

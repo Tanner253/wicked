@@ -24,6 +24,7 @@ import type { Round } from './push'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
 import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
+import { nextInLine } from '@/lib/next-in-line'
 import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
 import { splitFees, splitPot, tooSmall } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
@@ -552,13 +553,21 @@ export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
     return { s, line: winners([...rows.values()], s.rules) }
   }
   const pays = live.config.payoutsEnabled && live.chain != null && rules.minPotSol > 0
+  const needs = Math.max(live.config.minPayoutSol, rules.minPotSol)
+  const before = rounds.find(r => r.round === round - 1)
   return {
     round,
     msLeft: roundEnd(round, start, rules.roundMinutes) - now,
     last: paid ? { round: paid.round, paidAt: paid.at, winners: paid.winners } : null,
-    pot: pays ? { holds: meta.potSol + splitFees(meta.pendingFeesSol, rules).pot, needs: Math.max(live.config.minPayoutSol, rules.minPotSol) } : null,
+    pot: pays ? { holds: meta.potSol + splitFees(meta.pendingFeesSol, rules).pot, needs } : null,
+    // `small` is a round that had somebody in line.
+    idleAt: before?.status === 'rollover' && !before.small && before.potBefore >= needs ? before.endsAt : null,
     fill: async () => (await live.store.paidRounds(1))[0]?.round ?? 0,
     front: async () => (await inLine()).line.map(r => r.holder.wallet),
+    next: async () => {
+      const { snapshot: s, rows } = await standing(live, Date.now())
+      return nextInLine([...rows.values()], s.price).map(n => n.wallet)
+    },
     line: async () => {
       const { s, line } = await inLine()
       const pay = splitPot(s.pot, line.length, s.rules, line.map(r => r.verdict.lossSol)).winners

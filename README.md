@@ -79,7 +79,7 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | Every burn | [Every burn so far](https://gotwicked.fun/tokenomics#burns): the transaction that bought the $WICK and the one that burned it. As data: [/api/live/burns](https://gotwicked.fun/api/live/burns) |
 | Who never sold | [Never sold](https://gotwicked.fun/t/wick/hands): every wallet that never sold or sent away a token, and how long it has held. As data: [/api/live/hands](https://gotwicked.fun/api/live/hands) |
 | The price since launch | The chart on [the token's page](https://gotwicked.fun/t/wick), with every payout marked on it. As data: [/api/live/prices](https://gotwicked.fun/api/live/prices) |
-| The round on your phone | "Alert me when it pays" on [the token's page](https://gotwicked.fun/t/wick): when the pot is nearly full, before it pays, and when it paid you |
+| The round on your phone | "Alert me when it pays" on [the token's page](https://gotwicked.fun/t/wick): when the pot is nearly full, when it is full and nobody is in line yet, before it pays, and when it paid you |
 | The round on a stream | A see-through overlay for OBS, with the pot, the clock and every payout: [gotwicked.fun/stream](https://gotwicked.fun/stream) |
 | The round on any website | One line of HTML with a coin's live pot in it, from [the same page](https://gotwicked.fun/stream?for=site) |
 | Who won, and why | Open a round under [Payouts](https://gotwicked.fun/t/wick/payouts) and press "Check it yourself". Your browser reruns the rules over the round's receipt. |
