@@ -38,7 +38,8 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
     : fill.full
       ? `Full. At 0:00 it pays ${who}, if anybody is in line.`
       : `${Math.floor(fill.share * 100)}% full. At ${fill.needs} SOL it pays ${who}.`
-  const at = new Date(s.serverNow).toISOString()
+  const at = new Date(s.serverNow)
+  const day = at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   return new ImageResponse(
     (
@@ -56,7 +57,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
                 {`rolled over ${fill.rolled}${fill.orMore ? '+' : ''} ${fill.rolled === 1 && !fill.orMore ? 'round' : 'rounds'}`}
               </span>
             )}
-            <span>{`${at.slice(11, 16)} UTC`}</span>
+            <span>{`${day}, ${at.toISOString().slice(11, 16)} UTC`}</span>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1 }}>

@@ -3,6 +3,7 @@
 import { useMoney } from '@/components/site/Money'
 import { marketCap, type MarketView } from '@/data/view'
 import { potFill, potPace, type PotFill as PotFillState } from '@/lib/pot-fill'
+import { Padlock } from './Padlock'
 import './pot-fill.css'
 
 const STICKS = 10
@@ -20,18 +21,6 @@ function Bundle({ share, children }: { share: number; children?: React.ReactNode
     </span>
   )
 }
-
-/** `open` is how it comes off when a new high opens the pot: sprung, and down it goes. */
-const Padlock = ({ open }: { open?: boolean }) => (
-  <svg viewBox="0 0 64 84" className={open ? 'pf-lock off' : 'pf-lock'} aria-hidden>
-    <g className="pf-shackle">
-      <path d="M16 40V24a16 16 0 0 1 32 0v16" className="fill-none stroke-abyss" strokeWidth={14} />
-      <path d="M16 40V24a16 16 0 0 1 32 0v16" className="fill-none stroke-ink" strokeWidth={8} />
-    </g>
-    <rect x={4} y={36} width={56} height={44} rx={5} className="fill-amber stroke-abyss" strokeWidth={4} />
-    <path d="M32 48a6 6 0 0 1 3 11l3 11H26l3-11a6 6 0 0 1 3-11Z" className="fill-abyss" />
-  </svg>
-)
 
 /** While payouts are paused until a new all-time high: what is in the pot, and how far the market cap is on its way there. */
 function LockedPot({ market, until, fill, className }: { market: MarketView; until: number; fill: PotFillState; className: string }) {
@@ -70,7 +59,7 @@ export function LockedRoad({ market, className = '' }: { market: MarketView; cla
         </span>
       </span>
       <Bundle share={f.share}>
-        <Padlock />
+        <Padlock className="pf-lock" />
       </Bundle>
       <p className="ph-ends">
         <span>
@@ -106,7 +95,7 @@ export function PotFill({ market, className = '' }: { market: MarketView; classN
   if (market.until != null) return <LockedPot market={market} until={market.until} fill={f} className={className} />
   return (
     <div className={`pot-fill ${f.full ? 'full' : ''} ${className}`}>
-      <Bundle share={f.share}>{market.openedAt != null && <Padlock open />}</Bundle>
+      <Bundle share={f.share}>{market.openedAt != null && <Padlock className="pf-lock off" />}</Bundle>
       <p className="min-w-0 text-sm text-ink-2">
         <strong className="display block text-lg leading-tight font-semibold text-ink">
           {f.full ? 'The pot is full.' : <>{Math.floor(f.share * 100)}% full</>}

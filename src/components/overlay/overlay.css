@@ -51,6 +51,19 @@
 .ov-stick > i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--color-red) 68%, var(--color-accent) 68%); transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); }
 .ov-stick::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--u) * 7); background: var(--color-ink); }
 .ov-strap { position: absolute; inset: 44% calc(var(--u) * -4) auto; height: calc(var(--u) * 13); background: var(--color-abyss); border-block: calc(var(--u) * 2) solid var(--color-ink); }
+/* Locked until a new all-time high, and how the lock comes off. */
+.ov-lock { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 58); height: calc(var(--u) * 76); margin: calc(var(--u) * -38) 0 0 calc(var(--u) * -29); }
+.ov-lock.off { z-index: 1; animation: ov-lock-off 1.9s 0.9s cubic-bezier(0.5, 0, 0.9, 0.6) both; }
+.ov-lock.off .shackle { transform-origin: 48px 40px; animation: ov-lock-spring 0.16s 0.7s steps(2) both; }
+@keyframes ov-lock-spring {
+  to { transform: translateY(-9px) rotate(24deg); }
+}
+@keyframes ov-lock-off {
+  0% { transform: none; opacity: 1; }
+  18% { transform: translate(8%, -18%) rotate(12deg); }
+  90% { opacity: 1; }
+  100% { transform: translate(60%, 260%) rotate(150deg); opacity: 0; }
+}
 .full .ov-sticks { animation: ov-ready 1.6s steps(1) infinite; }
 .full .ov-sticks::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(var(--u) * 28); background: url(/brand/fuse-flame.webp) 0 0 / auto calc(var(--u) * 28) repeat-x; animation: ov-flicker 0.48s steps(1) infinite; transform-origin: 50% 100%; }
 .ov-money { flex: 1; min-width: 0; white-space: nowrap; }
@@ -188,5 +201,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ov *, .ov *::before { animation: none !important; transition: none !important; }
-  .ov-burst, .ov-coins { display: none; }
+  .ov-burst, .ov-coins, .ov-lock.off { display: none; }
 }

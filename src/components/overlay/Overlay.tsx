@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CoinArt } from '@/components/site/CoinArt'
 import { useMoney } from '@/components/site/Money'
+import { Padlock } from '@/components/token/Padlock'
 import { Roll } from '@/components/site/Roll'
 import { usePracticeFinish } from '@/components/site/use-practice-finish'
 import { markets, useFastFeed, useListing } from '@/data/hooks'
-import { lastPaidOf, type MarketView, type RoundResult, type TradeMark } from '@/data/view'
+import { lastPaidOf, marketCap, type MarketView, type RoundResult, type TradeMark } from '@/data/view'
 import { winners } from '@/engine/ranking'
 import { ART } from '@/lib/brand'
 import { ago, clock, depth, shortAddress } from '@/lib/format'
@@ -27,6 +28,8 @@ const TURN_MS = 9_000
 const SHOUT_MS = 4_500
 /** Without an answer from the server for this long, what is on screen may be wrong, and says so. */
 const STALE_MS = 2 * 60_000
+/** How long a new high that opened the pot is news. */
+const OPENED_MS = 15 * 60_000
 const STICKS = 10
 const TOP = 3
 
@@ -181,6 +184,7 @@ function Fuse({ left, hot }: { left: number; hot: boolean }) {
 function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
   const f = potFill(market)
   const share = f?.share ?? 1
+  const locked = market.holdsBack === 'high'
   // A pot only pays when somebody is in line for it.
   const pays = !market.holdsBack && winners(market.ranked(), market.rules).length > 0
   const slip = useRef<HTMLSpanElement>(null)
@@ -203,7 +207,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
     )
   })
   return (
-    <div className={`ov-pot ${f?.full ? 'full' : ''}`}>
+    <div className={`ov-pot ${f?.full && !locked ? 'full' : ''}`}>
       <span aria-hidden className="ov-sticks">
         {Array.from({ length: STICKS }, (_, i) => (
           <span key={i} className="ov-stick">
@@ -211,6 +215,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
           </span>
         ))}
         <span className="ov-strap" />
+        {(locked || market.openedAt != null) && <Padlock className={locked ? 'ov-lock' : 'ov-lock off'} />}
       </span>
       <span className="ov-money">
         <span className="ov-small">In the pot{f && !f.full && `, ${Math.floor(f.share * 100)}% full`}</span>
@@ -219,7 +224,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
           <Roll text={fmt(pot)} />
           <span ref={slip} aria-hidden className="ov-slip" />
         </span>
-        <span className="ov-small">{market.holdsBack === 'high' ? 'paused until a new high' : f && !f.full ? `pays from ${fmt(f.needs)}` : !pays ? `${f ? 'full, ' : ''}nobody in line yet` : f ? 'full: pays at 0:00' : 'paid out at 0:00'}</span>
+        <span className="ov-small">{locked ? 'locked until a new high' : f && !f.full ? `pays from ${fmt(f.needs)}` : !pays ? `${f ? 'full, ' : ''}nobody in line yet` : f ? 'full: pays at 0:00' : 'paid out at 0:00'}</span>
       </span>
     </div>
   )
@@ -255,6 +260,10 @@ function Stage({ slug, ticker, market, view, buy, fmt }: { slug: string; ticker:
   } else if ('snap' in market && market.now - (market.snap as { serverNow: number }).serverNow > STALE_MS) {
     key = 'stale'
     show = <Say small="Reconnecting" big="These numbers may be behind" />
+  } else if (market.openedAt != null && market.now - market.openedAt < OPENED_MS && turn % 2 === 0) {
+    key = `opened:${turn}`
+    tone = 'mint buy'
+    show = <Say small="New all-time high" big="The pot is open" />
   } else {
     const facts = factsOf(ticker, market, fmt)
     const n = view?.kind === 'last' ? 0 : turn % facts.length
@@ -283,6 +292,9 @@ function factsOf(ticker: string, market: MarketView, fmt: Fmt): ReactNode[] {
       <Line key="line" small="First in line right now" rows={line.slice(0, TOP).map(r => ({ wallet: r.holder.wallet, what: `${depth(r.verdict.drawdownPct ?? 0)} down` }))} />
     ) : (
       <Say key="line" small={paused ? 'Payouts are paused until' : off ? 'Payouts are switched off right now' : 'Nobody is in line right now'} big={paused ? 'A new all-time high' : off ? 'The pot keeps filling' : 'The pot rolls over and grows'} />
+    ),
+    paused && market.until != null && market.price < market.until && (
+      <Say key="way" small={`${Math.floor((market.price / market.until) * 100)}% of the way to a new high`} big={`Opens above ${fmt(marketCap(market, market.until))}`} />
     ),
     <Say key="how" small={`Down on ${ticker} and never sold?`} big="You can get paid" />,
     pace && <Say key="pace" small={`At the pace of ${pace.over}`} big={`Full in ${pace.left}`} />,

@@ -22,7 +22,7 @@
 /* Locked until a new all-time high: the fuse from today's market cap to the padlock. */
 .pf-lock { position: absolute; left: 50%; top: 13px; width: 40px; height: 52.5px; margin-left: -20px; transform-origin: 50% 20%; animation: pf-tug 7s steps(1) infinite; }
 .pf-lock.off { z-index: 1; animation: pf-off 1.9s 0.9s cubic-bezier(0.5, 0, 0.9, 0.6) both; }
-.off .pf-shackle { transform-origin: 48px 40px; animation: pf-spring 0.16s 0.7s steps(2) both; }
+.pf-lock.off .shackle { transform-origin: 48px 40px; animation: pf-spring 0.16s 0.7s steps(2) both; }
 @keyframes pf-spring {
   to { transform: translateY(-9px) rotate(24deg); }
 }

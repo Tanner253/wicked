@@ -6,11 +6,16 @@ import { TokenHeader } from '@/components/token/TokenHeader'
 import { cardOf, findAny } from '@/data/listed'
 import { rulesToday } from '@/data/token-rules'
 import { LISTED } from '@/data/tokens'
-import { IS_LIVE, PRACTICE_RUN } from '@/live/public'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
 import { BRAND } from '@/lib/brand'
 import { SITE_URL } from '@/lib/site'
 
-/** The site-wide share card from app/opengraph-image.tsx. Round pages override it with their own. */
+/**
+ * The link preview: our coin's pot as it stands, another project's own card, or
+ * else the site's. Round pages override it with their own. Sites keep a preview
+ * for days, so the picture carries its date.
+ */
+const potCard = (slug: string, ticker: string) => ({ url: `/t/${slug}/pot-card`, width: 1200, height: 630, alt: `The $${ticker} pot: how much SOL it holds, and when it pays.` })
 
 export function generateStaticParams() {
   return LISTED.map(t => ({ slug: t.slug }))
@@ -22,7 +27,7 @@ export async function generateMetadata({ params }: LayoutProps<'/t/[slug]'>): Pr
   const description = PRACTICE_RUN
     ? `A practice run of Wicked’s payouts on another project’s coin. $${token.ticker} is not $WICK and not ours: do not buy it for us. No payouts are sent.`
     : `${token.tagline} ${IS_LIVE ? 'Live' : 'Simulated'} round, pot and who is first in line for the next payout.`
-  const card = cardOf(token) ?? SITE_CARD
+  const card = cardOf(token) ?? (LAUNCHED && token.slug === LIVE_TOKEN?.slug ? potCard(token.slug, token.ticker) : SITE_CARD)
   const social = PRACTICE_RUN ? `Practice run on $${token.ticker}: do not buy · Wicked` : `${token.name} ($${token.ticker}) · Wicked`
   return {
     // Sub-pages read "Stats · Sunk Cost · Wicked"; the board itself "Sunk Cost ($SUNK) · Wicked".

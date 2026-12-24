@@ -41,7 +41,8 @@ export function TokenActions({ token, mint, market, url }: { token: DemoToken; m
         <button type="button" onClick={copy} className={`${PLAIN} sm:min-w-34`}>
           {copied === 'yes' ? 'Copied' : <>Copy<span className="max-sm:sr-only">&nbsp;address</span></>}
         </button>
-        <ShareX text={shareText(token, market)} url={url} picture={`/t/${token.slug}/pot-card`} className={PLAIN}>
+        {/* X keeps a link's preview for days. A new address each round shows the pot of now. */}
+        <ShareX text={shareText(token, market)} url={market ? `${url}?r=${market.round}` : url} picture={`/t/${token.slug}/pot-card`} className={PLAIN}>
           Share<span className="max-sm:sr-only">&nbsp;on X</span>
         </ShareX>
       </div>
