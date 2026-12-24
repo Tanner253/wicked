@@ -2,6 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { addressIn, setMyWallet } from '@/lib/my-wallet'
+import { usePush } from '@/lib/push'
 
 const never = () => () => {}
 /** Whether this browser lets a page read the clipboard when a button asks for it. */
@@ -12,6 +13,7 @@ export function WalletForm({ id, label, example }: { id?: string; label: string;
   const [text, setText] = useState('')
   const [bad, setBad] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
+  const alerts = usePush()
   const paste = useSyncExternalStore(never, canRead, () => false) && text === ''
   const fromClipboard = async () => {
     // Refused: the field is ready to paste into by hand.
@@ -58,7 +60,7 @@ export function WalletForm({ id, label, example }: { id?: string; label: string;
           </button>
         </div>
         <p id="my-wallet-note" role={bad ? 'alert' : undefined} className={`text-xs ${bad ? 'text-amber' : 'text-ink-3'}`}>
-          {bad ?? 'Only the public address. Nothing to connect or sign, and it stays in this browser.'}
+          {bad ?? (alerts ? 'Only the public address. Nothing to connect or sign. Your alerts are on, so we keep it with them to tell you when it’s paid.' : 'Only the public address. Nothing to connect or sign, and it stays in this browser.')}
           {example && !bad && (
             <button type="button" onClick={() => setMyWallet(example.wallet)} className="ml-2 text-accent-text hover:underline">
               {example.text}

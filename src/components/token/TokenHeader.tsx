@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CoinArt, mintOf } from '@/components/site/CoinArt'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
+import { AlertSwitch } from './AlertSwitch'
 import { PotAmount } from './PotAmount'
 import { PotFill } from './PotFill'
 import { RoundFuse } from './RoundFuse'
@@ -14,7 +15,7 @@ import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import type { Rules } from '@/engine/rules'
 import { graduationOf } from '@/live/graduation'
-import { PRACTICE_RUN, solscanAccount } from '@/live/public'
+import { LAUNCHED, LIVE_TOKEN, PRACTICE_RUN, solscanAccount } from '@/live/public'
 import { clock, shortAddress } from '@/lib/format'
 import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds } from '@/lib/why'
@@ -160,7 +161,12 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
               </div>
             ))}
           </dl>
-          {m && <PotFill market={m} className="mt-5 border-t border-line pt-4" />}
+          {m && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-4">
+              <PotFill market={m} className="min-w-0 flex-1 basis-80" />
+              {LAUNCHED && token.slug === LIVE_TOKEN?.slug && <AlertSwitch />}
+            </div>
+          )}
 
           <div className="mt-4 flex items-center justify-between gap-1.5 sm:gap-2">
             <nav aria-label={`${token.name} sections`} className="-ml-1.5 flex min-w-0 overflow-x-auto [scrollbar-width:none] sm:ml-0">

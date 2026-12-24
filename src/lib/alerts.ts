@@ -6,8 +6,9 @@ import type { LiveResult } from '@/live/snapshot'
 
 /**
  * Browser alerts for the visitor's own wallet: near the end of a round it would
- * be paid in, and when a payout went to it. They come from the open tab itself.
- * Nothing is sent to us and nobody is signed up for anything.
+ * be paid in, and when a payout went to it. These come from the open tab itself:
+ * nothing is sent to us and nobody is signed up for anything. A browser that can
+ * show them with the site closed gets them from our server instead (push.ts).
  */
 
 export interface Alert {

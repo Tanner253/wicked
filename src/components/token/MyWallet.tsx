@@ -2,16 +2,16 @@
 
 import { ShareX } from '@/components/site/ShareX'
 import Link from 'next/link'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import type { Stand } from '@/components/market/WalletCard'
 import { useMoney } from '@/components/site/Money'
 import { marketCap, type MarketView } from '@/data/view'
-import { canAlert, setAlerts, show, useAlerts } from '@/lib/alerts'
 import { answerFor, type Answer, type Holds } from '@/lib/answer'
 import { pct, shortAddress, sol } from '@/lib/format'
 import { setMyWallet } from '@/lib/my-wallet'
 import { myWin } from '@/lib/share'
 import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN } from '@/live/public'
+import { useAlertSwitch } from './AlertSwitch'
 import { WalletForm } from './WalletForm'
 
 const CHIP: Record<Answer['tone'], string> = {
@@ -22,8 +22,6 @@ const CHIP: Record<Answer['tone'], string> = {
 }
 const LINK = 'inline-flex min-h-11 items-center font-mono text-xs text-accent-text hover:underline'
 
-const never = () => () => {}
-
 /** What to say when there is nothing to judge. */
 function noAnswer(stand: Stand, ticker: string): string | null {
   if (stand.state === 'loading') return 'Looking it up…'
@@ -33,25 +31,6 @@ function noAnswer(stand: Stand, ticker: string): string | null {
   if (!IS_LIVE && !stand.holder) return 'This demo’s wallets are made up, so yours isn’t among them. On a live token this is where you’d see your place.'
   if (!stand.holder || !stand.verdict) return `This wallet has never traded $${ticker}, so it isn’t in line.`
   return null
-}
-
-/** The switch for browser alerts, and a line that says what they do once it is used. */
-function useAlertSwitch() {
-  const possible = useSyncExternalStore(never, canAlert, () => false)
-  const on = useAlerts()
-  const [note, setNote] = useState<string | null>(null)
-  const flip = async () => {
-    const now = await setAlerts(!on)
-    setNote(
-      now === 'on'
-        ? 'Alerts are on while this tab stays open, also in the background: about two minutes before a round would pay you, and when you’re paid.'
-        : now === 'blocked'
-          ? 'Your browser blocks alerts from this site. Allow notifications in its site settings, then try again.'
-          : 'Alerts are off.',
-    )
-    if (now === 'on') show({ tag: 'wicked-on', title: 'Alerts are on', body: 'This is what they look like.' })
-  }
-  return { possible, on, note, flip }
 }
 
 /** "Do I qualify?": an address to follow, and where it stands as the round goes on. */
@@ -100,10 +79,10 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
             Show on chart
           </button>
         )}
-        {/* They watch our own coin (WalletAlerts.tsx). */}
+        {/* They are about our own coin only (live/push.ts, WalletAlerts.tsx). */}
         {LAUNCHED && slug === LIVE_TOKEN?.slug && alerts.possible && a && a.tone !== 'out' && (
-          <button type="button" aria-pressed={alerts.on} onClick={alerts.flip} className={LINK}>
-            {alerts.on ? 'Alerts on' : 'Alert me'}
+          <button type="button" aria-pressed={alerts.on} disabled={alerts.busy} onClick={alerts.flip} className={LINK}>
+            {alerts.busy ? 'One moment…' : alerts.on ? 'Alerts on' : 'Alert me'}
           </button>
         )}
         {LAUNCHED && stand.holder && !nothing && !stand.holder.sold && !stand.holder.movedOut && stand.holder.balance >= market.rules.minBalance && (

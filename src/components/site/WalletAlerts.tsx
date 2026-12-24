@@ -4,16 +4,21 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { useLiveUniverse } from '@/data/hooks'
 import { dueLook, lineAlert, LINE_MS, paidAlert, show, useAlerts, type Told } from '@/lib/alerts'
 import { useMyWallet } from '@/lib/my-wallet'
+import { pushKeep, usePush } from '@/lib/push'
 import { roundMs } from '@/live/clock'
 import { useMoney } from './Money'
 
 const EVERY_MS = 20_000
 
-/** Watches the round for the visitor's own wallet while the tab is in the background. Only for those who turned alerts on. */
+/**
+ * Watches the round for the visitor's own wallet while the tab is in the background. Only for those who turned
+ * alerts on in a browser that can't get them with the site closed: where it can, our server sends them.
+ */
 export function WalletAlerts() {
   const universe = useLiveUniverse()
   const wallet = useMyWallet()
-  const on = useAlerts()
+  const push = usePush()
+  const on = useAlerts() && !push
   const money = useMoney()
   const told = useRef<Told>({ line: 0, paid: 0 })
 
@@ -44,6 +49,8 @@ export function WalletAlerts() {
       if (alert) show(alert)
     }
   })
+
+  useEffect(() => void (push && pushKeep(wallet)), [push, wallet])
 
   useEffect(() => {
     if (!on || !wallet) return

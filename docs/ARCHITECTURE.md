@@ -27,6 +27,7 @@ The routes:
 | --- | --- |
 | `/api/live/state` | What pages poll |
 | `/api/live/wallet/<address>` | One wallet's place, and the rules it meets |
+| `/api/push` | Alerts for holders: the key a browser signs up with, on, and off |
 | `/api/live/status` | Setup check: settings found, ledger, fee route, blockers. Never a secret. |
 | `/api/live/health` | For an uptime monitor: 200, or 503 with the reasons |
 | `/api/live/tick` | The scheduler. Needs `CRON_SECRET`. |
@@ -158,6 +159,16 @@ The test "never pays a round twice or loses track of the pot" in [`settle.test.t
 - Each voter's balance is read from the chain at a minute nobody outside can know, once every 15 minutes, and the lowest reading counts. A wallet's first vote counts after half an hour.
 - Votes are counted every hour. They change something once at least 5 wallets with 1% of the supply between them have voted. The result starts with a later round, announced at least a minute ahead.
 - Visitors can vote without a wallet. Their votes are shown beside the holders' and change nothing.
+
+## Alerts for holders
+
+Anybody can switch alerts on at the token's page. They reach a computer or a phone with the site closed.
+
+- Two are sent, each once a round: about three minutes before a full pot pays (with your place, if your wallet is in line), and when a payout went to your wallet. A round that would pay nobody sends nothing.
+- The minute tick sends them next to its work on the round ([`push.ts`](../src/live/push.ts)). Nothing about an alert can hold up a payout, and one that fails isn't sent again.
+- What is kept: the address the browser's push service gave out, and the wallet typed in, if any. Switching alerts off deletes both. So does the push service calling the address gone, or 90 days without a visit.
+- The messages are encrypted for that one browser, and the server sends to the push services of Google, Mozilla, Microsoft and Apple only ([`web-push.ts`](../src/live/web-push.ts)). The site's signing keys are made on first use and stay in the database.
+- An iPhone allows them only from its Home Screen: Share, then "Add to Home Screen".
 
 ## What it costs to run
 

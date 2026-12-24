@@ -20,10 +20,13 @@ import { LIVE_TOKEN } from './public'
 import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
 import { paidOf } from './paid-to'
 import type { RawTransaction } from './parse'
+import type { Round } from './push'
 import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, type Standing, type WalletAnswer } from './snapshot'
 import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
+import { splitPot, tooSmall } from '@/engine/payout'
+import { winners } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
 import type { HandsBoard } from '@/lib/hands'
 import type { PaidWallet } from '@/lib/paid-wallet'
@@ -536,6 +539,25 @@ function standing(live: Live, now: number): Promise<Standing> {
   snaps.set(live, { at: now, value })
   value.catch(() => snaps.delete(live))
   return value
+}
+
+/** The round as the alerts tell people about it (push.ts). */
+export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
+  const [meta, rounds] = await Promise.all([metaOf(live, now), live.store.rounds(2)])
+  const { start, rules } = clockNow(live.config.rules, meta, now)
+  const round = roundAt(now, start, rules.roundMinutes)
+  const paid = rounds.find(r => r.status === 'paid')
+  return {
+    round,
+    msLeft: roundEnd(round, start, rules.roundMinutes) - now,
+    last: paid ? { round: paid.round, paidAt: paid.at, winners: paid.winners } : null,
+    line: async () => {
+      const { snapshot: s, rows } = await standing(live, Date.now())
+      const line = winners([...rows.values()], s.rules)
+      const pay = splitPot(s.pot, line.length, s.rules, line.map(r => r.verdict.lossSol)).winners
+      return s.payouts === 'on' && line.length > 0 && !tooSmall(s.pot, pay, s.minPot) ? line.map((r, i) => ({ wallet: r.holder.wallet, sol: pay[i] })) : []
+    },
+  }
 }
 
 async function voteInput(live: Live, now = Date.now()) {
