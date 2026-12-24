@@ -2,7 +2,7 @@
 
 import { useMoney } from '@/components/site/Money'
 import type { MarketView } from '@/data/view'
-import { potFill } from '@/lib/pot-fill'
+import { potFill, potPace } from '@/lib/pot-fill'
 import './pot-fill.css'
 
 const STICKS = 10
@@ -16,6 +16,7 @@ export function PotFill({ market, className = '' }: { market: MarketView; classN
   const money = useMoney()
   const f = potFill(market)
   if (!f) return null
+  const pace = potPace(market)
   const rounds = `${f.rolled}${f.orMore ? '+' : ''} ${f.rolled === 1 && !f.orMore ? 'round' : 'rounds'}`
   return (
     <div className={`pot-fill ${f.full ? 'full' : ''} ${className}`}>
@@ -35,6 +36,7 @@ export function PotFill({ market, className = '' }: { market: MarketView; classN
         {f.full
           ? 'The next 0:00 pays whoever is in line. If nobody is, it keeps growing.'
           : `It pays once it holds ${money.fmt(f.needs)}. Until then every round rolls over and the pot grows.`}
+        {pace && ` At the pace of ${pace.over}, it is full in ${pace.left}.`}
         {/* Under a few cents it isn't worth a line. */}
         {(market.coming ?? 0) >= 0.0005 && <span className="text-mint"> +{money.fmt(market.coming!)} is on its way from the latest trades.</span>}
       </p>

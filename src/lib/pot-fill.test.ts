@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { RoundResult } from '@/data/view'
 import { wickRules } from '@/engine/listing'
 import { DEFAULT_RULES } from '@/engine/rules'
-import { potFill, stillNeeds } from './pot-fill'
+import { potFill, potPace, stillNeeds } from './pot-fill'
 import { carried } from './round-text'
 import { paysOrEnds } from './why'
 
 const round = (n: number, winners = 0) => ({ round: n, winners: Array(winners).fill({ wallet: 'A' }) }) as unknown as RoundResult
-const market = (over: object) => ({ rules: wickRules(), pot: 0.1, minPot: 0.25, results: [round(9), round(8), round(7, 3), round(6)], counts: { qualify: 3, holding: 0, profit: 0 }, ranked: () => [], ...over })
+const market = (over: object) => ({ rules: wickRules(), now: 0, pot: 0.1, minPot: 0.25, results: [round(9), round(8), round(7, 3), round(6)], counts: { qualify: 3, holding: 0, profit: 0 }, ranked: () => [], ...over })
 
 describe('how full the pot is', () => {
   it('counts what it holds, and the rounds that rolled over since the last payout', () => {
@@ -19,6 +19,24 @@ describe('how full the pot is', () => {
     // The last payout is further back than the rounds here go, or there never was one.
     expect(potFill(market({ results: [round(9), round(8)], lastPaid: round(3, 2) }))).toMatchObject({ rolled: 6, orMore: false })
     expect(potFill(market({ results: [round(9), round(8)], lastPaid: null }))).toMatchObject({ rolled: 9, orMore: false })
+  })
+
+  it('says when it will be full, going by what came in since the last payout', () => {
+    const HOUR = 3_600_000
+    // Round n ended n quarters of an hour in, with this much in the pot.
+    const ended = (n: number, potBefore: number, winners = 0) => ({ ...round(n, winners), at: (n * HOUR) / 4, potBefore })
+    const at = (now: number, pot: number, ...results: RoundResult[]) => potPace(market({ now: now * HOUR, pot, results }))
+    const three = [ended(12, 0.15), ended(11, 0.14), ended(4, 0.05), ended(3, 0.3, 5)]
+    expect(at(4, 0.2, ...three)).toEqual({ left: 'about an hour', over: 'the last 3 hours' })
+    expect(at(4, 0.11, ...three)).toEqual({ left: 'about 7 hours', over: 'the last 3 hours' })
+    expect(at(4, 0.24, ...three)).toEqual({ left: 'less than an hour', over: 'the last 3 hours' })
+    expect(at(2, 0.1, ended(7, 0.08), ended(4, 0.05))).toEqual({ left: 'about 3 hours', over: 'the last hour' })
+    // Too short a time to go by, not filling, more than a day, already full, and no round since the payout.
+    expect(at(1.9, 0.1, ended(7, 0.08), ended(4, 0.05))).toBeNull()
+    expect(at(4, 0.05, ...three)).toBeNull()
+    expect(at(4, 0.06, ...three)).toBeNull()
+    expect(at(4, 0.25, ...three)).toBeNull()
+    expect(at(4, 0.1, ended(3, 0.3, 5))).toBeNull()
   })
 
   it('says nothing where a pot of any size pays', () => {

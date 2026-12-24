@@ -13,7 +13,7 @@ import { ago, clock, depth, shortAddress } from '@/lib/format'
 import { money } from '@/lib/money'
 import { newTrades } from '@/lib/new-trades'
 import { COINS, shouts, type Look } from '@/lib/overlay'
-import { potFill } from '@/lib/pot-fill'
+import { potFill, potPace } from '@/lib/pot-fill'
 import { potStep, type PotMark } from '@/lib/pot-step'
 import { isPractice } from '@/lib/practice-finish'
 import { FULL_MS, newMemory, roundView, viewKey, type RoundView } from '@/lib/round-show'
@@ -274,6 +274,7 @@ function factsOf(ticker: string, market: MarketView, fmt: Fmt): ReactNode[] {
   const paid = lastPaidOf(market)
   const total = paid ? paid.winners.reduce((s, w) => s + w.sol, 0) : 0
   const off = market.holdsBack === 'off'
+  const pace = off ? null : potPace(market)
   return [
     line.length > 0 && !off ? (
       <Line key="line" small="First in line right now" rows={line.slice(0, TOP).map(r => ({ wallet: r.holder.wallet, what: `${depth(r.verdict.drawdownPct ?? 0)} down` }))} />
@@ -281,6 +282,7 @@ function factsOf(ticker: string, market: MarketView, fmt: Fmt): ReactNode[] {
       <Say key="line" small={off ? 'Payouts are switched off right now' : 'Nobody is in line right now'} big={off ? 'The pot keeps filling' : 'The pot rolls over and grows'} />
     ),
     <Say key="how" small={`Down on ${ticker} and never sold?`} big="You can get paid" />,
+    pace && <Say key="pace" small={`At the pace of ${pace.over}`} big={`Full in ${pace.left}`} />,
     paid && <Say key="paid" small={`Last payout, ${ago(market.now - paid.at)}`} big={`${fmt(total)} to ${paid.winners.length} ${paid.winners.length === 1 ? 'holder' : 'holders'}`} />,
     market.paidOutSol > 0 && market.paidWallets != null && <Say key="all" small="Paid so far" big={`${fmt(market.paidOutSol)} to ${market.paidWallets} ${market.paidWallets === 1 ? 'wallet' : 'wallets'}`} />,
   ].filter(Boolean)
