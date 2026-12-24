@@ -48,9 +48,9 @@ export function useFastFeed(): void {
   useEffect(() => (IS_LIVE ? getLiveUniverse().follow() : undefined), [])
 }
 
-/** The page is on somebody's stream: nobody touches it, but people are watching, so it never counts as idle. */
-export function useOnAir(): void {
-  useEffect(() => (IS_LIVE ? getLiveUniverse().broadcast() : undefined), [])
+/** While `on`, the page is on somebody's stream: nobody touches it, but people are watching, so it never counts as idle. */
+export function useOnAir(on: boolean): void {
+  useEffect(() => (IS_LIVE && on ? getLiveUniverse().broadcast() : undefined), [on])
 }
 
 export function useListing(slug: string): Listing | null {

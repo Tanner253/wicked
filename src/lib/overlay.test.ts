@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TradeMark } from '@/data/view'
-import { isLook, LOOK_NAMES, overlayPath, shouts, SHOUT_MOST } from './overlay'
+import nextConfig from '../../next.config'
+import { embedCode, isLook, LOOK_NAMES, overlayPath, shouts, SHOUT_MOST } from './overlay'
 
 const NOW = 1_000_000
 const buy = (id: string, sol: number, more: Partial<TradeMark> = {}): TradeMark => ({ id, at: NOW - 5_000, wallet: `wallet-${id}`, side: 'buy', sol, ...more })
@@ -10,6 +11,7 @@ describe('the overlay’s address', () => {
     expect(overlayPath('wick', 'full')).toBe('/overlay/wick/full')
     expect(overlayPath('wick', 'bar', { inSol: true })).toBe('/overlay/wick/bar?in=sol')
     expect(overlayPath('wick', 'card', { inSol: true, replay: true })).toBe('/overlay/wick/card?in=sol&replay=1')
+    expect(overlayPath('wick', 'card', { onSite: true })).toBe('/overlay/wick/card?on=site')
   })
   it('knows its looks and nothing else', () => {
     expect(LOOK_NAMES).toEqual(['full', 'bar', 'card'])
@@ -41,5 +43,31 @@ describe('buys called out on stream', () => {
     const next = shouts(waiting, fresh, NOW, null)
     expect(next).toHaveLength(SHOUT_MOST)
     expect(next.map(t => t.id)).toEqual(['big', 'a', 'b'])
+  })
+})
+
+describe('the code for a website', () => {
+  it('only works for the overlay: no other page may be put on somebody else’s site', async () => {
+    const rules = (await nextConfig.headers!()).flatMap(r => r.headers.map(h => ({ on: r.source, ...h })))
+    const framed = rules.filter(h => h.key === 'Content-Security-Policy').map(h => [h.on, /frame-ancestors ([^;]*)/.exec(h.value)![1]])
+    // The last one that fits a page counts, so the rule for every page has to come first.
+    expect(framed).toEqual([
+      ['/:path*', "'none'"],
+      ['/overlay/:path*', '*'],
+    ])
+    expect(rules.filter(h => h.key === 'X-Frame-Options').map(h => [h.on, h.value])).toEqual([['/:path((?!overlay/).*)', 'DENY']])
+  })
+
+  it('is one frame with the coin in it', () => {
+    expect(embedCode('https://gotwicked.fun', 'wick', 'WICK', 'card')).toBe(
+      '<iframe src="https://gotwicked.fun/overlay/wick/card?on=site" title="The live $WICK pot on Wicked" loading="lazy" style="display:block;width:100%;max-width:440px;aspect-ratio:440/640;border:0;color-scheme:light"></iframe>',
+    )
+  })
+
+  it('can’t be broken out of by a ticker', () => {
+    const code = embedCode('https://gotwicked.fun', 'mint', '"><script>x</script>&', 'bar', { inSol: true })
+    expect(code).toContain('title="The live $&#34;&#62;&#60;script&#62;x&#60;/script&#62;&#38; pot on Wicked"')
+    expect(code).toContain('src="https://gotwicked.fun/overlay/mint/bar?on=site&#38;in=sol"')
+    expect(code.match(/</g)).toHaveLength(2)
   })
 })

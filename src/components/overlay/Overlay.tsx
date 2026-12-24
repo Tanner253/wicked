@@ -36,9 +36,9 @@ const marketOf = (slug: string) => markets.current().listing(slug)?.market ?? nu
  * A coin's round on somebody's stream. See-through but for its own panel, and
  * sized in parts of its box, so it is sharp at any size OBS gives it. Every
  * number is the site's own live one. `replay` plays the last payout again each
- * time it goes up, and says that it is a replay.
+ * time it goes up, and says that it is a replay. With `href`, all of it is a link.
  */
-export function Overlay({ slug, look, inSol = false, replay = 0 }: { slug: string; look: Look; inSol?: boolean; replay?: number }) {
+export function Overlay({ slug, look, inSol = false, replay = 0, href }: { slug: string; look: Look; inSol?: boolean; replay?: number; href?: string }) {
   useFastFeed()
   const listing = useListing(slug)
   const { rate } = useMoney()
@@ -90,6 +90,7 @@ export function Overlay({ slug, look, inSol = false, replay = 0 }: { slug: strin
         </span>
       </div>
       {paid && <Blast key={`${paid.round}:${again ? replay : 'live'}`} result={paid} fmt={fmt} ticker={ticker} replay={again != null} />}
+      {href && <a href={href} target="_blank" rel="noopener" aria-label={`The ${ticker} pot on gotwicked.fun`} className="ov-link" />}
     </div>
   )
 }

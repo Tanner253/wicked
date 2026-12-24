@@ -13,7 +13,7 @@ const COLUMNS = [
       { href: '/winners', label: 'Winners' },
       { href: '/launch', label: 'List a token' },
       ...(listingsOpen() ? [{ href: '/what-if', label: 'Look back at a coin' }] : []),
-      { href: '/stream', label: 'Stream overlay' },
+      { href: '/stream', label: 'Pot widget and overlay' },
       { href: '/memes', label: 'Memes' },
       { href: '/run', label: 'Play John Wicked' },
     ],

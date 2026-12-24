@@ -11,7 +11,7 @@ const DEV = process.env.NODE_ENV === 'development'
  * coin art sits on gateways that redirect to hosts nobody can list beforehand,
  * so pictures may come from any https address.
  */
-const POLICY = [
+const policy = (framedBy: string) => [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${DEV ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
@@ -23,18 +23,24 @@ const POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  `frame-ancestors ${framedBy}`,
 ].join('; ')
 
-/** Applied to every response. The site embeds nothing and is embedded nowhere. */
+/**
+ * Applied to every response. The site embeds nothing and is embedded nowhere,
+ * so nobody can put a page with a wallet button under their own.
+ */
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: POLICY },
+  { key: 'Content-Security-Policy', value: policy("'none'") },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
 ]
+
+/** The one exception: the overlay shows numbers, asks for nothing, and is made to be put on a coin's own website. */
+const EMBEDDED = '/overlay/:path*'
+const NOT_EMBEDDED = '/:path((?!overlay/).*)'
 
 /**
  * The addresses the site had before gotwicked.fun. Pages opened there move to
@@ -81,7 +87,12 @@ const nextConfig: NextConfig = {
     ]
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }]
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // The older way to say it, which can't be taken back further down. The policy can: the last one counts.
+      { source: NOT_EMBEDDED, headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
+      { source: EMBEDDED, headers: [{ key: 'Content-Security-Policy', value: policy('*') }] },
+    ]
   },
 }
 
