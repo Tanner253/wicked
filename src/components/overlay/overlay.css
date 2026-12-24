@@ -1,0 +1,176 @@
+/*
+ * The stream overlay (Overlay.tsx). One length, --u, is a pixel of the design;
+ * it follows the box the overlay is in, so everything scales together. The
+ * poster's flat inks, in blocks that stay readable once a stream has squashed
+ * them. Moved with transforms only.
+ */
+.ov { position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; color: var(--color-ink); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.ov-bar { --u: min(100cqh / 210, 100cqw / 1280); }
+.ov-card { --u: min(100cqh / 640, 100cqw / 440); }
+.ov-full { --u: min(100cqh / 1080, 100cqw / 1920); }
+
+/* The setup page's picture of a stream. */
+.stream-screen { background: repeating-linear-gradient(135deg, var(--color-sea) 0 14px, var(--color-deep) 14px 28px); }
+
+/* The panel: four blocks in a row, 160 high, with room above for the flame. */
+.ov-panel { position: absolute; inset: auto 0 0; height: calc(var(--u) * 160); display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); background: var(--color-abyss); }
+.ov-full .ov-panel { inset: auto calc(var(--u) * 40) calc(var(--u) * 40); }
+.ov-small { display: block; font-size: calc(var(--u) * 21); line-height: 1.25; font-weight: 600; }
+.ov-big { display: block; font-family: var(--font-display); font-variation-settings: "opsz" 96, "wdth" 88; font-weight: 800; font-size: calc(var(--u) * 42); line-height: 1.05; letter-spacing: -0.02em; }
+
+/* The fuse along the top edge: what is left of the round. */
+.ov-fuse { position: absolute; z-index: 2; inset: calc(var(--u) * -7) 0 auto; height: calc(var(--u) * 14); }
+.ov-lane { position: absolute; inset: 0; overflow: hidden; }
+.ov-lane::before { content: ""; position: absolute; inset: 45% 0 auto; height: calc(var(--u) * 2); background: var(--color-ink-3); }
+.ov-rope { position: absolute; inset: 0; background: repeating-linear-gradient(115deg, var(--color-ink) 0 calc(var(--u) * 14), var(--color-red) calc(var(--u) * 14) calc(var(--u) * 24)); }
+.ov-rope, .ov-ride { transition: transform 1s linear; }
+.ov-ride { position: absolute; inset: 0 100% 0 -100%; }
+.ov-flame { position: absolute; right: calc(var(--u) * -23); bottom: 10%; width: calc(var(--u) * 46); height: calc(var(--u) * 48); background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: ov-flicker 0.48s steps(1) infinite; }
+.hot .ov-flame { animation-duration: 0.26s; }
+
+.ov-coin { display: flex; align-items: center; gap: calc(var(--u) * 18); min-width: 0; padding: 0 calc(var(--u) * 52) 0 calc(var(--u) * 24); background: var(--color-ink); color: var(--color-abyss); clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 28) 100%, 0 100%); }
+.ov-art > * { width: calc(var(--u) * 96) !important; height: calc(var(--u) * 96) !important; font-size: calc(var(--u) * 32) !important; }
+.ov-ticker { display: block; font-family: var(--font-display); font-variation-settings: "opsz" 96, "wdth" 88; font-weight: 800; font-size: calc(var(--u) * 50 / var(--long)); line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+
+.ov-clock { position: relative; display: flex; flex-direction: column; justify-content: center; width: calc(var(--u) * 248); margin-left: calc(var(--u) * -28); padding-left: calc(var(--u) * 48); color: var(--color-ink-2); }
+.ov-time, .ov-plates { display: block; height: calc(var(--u) * 84); font-family: var(--font-display); font-variation-settings: "opsz" 96, "wdth" 88; font-weight: 800; font-size: calc(var(--u) * 88); line-height: calc(var(--u) * 84); letter-spacing: -0.04em; color: var(--color-amber); }
+.ov-clock[data-hot] { background: var(--color-amber); color: var(--color-abyss); clip-path: polygon(calc(var(--u) * 28) 0, 100% 0, calc(100% - var(--u) * 28) 100%, 0 100%); }
+.ov-clock[data-hot] .ov-time { color: var(--color-abyss); }
+.ov-plates { position: relative; font-size: calc(var(--u) * 112); }
+.ov-plates > i { position: absolute; inset: 0; font-style: normal; color: var(--color-abyss); }
+.ov-plates > i:nth-child(1) { color: var(--color-accent); transform: translate(calc(var(--u) * -6), calc(var(--u) * 3)); animation: ov-violet 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.ov-plates > i:nth-child(2) { color: var(--color-red); transform: translate(calc(var(--u) * 6), calc(var(--u) * -2)); animation: ov-red 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) 0.04s both; }
+
+.ov-pot { display: flex; align-items: center; gap: calc(var(--u) * 22); width: calc(var(--u) * 470); padding-left: calc(var(--u) * 12); color: var(--color-ink-2); }
+.ov-sticks { position: relative; flex: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: calc(var(--u) * 3); width: calc(var(--u) * 176); height: calc(var(--u) * 84); }
+.ov-stick { position: relative; overflow: hidden; border-radius: calc(var(--u) * 3); background: var(--color-haze); }
+.ov-stick > i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--color-red) 68%, var(--color-accent) 68%); transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.ov-stick::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--u) * 7); background: var(--color-ink); }
+.ov-strap { position: absolute; inset: 44% calc(var(--u) * -4) auto; height: calc(var(--u) * 13); background: var(--color-abyss); border-block: calc(var(--u) * 2) solid var(--color-ink); }
+.full .ov-sticks { animation: ov-ready 1.6s steps(1) infinite; }
+.full .ov-sticks::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(var(--u) * 28); background: url(/brand/fuse-flame.webp) 0 0 / auto calc(var(--u) * 28) repeat-x; animation: ov-flicker 0.48s steps(1) infinite; transform-origin: 50% 100%; }
+.ov-money { flex: 1; min-width: 0; white-space: nowrap; }
+.ov-money > .ov-small:last-child { font-size: calc(var(--u) * 18); font-weight: 500; }
+.ov-sum { position: relative; display: inline-block; font-family: var(--font-display); font-variation-settings: "opsz" 96, "wdth" 88; font-weight: 800; font-size: calc(var(--u) * 58); letter-spacing: -0.03em; color: var(--color-ink); }
+.ov-sum .roll { --roll-h: 1.12em; }
+.ov-slip { position: absolute; left: 62%; top: 84%; z-index: 1; white-space: nowrap; padding: calc(var(--u) * 3) calc(var(--u) * 10); background: var(--color-amber); color: var(--color-abyss); font-size: calc(var(--u) * 26); line-height: 1.2; letter-spacing: 0; opacity: 0; }
+
+.ov-stage { position: relative; overflow: hidden; display: flex; align-items: center; min-width: 0; padding: 0 calc(var(--u) * 24) 0 calc(var(--u) * 52); background: var(--color-accent-2); color: #fff; clip-path: polygon(calc(var(--u) * 28) 0, 100% 0, 100% 100%, 0 100%); }
+.ov-stage.mint { background: var(--color-mint); color: var(--color-abyss); }
+.ov-say { flex: 1; min-width: 0; animation: ov-in 0.4s cubic-bezier(0.2, 1.1, 0.3, 1) both; }
+.buy .ov-say { animation: ov-stamp 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.ov-say > .ov-small + * { margin-top: calc(var(--u) * 5); }
+.ov-rows { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); height: calc(var(--u) * 44); overflow: hidden; }
+.ov-row { display: inline-flex; align-items: center; gap: calc(var(--u) * 9); height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 12); background: var(--color-ink); color: var(--color-abyss); font-family: var(--font-mono); font-size: calc(var(--u) * 20); font-weight: 600; white-space: nowrap; }
+.ov-row > i { font-style: normal; color: #a81f2d; }
+.dry .ov-row { background: none; color: inherit; box-shadow: inset 0 0 0 calc(var(--u) * 2) currentColor; }
+.dry .ov-row > i { color: inherit; }
+/* Where to look it up: a tab on the panel's top edge. The flame burns past in front of it. */
+.ov-site { position: absolute; right: 0; bottom: 100%; height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 16) calc(var(--u) * 6) calc(var(--u) * 12); background: var(--color-abyss); display: inline-flex; align-items: center; gap: calc(var(--u) * 6); font-size: calc(var(--u) * 19); font-weight: 700; line-height: 1; }
+.ov-site img { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
+
+/* The bar has room for two under each other, not beside each other. */
+.ov-bar .ov-rows { height: calc(var(--u) * 82); gap: calc(var(--u) * 6); }
+.ov-bar .ov-row { height: calc(var(--u) * 38); }
+
+/* A whole screen's width leaves room to say it louder. */
+.ov-full .ov-big { font-size: calc(var(--u) * 58); }
+.ov-full .ov-stage .ov-small { font-size: calc(var(--u) * 25); }
+.ov-full .ov-rows, .ov-full .ov-row { height: calc(var(--u) * 50); }
+.ov-full .ov-row { font-size: calc(var(--u) * 22); }
+
+/* The corner card: the same four blocks, one under the other. */
+.ov-card .ov-panel { height: calc(var(--u) * 590); grid-template-columns: minmax(0, 1fr); grid-template-rows: 104fr 138fr 180fr 168fr; }
+.ov-card .ov-coin { clip-path: none; padding: calc(var(--u) * 6) calc(var(--u) * 20) 0; }
+.ov-card .ov-art > * { width: calc(var(--u) * 72) !important; height: calc(var(--u) * 72) !important; }
+.ov-card .ov-clock { width: auto; margin: 0; padding: 0 calc(var(--u) * 20); }
+.ov-card .ov-clock[data-hot] { clip-path: none; }
+.ov-card .ov-pot { flex-direction: column; align-items: stretch; justify-content: center; gap: calc(var(--u) * 14); width: auto; padding: 0 calc(var(--u) * 20) calc(var(--u) * 14); }
+.ov-card .ov-sticks { width: auto; height: calc(var(--u) * 48); }
+.ov-card .ov-money { flex: none; }
+.ov-card .ov-stage { clip-path: none; align-items: flex-start; padding: calc(var(--u) * 16) calc(var(--u) * 20); }
+.ov-card .ov-big { font-size: calc(var(--u) * 38); }
+.ov-card .ov-rows { height: calc(var(--u) * 80); gap: calc(var(--u) * 4); flex-direction: column; flex-wrap: nowrap; }
+.ov-card .ov-row { height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 8); font-size: calc(var(--u) * 17); }
+.ov-card .ov-site { bottom: calc(var(--u) * 2); right: calc(var(--u) * 4); background: none; color: #fff; font-size: calc(var(--u) * 17); }
+.ov-card:has(.mint) .ov-site { color: var(--color-abyss); }
+
+/* A round that paid. Ten seconds, FULL_MS in round-show.ts: change both. */
+.ov-blast { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; animation: ov-leave 0.35s cubic-bezier(0.6, 0, 1, 0.6) 9.6s forwards; }
+.ov-burst { position: absolute; left: 50%; top: 50%; width: 130cqmax; height: 130cqmax; margin: -65cqmax 0 0 -65cqmax; background: var(--color-accent); clip-path: polygon(49.3% 11.1%, 54.6% 30%, 67.1% 12%, 63% 30.4%, 80.3% 20.1%, 67.4% 38.9%, 95.2% 34.9%, 71.3% 46.9%, 98.9% 55.8%, 71.6% 57.2%, 81.6% 70.3%, 65.8% 65.3%, 73.7% 80.3%, 60.9% 73.2%, 60.6% 93.2%, 49.7% 72.6%, 42% 86.9%, 42.2% 69.9%, 24.4% 83.9%, 32.4% 66.4%, 14.7% 70.6%, 26.2% 57%, 6% 55.8%, 24.1% 47.2%, 11.6% 36.5%, 32.5% 38.8%, 15% 19%, 35.6% 31.6%, 29.6% 9.2%, 45.6% 26.4%); animation: ov-burst 0.7s linear both; }
+.ov-burst.in { background: var(--color-ink); rotate: 14deg; animation-delay: 0.05s; }
+.ov-poster { position: relative; display: grid; grid-template-columns: 40% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: calc(var(--u) * 1240); height: calc(var(--u) * 640); overflow: hidden; background: #161617; border: calc(var(--u) * 6) solid var(--color-ink); box-shadow: calc(var(--u) * 18) calc(var(--u) * 18) 0 var(--color-accent); animation: ov-slam 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) 0.2s both; }
+.ov-boom { width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 38% 0; mask-image: linear-gradient(90deg, #000 76%, transparent); animation: ov-kick 0.5s cubic-bezier(0.1, 0.9, 0.2, 1) 0.24s both; }
+.ov-words { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 0 calc(var(--u) * 44) 0 calc(var(--u) * 16); }
+.ov-head { font-size: calc(var(--u) * 34); font-weight: 700; line-height: 1.2; }
+.ov-head em { margin-left: calc(var(--u) * 14); padding: calc(var(--u) * 2) calc(var(--u) * 10); background: var(--color-amber); color: var(--color-abyss); font-style: normal; font-size: 0.7em; vertical-align: 0.12em; }
+.ov-total { font-family: var(--font-display); font-variation-settings: "opsz" 96, "wdth" 88; font-weight: 800; font-size: calc(var(--u) * 148); line-height: 1; letter-spacing: -0.045em; white-space: nowrap; color: var(--color-mint); }
+.ov-won { display: grid; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 20); }
+.ov-won > li { display: flex; align-items: center; gap: calc(var(--u) * 16); height: calc(var(--u) * 60); padding: 0 calc(var(--u) * 18); background: var(--color-ink); color: var(--color-abyss); font-family: var(--font-mono); font-size: calc(var(--u) * 24); font-weight: 600; white-space: nowrap; rotate: -0.9deg; animation: ov-fly 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.ov-won > li:nth-child(even) { rotate: 0.8deg; }
+.ov-won span { flex: 1; min-width: 0; }
+.ov-won i { font-style: normal; color: #a81f2d; }
+.ov-won strong { font-family: var(--font-display); font-weight: 800; font-size: 1.45em; letter-spacing: -0.02em; }
+.ov-note { margin-top: calc(var(--u) * 18); font-size: calc(var(--u) * 24); color: var(--color-ink-2); }
+
+/* Clear of the bar below it. */
+.ov-full .ov-blast { padding-bottom: calc(var(--u) * 210); }
+
+/* In the bar the poster is the bar: the picture, the amount, and whoever fits beside it. */
+.ov-bar .ov-poster { align-self: end; grid-template-columns: calc(var(--u) * 230) minmax(0, 1fr); width: 100%; height: calc(var(--u) * 160); border-width: calc(var(--u) * 4); box-shadow: none; }
+.ov-bar .ov-boom { object-position: 40% 22%; }
+.ov-bar .ov-words { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: calc(var(--u) * 36); padding: 0 calc(var(--u) * 24) 0 calc(var(--u) * 8); }
+.ov-bar .ov-head { font-size: calc(var(--u) * 24); }
+.ov-bar .ov-total { font-size: calc(var(--u) * 84); }
+.ov-bar .ov-won { grid-row: 1 / 3; grid-column: 2; align-content: center; gap: calc(var(--u) * 5); margin: 0; }
+.ov-bar .ov-won > li { height: calc(var(--u) * 40); font-size: calc(var(--u) * 20); rotate: none; }
+.ov-bar .ov-note { display: none; }
+
+.ov-card .ov-poster { align-self: end; grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% minmax(0, 1fr); width: 100%; height: calc(var(--u) * 590); box-shadow: none; }
+.ov-card .ov-boom { min-height: 0; object-position: 50% 14%; mask-image: linear-gradient(#000 76%, transparent); }
+.ov-card .ov-words { justify-content: flex-start; padding: calc(var(--u) * 6) calc(var(--u) * 20) 0; }
+.ov-card .ov-head { font-size: calc(var(--u) * 24); }
+.ov-card .ov-total { font-size: calc(var(--u) * 92); }
+.ov-card .ov-won { gap: calc(var(--u) * 6); margin-top: calc(var(--u) * 8); }
+.ov-card .ov-won > li { height: calc(var(--u) * 42); gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 10); font-size: calc(var(--u) * 16); }
+.ov-card .ov-note { margin-top: calc(var(--u) * 10); font-size: calc(var(--u) * 17); }
+
+/* From behind the poster, so they never cover a number. */
+.ov-coins { position: absolute; left: 50%; top: 40%; width: 0; height: 0; }
+.ov-poster { z-index: 1; }
+.ov-coins > i { position: absolute; width: calc(var(--u) * var(--size)); height: calc(var(--u) * var(--size)); border-radius: 50%; background: var(--color-ink); border: calc(var(--u) * 3) solid var(--color-abyss); box-shadow: inset 0 0 0 calc(var(--u) * 3) var(--color-ink), inset 0 0 0 calc(var(--u) * 5) var(--color-abyss); transform: scale(0); animation: ov-coin 2.1s linear forwards; }
+
+@keyframes ov-flicker {
+  0% { transform: scale(1); }
+  33% { transform: scale(0.94, 0.9); }
+  66% { transform: scale(1.04, 1.08); }
+}
+@keyframes ov-ready {
+  0%, 100% { transform: none; }
+  50% { transform: rotate(-0.8deg); }
+  75% { transform: rotate(0.7deg); }
+}
+@keyframes ov-in { from { transform: translateY(calc(var(--u) * 150)); } }
+@keyframes ov-stamp { from { transform: translateX(60%) rotate(-3deg); } }
+@keyframes ov-violet { from { transform: translate(calc(var(--u) * -34), calc(var(--u) * 3)); } }
+@keyframes ov-red { from { transform: translate(calc(var(--u) * 34), calc(var(--u) * -2)); } }
+@keyframes ov-burst {
+  0% { transform: scale(0) rotate(-10deg); animation-timing-function: cubic-bezier(0.1, 0.8, 0.2, 1); }
+  34% { transform: scale(1.1) rotate(0); }
+  58% { transform: scale(1.14) rotate(2deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6); }
+  100% { transform: scale(0) rotate(10deg); }
+}
+@keyframes ov-slam { from { transform: scale(0) rotate(-9deg); } }
+@keyframes ov-kick { from { transform: scale(1.5) rotate(3deg); } }
+@keyframes ov-fly { from { transform: translate(-70%, -240%) rotate(-24deg) scale(0); } }
+@keyframes ov-leave { to { transform: translateY(105%); } }
+@keyframes ov-coin {
+  0% { transform: translate(0, 0) scale(0); animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1); }
+  38% { transform: translate(calc(var(--x) * 78cqw), calc(var(--y) * 78cqw)) scale(1) rotate(200deg); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.8); }
+  100% { transform: translate(calc(var(--x) * 100cqw), calc(var(--y) * 40cqw + 110cqh)) scale(1) rotate(560deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov *, .ov *::before { animation: none !important; transition: none !important; }
+  .ov-burst, .ov-coins { display: none; }
+}

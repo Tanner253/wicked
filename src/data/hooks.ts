@@ -16,6 +16,9 @@ export interface Universe {
 const current = (): Universe => (IS_LIVE ? getLiveUniverse() : getUniverse())
 const subscribe = (listener: () => void) => current().subscribe(listener)
 const version = () => current().version
+
+/** For code that follows the markets without being redrawn with every tick. */
+export const markets = { subscribe, current }
 const serverVersion = () => -1
 
 /**
@@ -43,6 +46,11 @@ export function useLiveUniverse(): LiveUniverse | null {
 /** Faster updates for as long as the calling component is on the page. The demo runs in the browser and needs none. */
 export function useFastFeed(): void {
   useEffect(() => (IS_LIVE ? getLiveUniverse().follow() : undefined), [])
+}
+
+/** The page is on somebody's stream: nobody touches it, but people are watching, so it never counts as idle. */
+export function useOnAir(): void {
+  useEffect(() => (IS_LIVE ? getLiveUniverse().broadcast() : undefined), [])
 }
 
 export function useListing(slug: string): Listing | null {

@@ -312,6 +312,12 @@ function Share({ listing: l }: { listing: PublicListing }) {
         <img src={`/t/${l.mint}/card`} alt={`The share card for $${l.ticker}`} width={1200} height={630} loading="lazy" className="h-auto w-full rounded-xl border border-line-strong bg-deep" />
         <figcaption className="mt-2 text-xs text-ink-3">The picture that shows under the link.</figcaption>
       </figure>
+      <p className="mt-6 max-w-xl text-sm text-ink-2">
+        Do you stream? Your pot, its clock and every payout can run over your video.{' '}
+        <Link href={`/stream?coin=${l.mint}`} className="font-semibold text-accent-text hover:underline">
+          Get the stream overlay →
+        </Link>
+      </p>
     </section>
   )
 }

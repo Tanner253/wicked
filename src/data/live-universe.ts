@@ -18,6 +18,7 @@ import type { MarketView } from './view'
  * for new trades and payouts:
  * - every 15 seconds while someone is using the page, every minute once idle;
  * - every 5 seconds while someone is using a page with the live chart (`follow`) and the coin is trading;
+ * - as if somebody was using it, for as long as it is on a stream (`broadcast`);
  * - never while the tab is hidden, but for two looks a round if its visitor turned alerts on (`refresh`);
  * - right after each 0:00, then every 1.5 seconds until that round's payout
  *   shows (for at most a minute).
@@ -206,6 +207,8 @@ export class LiveUniverse {
   private lastInputAt = Date.now()
   /** How many live charts are on screen. */
   private followers = 0
+  /** How many stream overlays are. Nobody touches those, but people watch them. */
+  private onAir = 0
   /** Listings' own feeds, by address. */
   private readonly others = new Map<string, LiveUniverse>()
   /** Every listing at a glance, for the lists. */
@@ -299,6 +302,14 @@ export class LiveUniverse {
     }
   }
 
+  /** Never idle while this page is on a stream. Returns the release. */
+  broadcast = (): (() => void) => {
+    this.onAir++
+    return () => {
+      this.onAir--
+    }
+  }
+
   /** Asks now, even in a hidden tab. False if there was no fresh answer. */
   refresh = async (): Promise<boolean> => {
     await this.poll(true)
@@ -357,7 +368,8 @@ export class LiveUniverse {
     const payoutOpen = m.stage != null || (m.round > 1 && lastShown < m.round - 1)
     if (payoutOpen && sinceEnd < PAYOUT_WATCH_MS) return PAYOUT_POLL_MS
     const trading = m.now - (m.trades[0]?.at ?? Number.NEGATIVE_INFINITY) < TRADING_MS
-    const base = Date.now() - this.lastInputAt > IDLE_AFTER_MS ? IDLE_POLL_MS : this.charted() && trading ? CHART_POLL_MS : POLL_MS
+    const idle = (this.root ?? this).onAir === 0 && Date.now() - this.lastInputAt > IDLE_AFTER_MS
+    const base = idle ? IDLE_POLL_MS : this.charted() && trading ? CHART_POLL_MS : POLL_MS
     // Spread viewers out a little so they don't all ask in the same instant.
     return Math.min(base, m.msLeft + AFTER_ZERO_MS) + Math.random() * 600
   }

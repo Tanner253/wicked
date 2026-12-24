@@ -39,6 +39,28 @@ afterEach(() => {
 })
 
 describe('the live feeds', () => {
+  it('slow down when nobody touches the page, but not while it is on a stream', async () => {
+    const u = await load()
+    const stop = u.subscribe(() => undefined)
+    /** How often it asks in ten minutes, an hour after anybody touched anything. */
+    const pace = async () => {
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      asked.length = 0
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      return asked.filter(url => url === '/api/live/state').length
+    }
+    const left = await pace()
+    expect(left).toBeGreaterThan(5)
+    expect(left).toBeLessThan(15)
+
+    const release = u.broadcast()
+    expect(await pace()).toBeGreaterThan(30)
+
+    release()
+    expect(await pace()).toBeLessThan(15)
+    stop()
+  })
+
   it('ask only about the site’s own coin until something else is looked at', async () => {
     const u = await load()
     const stop = u.subscribe(() => undefined)

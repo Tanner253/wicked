@@ -18,11 +18,12 @@ const SCENE = `
  * Runs as the page is read, before anything is painted, so the site never
  * flashes up first. It plays on every load of the home page and on the first
  * page of a visit; not for somebody who asked for less motion, not when going
- * back to a page, and not over the game, which opens with a cover of its own.
+ * back to a page, not over the game, which opens with a cover of its own, and
+ * not on somebody's stream.
  * A tap, a key or a scroll ends it.
  */
 const START = `(function(d,w){
-var i=d.getElementById('intro');if(!i||/^\\/run(\\/|$)/.test(w.location.pathname))return;
+var i=d.getElementById('intro');if(!i||/^\\/(run|overlay)(\\/|$)/.test(w.location.pathname))return;
 var seen=false;try{seen=sessionStorage.getItem('intro')==='1';sessionStorage.setItem('intro','1')}catch(e){}
 var nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{};
 if(w.matchMedia('(prefers-reduced-motion: reduce)').matches||nav.type==='back_forward'||d.visibilityState==='hidden'||(seen&&w.location.pathname!=='/'))return;

@@ -79,6 +79,7 @@ A wallet needs all eight. The two marked permanent can't be undone.
 | Every burn | [Every burn so far](https://gotwicked.fun/tokenomics#burns): the transaction that bought the $WICK and the one that burned it. As data: [/api/live/burns](https://gotwicked.fun/api/live/burns) |
 | Who never sold | [Never sold](https://gotwicked.fun/t/wick/hands): every wallet that never sold or sent away a token, and how long it has held. As data: [/api/live/hands](https://gotwicked.fun/api/live/hands) |
 | The price since launch | The chart on [the token's page](https://gotwicked.fun/t/wick), with every payout marked on it. As data: [/api/live/prices](https://gotwicked.fun/api/live/prices) |
+| The round on a stream | A see-through overlay for OBS, with the pot, the clock and every payout: [gotwicked.fun/stream](https://gotwicked.fun/stream) |
 | Who won, and why | Open a round under [Payouts](https://gotwicked.fun/t/wick/payouts) and press "Check it yourself". Your browser reruns the rules over the round's receipt. |
 | That the winners really bought and held | The same button. Your browser asks a public Solana node, not us, for every transaction of the winners' token accounts, and compares them and the payout with the receipt ([`proof.ts`](src/live/proof.ts)). |
 | That a receipt hasn't changed | Hash it: `curl -s https://gotwicked.fun/t/wick/payouts/ROUND/receipt \| sha256sum`. A paid round's memo reads `Wicked round ROUND receipt sha256 HASH`. |
