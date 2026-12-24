@@ -1,0 +1,19 @@
+/* The sticks grow one after the other once they are on screen, then the buyer lands on the tallest. Without the script it all just stands there. */
+@keyframes top-buyer-lands {
+  from { opacity: 0; transform: translateY(-70px); }
+  30% { opacity: 1; }
+  62% { transform: none; }
+  78% { transform: translateY(-7px); }
+  to { transform: none; }
+}
+@keyframes top-buyer-shows {
+  from { opacity: 0; }
+}
+.top-buyer[data-show="wait"] :is(.top-stick, .top-man, .top-gap) { opacity: 0; }
+.top-buyer[data-show="play"] .top-stick { animation: skyline-rise 560ms cubic-bezier(0.2, 0.8, 0.3, 1) var(--wait) both; }
+.top-buyer[data-show="play"] .top-man { animation: top-buyer-lands 640ms cubic-bezier(0.5, 0, 0.8, 0.6) 900ms both; }
+.top-buyer[data-show="play"] .top-gap { animation: top-buyer-shows 360ms ease-out 1650ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .top-buyer :is(.top-stick, .top-man, .top-gap) { opacity: 1 !important; animation: none !important; }
+}

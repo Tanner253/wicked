@@ -5,6 +5,7 @@ import { BiggestPayout } from '@/components/launch/BiggestPayout'
 import { LaunchForm } from '@/components/launch/LaunchForm'
 import { ListingSteps } from '@/components/launch/ListingSteps'
 import { StartListing } from '@/components/launch/StartListing'
+import { TopBuyer } from '@/components/launch/TopBuyer'
 import { WhatYouGet } from '@/components/launch/WhatYouGet'
 import { HOLDERS_PCT } from '@/components/tokenomics/SplitBar'
 import { LISTING_BURN_WICK } from '@/engine/listing'
@@ -53,6 +54,7 @@ export default function LaunchPage() {
         </div>
         {OPEN && LAUNCHED && OUR_TOKEN && <BiggestPayout ticker={`$${OUR_TOKEN.ticker}`} />}
       </div>
+      <TopBuyer />
       <ul className="mt-14 grid gap-8 sm:grid-cols-3">
         {WHY.map(([head, body]) => (
           <li key={head} className="border-t-2 border-accent pt-3">
