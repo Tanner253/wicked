@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
 
   const fill = potFill(s)
   const places = s.rules.shares.length
-  const who = places === 1 ? 'the holder who is down the most' : `the ${places} holders who are down the most`
+  const who = places === 1 ? 'the holder who is down the most and never sold' : `up to ${places} holders who are down and never sold`
   const locked = s.until != null
   const line = locked
     ? `Locked until a new all-time high. Then it pays ${who}.`
