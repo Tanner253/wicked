@@ -84,7 +84,7 @@ const faq = (winners: number, minPot: number) => [
   },
   {
     q: 'When does the pot roll over?',
-    a: `When nobody qualifies${minPot > 0 ? `, and when it holds less than ${minPot} SOL, even with wallets in line. In a quiet hour a round brings in little, and paying that out each time would send everyone crumbs. Rolling it over lets it grow into a pot worth winning. $WICK’s holders can vote for a bigger or smaller minimum` : ', or when the pot is too small to send: under 0.01 SOL, or so small that the last place would get less than Solana lets us send, about 0.001 SOL'}. It goes into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down.`,
+    a: `When nobody qualifies${minPot > 0 ? `, and when it holds less than ${minPot} SOL, even with wallets in line. In a quiet hour a round brings in little, and paying that out each time would send everyone crumbs. Rolling it over lets it grow into a pot worth winning. Such a round still gets a practice finish: it shows who a full pot would have paid, and sends nothing. $WICK’s holders can vote for a bigger or smaller minimum` : ', or when the pot is too small to send: under 0.01 SOL, or so small that the last place would get less than Solana lets us send, about 0.001 SOL'}. It goes into the next round untouched. Unclaimed places do the same: with two qualifiers, third place’s share stays in the pot, and so does any part of a share above what its winner is down.`,
   },
   {
     q: 'Who decides how $WICK’s pot pays?',

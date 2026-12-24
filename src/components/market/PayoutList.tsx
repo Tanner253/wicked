@@ -8,6 +8,7 @@ import { capOf } from '@/lib/cap'
 import { ago, ordinal, pct, sol } from '@/lib/format'
 import { GOT } from '@/lib/got'
 import { carried, PRACTICED } from '@/lib/round-text'
+import { isPractice } from '@/lib/practice-finish'
 import { nameOf, type NameMode } from './names'
 
 /** Settled rounds, newest first: who was paid, how much, and where the rest went. */
@@ -48,7 +49,7 @@ export function PayoutList({
               <span className="text-ink-3">· {ago(market.now - r.at)}</span>
               {slug && (
                 <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} className="-my-3 ml-1 inline-flex min-h-11 items-center px-1 normal-case tracking-normal text-accent-text hover:underline">
-                  {PRACTICE_RUN ? 'details' : r.winners.length ? 'share' : 'check'} →
+                  {PRACTICE_RUN ? 'details' : r.winners.length ? 'share' : isPractice(r) ? 'practice finish' : 'check'} →
                 </Link>
               )}
             </p>

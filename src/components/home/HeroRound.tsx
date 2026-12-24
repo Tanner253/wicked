@@ -10,6 +10,7 @@ import { clock, depth } from '@/lib/format'
 import { ropeAt } from '@/lib/hero-fuse'
 import { nextInLine } from '@/lib/next-in-line'
 import { stillNeeds } from '@/lib/pot-fill'
+import { isPractice } from '@/lib/practice-finish'
 import { paysOrEnds, qualifying } from '@/lib/why'
 import './hero-round.css'
 
@@ -73,22 +74,32 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
           </p>
         </div>
       </Link>
-      {/* Fresh, the last payout is the news. Once many rounds have rolled over since, all of them together say more. */}
-      {m?.lastPaid && m.paidWallets ? (
-        <Link href="/winners" className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
-          <span>
-            Paid so far: <span className="font-semibold text-mint">{money.fmt(m.paidOutSol)}</span> to {m.paidWallets} {m.paidWallets === 1 ? 'wallet' : 'wallets'}{' '}
-            <span className="whitespace-nowrap text-accent-text">see who →</span>
-          </span>
-        </Link>
-      ) : paid && (
-        <Link href={`/t/${FEATURED_SLUG}/payouts/${paid.round}`} className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
-          <span>
-            Last paid: <span className="font-semibold text-mint">{money.fmt(paid.winners.reduce((s, w) => s + w.sol, 0))}</span> to {paid.winners.length === 1 ? '1 holder' : `${paid.winners.length} holders`}{' '}
-            <span className="whitespace-nowrap text-accent-text">see it →</span>
-          </span>
-        </Link>
-      )}
+      <div className="mt-1 flex flex-wrap gap-x-6">
+        {m && !busy && m.results[0] && isPractice(m.results[0]) && (
+          <Link href={`/t/${FEATURED_SLUG}/payouts/${m.results[0].round}`} prefetch={false} className="inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+            <span>
+              Round {m.results[0].round} practice finish: <span className="font-semibold text-amber">{m.results[0].small!.inLine} in line</span>{' '}
+              <span className="whitespace-nowrap text-accent-text">see who →</span>
+            </span>
+          </Link>
+        )}
+        {/* Fresh, the last payout is the news. Once many rounds have rolled over since, all of them together say more. */}
+        {m?.lastPaid && m.paidWallets ? (
+          <Link href="/winners" className="inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+            <span>
+              Paid so far: <span className="font-semibold text-mint">{money.fmt(m.paidOutSol)}</span> to {m.paidWallets} {m.paidWallets === 1 ? 'wallet' : 'wallets'}{' '}
+              <span className="whitespace-nowrap text-accent-text">see who →</span>
+            </span>
+          </Link>
+        ) : paid && (
+          <Link href={`/t/${FEATURED_SLUG}/payouts/${paid.round}`} className="inline-flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+            <span>
+              Last paid: <span className="font-semibold text-mint">{money.fmt(paid.winners.reduce((s, w) => s + w.sol, 0))}</span> to {paid.winners.length === 1 ? '1 holder' : `${paid.winners.length} holders`}{' '}
+              <span className="whitespace-nowrap text-accent-text">see it →</span>
+            </span>
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

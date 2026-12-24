@@ -22,7 +22,7 @@ No outside audit has been done yet. You're invited to do your own: start with [S
 4. Every holder is checked against the eight rules below. Those who pass are ranked by how far, in percent, they are below their counted average buy. Ties go to the bigger loss in SOL.
 5. The leaders' token accounts are checked on chain, to find tokens that left without a trade.
 6. The round's receipt is stored, and one transaction pays every winner in SOL with the receipt's hash in its memo.
-7. If nobody qualifies, or the pot holds less than 0.25 SOL, nothing is sent and the pot rolls over and grows. $WICK holders can vote for another minimum.
+7. If nobody qualifies, or the pot holds less than 0.25 SOL, nothing is sent and the pot rolls over and grows. A round with wallets in line and a pot that isn’t full ends with a practice finish: who a full pot would have paid. $WICK holders can vote for another minimum.
 
 ```mermaid
 flowchart LR

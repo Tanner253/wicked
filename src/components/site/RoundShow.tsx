@@ -8,10 +8,12 @@ import { useMoney } from '@/components/site/Money'
 import { getLiveUniverse } from '@/data/live-universe'
 import { clock, depth, ordinal, shortAddress } from '@/lib/format'
 import { myWallet, useMyWallet } from '@/lib/my-wallet'
+import { isPractice, type PracticeFinish } from '@/lib/practice-finish'
 import { newMemory, roundView, viewKey, type RoundView } from '@/lib/round-show'
 import { CARRIED } from '@/lib/round-text'
 import { LIVE_TOKEN, solscanTx } from '@/live/public'
 import { BAGHOLDER } from './Bagholder'
+import { usePracticeFinish } from './use-practice-finish'
 import './round-show.css'
 
 /** Whose round it is: the coin of the page, or else ours. */
@@ -79,6 +81,7 @@ export function RoundShow() {
 function spoken(v: RoundView): string {
   if (v.kind === 'last') return `Round ${v.round} ends in under a minute.`
   if (v.kind === 'check') return `Round ${v.round} is over. Checking who gets paid.`
+  if (v.kind === 'nobody' && isPractice(v.result)) return `Round ${v.result.round}: practice finish. Nothing was sent, and the pot rolls over.`
   if (v.kind === 'nobody') return `Round ${v.result.round}: nobody was paid. The pot rolls over.`
   return `Round ${v.result.round} paid ${v.result.winners.length} ${v.result.winners.length === 1 ? 'wallet' : 'wallets'}.`
 }
@@ -124,7 +127,7 @@ function LastMinute({ view, onClose }: { view: Extract<RoundView, { kind: 'last'
           <span className="rs-sub">
             {view.needs != null ? (
               <>
-                {place > 0 ? <b>You’re {ordinal(place)} in line.</b> : `${n} in line.`} It pays from {money.fmt(view.needs)}, so this one rolls over and grows.
+                {place > 0 ? <b>You’re {ordinal(place)} in line.</b> : `${n} in line.`} It pays from {money.fmt(view.needs)}, so this one {n > 0 ? 'is a practice finish.' : 'rolls over and grows.'}
               </>
             ) : place > 0 ? (
               <b>You’re {ordinal(place)} in line. Selling puts you out.</b>
@@ -184,6 +187,10 @@ function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }
   const { page } = use(Coin)
   const rolled = !r.status || r.status === 'rollover'
   const grew = before != null && r.potBefore > before ? r.potBefore - before : null
+  const finish = usePracticeFinish(isPractice(r) ? `${page}/payouts/${r.round}/receipt` : null)
+  // A moment without a band, rather than one that says something else first.
+  if (finish === undefined) return null
+  if (finish) return <Finish finish={finish} grew={grew} onClose={onClose} />
   return (
     <aside aria-label="How the round ended" className="rs-band rs-dark">
       <div className="rs-row">
@@ -212,6 +219,46 @@ function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }
 }
 
 const SLIPS = 3
+
+/** A round whose pot wasn't full yet still ends with a line: who a full one would have paid. Slips in outline only, since nobody got them. */
+function Finish({ finish: f, grew, onClose }: { finish: PracticeFinish; grew: number | null; onClose: () => void }) {
+  const money = useMoney()
+  const mine = useMyWallet()
+  const { page } = use(Coin)
+  const n = f.places.length
+  const won = f.places.find(p => p.wallet === mine)
+  const missed = won ? undefined : f.missed.find(m => m.wallet === mine)
+  // Yours always shows, in its place.
+  const rows = f.places.filter(p => p.wallet === mine || p.place <= (won && won.place > SLIPS ? SLIPS - 1 : SLIPS))
+  const more = n - rows.length + f.behind
+  return (
+    <aside aria-label="The practice finish" className="rs-band rs-dark rs-dry">
+      <Link href={`${page}/payouts/${f.round}`} prefetch={false} className="rs-row">
+        <span className="rs-said">
+          <span className="rs-tag">Practice finish · nothing sent</span>
+          <strong className="rs-lead">{won ? `You’d have been ${ordinal(won.place)}: ${money.fmt(won.sol)}.` : n === 1 ? 'A full pot would have paid this one.' : `A full pot would have paid these ${n}.`}</strong>
+          <span className="rs-sub">
+            {missed && <b>You missed it by one rule: {missed.why.charAt(0).toLowerCase() + missed.why.slice(1)}. </b>}
+            Round {f.round} held {money.fmt(f.pot)} of the {money.fmt(f.needs)} it takes to pay{grew != null && <span className="text-amber">, {money.fmt(grew)} more than last round</span>}. <b className="whitespace-nowrap text-accent-text">See the line →</b>
+          </span>
+        </span>
+        <span className="rs-slips">
+          {rows.map((p, i) => (
+            <span key={p.wallet} className={`rs-slip ${p.wallet === mine ? 'mine' : ''}`} style={{ animationDelay: `${0.3 + i * 0.35}s` }}>
+              <span className="rs-place">{ordinal(p.place)}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {p.wallet === mine ? 'You' : shortAddress(p.wallet)} <span className="rs-down">{depth(p.drawdownPct)} down</span>
+              </span>
+              <span className="rs-sum">{money.fmt(p.sol)}</span>
+            </span>
+          ))}
+          {more > 0 && <span className="rs-more">and {more} more in line</span>}
+        </span>
+      </Link>
+      <Close onClose={onClose} label="Hide" />
+    </aside>
+  )
+}
 
 function Paid({ view, onClose }: { view: Extract<RoundView, { kind: 'paid' }>; onClose: () => void }) {
   const money = useMoney()

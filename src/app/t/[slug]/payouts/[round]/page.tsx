@@ -8,9 +8,12 @@ import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { Skeleton } from '@/components/token/TokenViews'
 import { CARRIED, PRACTICED } from '@/lib/round-text'
+import { PracticeLine } from '@/components/market/PracticeLine'
 import { RoundCheck } from '@/components/market/RoundCheck'
+import type { Receipt } from '@/engine/receipt'
 import { capOf } from '@/lib/cap'
-import { findAny, roundOn } from '@/data/listed'
+import { isPractice, practiceFinish } from '@/lib/practice-finish'
+import { findAny, receiptOn, roundOn } from '@/data/listed'
 import { MAX_DEMO_ROUND, demoRound } from '@/demo/rounds'
 import { rulesToday, tokenRules } from '@/data/token-rules'
 import { rulesWith } from '@/engine/ballot'
@@ -80,6 +83,8 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
       : `Round ${r.round} on $${token.ticker} ${where}: the deepest bag was down ${depth(top.drawdownPct)} and got paid +${sol(top.sol)} SOL. ${BRAND.line}`
     : `Round ${r.round} on $${token.ticker} ${where}: nobody was paid, so the whole pot rolled over.`
   const practice = r.practice
+  const receipt = IS_LIVE && isPractice(r) ? await receiptOn(token, r.round).catch(() => null) : null
+  const finish = receipt ? practiceFinish(JSON.parse(receipt) as Receipt) : null
   const headline = top
     ? `${r.winners.length} ${r.winners.length === 1 ? 'holder' : 'holders'} ${PRACTICE_RUN ? 'would have been paid' : 'got paid'}.`
     : practice
@@ -206,6 +211,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
             )}
           </section>
         )}
+        {finish && <PracticeLine finish={finish} />}
         {cap.capped.some(Boolean) && r.winners.length > 1 && <p className="mt-3 max-w-xl text-sm text-ink-3">Ranked by % down. Nobody is paid more than it is down in SOL, so a smaller bag can get less than the place below it.</p>}
 
         <p className="mt-6 font-mono text-[11px] tracking-wider text-ink-3 uppercase">Where the rest went</p>

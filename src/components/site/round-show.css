@@ -45,6 +45,28 @@
 
 .rs-dots::after { content: '…'; display: inline-block; overflow: hidden; vertical-align: bottom; animation: rs-dots 1.2s steps(4) infinite; width: 1em; }
 
+/* A round that would have paid with a full pot. Its slips are the paid ones' outline: nothing is printed on them yet. */
+.rs-dry .rs-row { padding-block: 14px 12px; }
+.rs-dry .rs-row > span { padding-block: 0; }
+.rs-dry .rs-lead { text-wrap: balance; }
+.rs-said { flex: 1 1 0; min-width: 0; }
+.rs-tag { display: block; margin-bottom: 5px; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-amber); }
+.rs-dry .rs-slips { flex: 1 1 0; min-width: 0; max-width: 32rem; margin: 0; gap: 6px; }
+.rs-slip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border: 1.5px dashed var(--color-ink-3);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  animation: rs-dry 0.36s cubic-bezier(0.1, 0.9, 0.2, 1) both;
+}
+.rs-slip.mine { border: 1.5px solid var(--color-amber); }
+.rs-dry .rs-down { color: var(--color-ink-3); }
+.rs-dry .rs-sum { font-size: 19px; color: var(--color-amber); }
+.rs-more { font-size: 13px; color: var(--color-ink-3); }
+
 /* A round that paid. */
 .rs-show {
   position: fixed;
@@ -109,6 +131,13 @@
 .rs-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--color-line-strong); border-radius: 8px; font-weight: 600; }
 .rs-button.main { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
 
+@media (max-width: 767px) {
+  .rs-dry { align-items: flex-start; }
+  .rs-dry .rs-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .rs-dry .rs-said, .rs-dry .rs-slips { flex: none; max-width: none; }
+  .rs-dry .rs-close { margin-top: 4px; }
+  .rs-dry .rs-slips { margin-right: -44px; }
+}
 @media (min-width: 640px) {
   .rs-lead { font-size: 26px; }
   .rs-sub { font-size: 15px; }
@@ -137,6 +166,7 @@
   100% { transform: scale(0) rotate(10deg); }
 }
 @keyframes rs-slam { from { opacity: 0; transform: scale(1.7) rotate(-4deg); } }
+@keyframes rs-dry { from { opacity: 0; transform: translateY(26px); } }
 @keyframes rs-slip { from { opacity: 0; transform: translate(-30vw, -26vh) rotate(-24deg) scale(0.5); } }
 
 @media (prefers-reduced-motion: reduce) {

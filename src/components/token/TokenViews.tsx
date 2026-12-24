@@ -30,6 +30,7 @@ import { ago, pct, shortAddress } from '@/lib/format'
 import { GOT } from '@/lib/got'
 import { useMyWallet } from '@/lib/my-wallet'
 import { nextInLine } from '@/lib/next-in-line'
+import { isPractice } from '@/lib/practice-finish'
 
 function Loading({ h = 'h-96' }: { h?: string }) {
   return <div className={`${h} animate-pulse rounded-2xl bg-deep/60`} aria-busy="true" aria-label="Loading market" />
@@ -290,8 +291,8 @@ function Board({ market, prices, slug, ticker, votes }: { market: MarketView; pr
                           {sum > 0 && <span className={`block h-full min-w-0.5 ${amber ? 'bg-amber' : 'bg-mint'}`} style={{ width: `${Math.min(1, sum / Math.max(r.potBefore, 1e-9)) * 100}%` }} />}
                         </span>
                       </button>
-                      <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} aria-label={`Check round ${r.round}`} className="inline-flex min-h-11 items-center pr-1 pl-3 font-mono text-xs whitespace-nowrap text-accent-text hover:underline">
-                        check →
+                      <Link prefetch={false} href={`/t/${slug}/payouts/${r.round}`} aria-label={isPractice(r) ? `Round ${r.round}: who a full pot would have paid` : `Check round ${r.round}`} className="inline-flex min-h-11 items-center pr-1 pl-3 font-mono text-xs whitespace-nowrap text-accent-text hover:underline">
+                        {isPractice(r) ? 'finish' : 'check'} →
                       </Link>
                     </li>
                   )

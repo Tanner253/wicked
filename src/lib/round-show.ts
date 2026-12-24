@@ -1,6 +1,7 @@
 import { settledRounds, type MarketView, type RoundResult } from '@/data/view'
 import { winners } from '@/engine/ranking'
 import { stillNeeds } from '@/lib/pot-fill'
+import { isPractice } from '@/lib/practice-finish'
 import { roundMs } from '@/live/clock'
 
 /**
@@ -31,6 +32,8 @@ export const LAST_MS = 60_000
 export const FULL_MS = 10_000
 export const STRIP_MS = 70_000
 export const NOBODY_MS = 14_000
+/** The same with a practice finish to read: who a full pot would have paid. */
+export const FINISH_MS = 28_000
 /** A result this old is news no more. */
 const FRESH_MS = 3 * 60_000
 /** A payout found this late (the tab was in the background) gets the strip, not the whole screen. */
@@ -58,7 +61,7 @@ export function roundView(m: Market, memory: RoundMemory, busy: boolean, mine: s
       // Somebody who was paid keeps the news until they close it, or the next round is about to end.
       const stays = mine != null && latest.winners.some(w => w.wallet === mine) && !lastMinute
       if ((stays || since < STRIP_MS) && !closed.has(`strip:${latest.round}`)) return { kind: 'paid', result: latest, full: false }
-    } else if (since < NOBODY_MS && !closed.has(`band:${latest.round}`)) {
+    } else if (since < (isPractice(latest) ? FINISH_MS : NOBODY_MS) && !closed.has(`band:${latest.round}`)) {
       return { kind: 'nobody', result: latest, before: m.results[1]?.potBefore ?? null }
     }
   }

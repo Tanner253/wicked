@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_RULES } from '@/engine/rules'
 import type { RoundResult } from '@/data/view'
-import { FULL_MS, newMemory, NOBODY_MS, roundView, STRIP_MS, viewKey, type RoundMemory } from './round-show'
+import { FINISH_MS, FULL_MS, newMemory, NOBODY_MS, roundView, STRIP_MS, viewKey, type RoundMemory } from './round-show'
 
 const MIN = 60_000
 const LENGTH = DEFAULT_RULES.roundMinutes * MIN
@@ -89,6 +89,14 @@ describe('the end of a round, over the page', () => {
     const results = [ended(5, { potBefore: 1.3 }), ended(4)]
     expect(roundView(at(END + 25_000, results), memory, false, null)).toMatchObject({ kind: 'nobody', before: 1, result: { round: 5 } })
     expect(roundView(at(END + 25_000 + NOBODY_MS, results), memory, false, null)).toBeNull()
+  })
+
+  it('leaves a practice finish up for longer: there is a line to read', () => {
+    const memory = open()
+    const results = [ended(5, { small: { inLine: 4, min: 0.25 }, receipt: 'f' }), ended(4)]
+    roundView(at(END + 25_000, results), memory, false, null)
+    expect(roundView(at(END + 25_000 + NOBODY_MS, results), memory, false, null)).toMatchObject({ kind: 'nobody', result: { round: 5 } })
+    expect(roundView(at(END + 25_000 + FINISH_MS, results), memory, false, null)).toBeNull()
   })
 
   it('stays closed for the rest of the round once closed, but still tells of a payout quietly', () => {
