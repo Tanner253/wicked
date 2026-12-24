@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CoinArt, mintOf } from '@/components/site/CoinArt'
+import { X_NAME, XSign } from '@/components/site/FollowX'
 import { CurrencySwitch, useMoney } from '@/components/site/Money'
 import { AlertSwitch } from './AlertSwitch'
 import { PotAmount } from './PotAmount'
@@ -15,7 +16,8 @@ import { marketCap, settledRounds } from '@/data/view'
 import type { DemoToken } from '@/demo/tokens'
 import type { Rules } from '@/engine/rules'
 import { graduationOf } from '@/live/graduation'
-import { LAUNCHED, LIVE_TOKEN, PRACTICE_RUN, solscanAccount } from '@/live/public'
+import { LAUNCHED, LIVE_TOKEN, OUR_TOKEN, PRACTICE_RUN, solscanAccount } from '@/live/public'
+import { LINKS } from '@/lib/brand'
 import { clock, shortAddress } from '@/lib/format'
 import { stillNeeds } from '@/lib/pot-fill'
 import { paysOrEnds } from '@/lib/why'
@@ -118,6 +120,12 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
                       <a href={solscanAccount(mint)} target="_blank" rel="noopener noreferrer" className="text-[11px] text-ink-2 hover:text-ink hover:underline">
                         {shortAddress(mint)} ↗
                       </a>
+                      {mint === OUR_TOKEN?.mint && (
+                        <a href={LINKS.x} target="_blank" rel="noopener noreferrer" aria-label={`${X_NAME} on X`} className="relative inline-flex items-center gap-1 text-[11px] text-ink-2 before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:text-ink hover:underline">
+                          <XSign size={10} />
+                          {X_NAME} ↗
+                        </a>
+                      )}
                     </>
                   ) : (
                     <DemoTag />
