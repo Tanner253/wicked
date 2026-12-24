@@ -32,6 +32,7 @@ import { winners } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
 import type { HandsBoard } from '@/lib/hands'
 import type { PaidWallet } from '@/lib/paid-wallet'
+import { maySettle, thisVersion } from './version'
 import { applyVote, checkVoters, clockNow, countVotes, rulesNow, standings, votersNow, type Standings } from './vote'
 import { runTestPayout } from './testpay'
 
@@ -239,7 +240,7 @@ async function poll(live: Live, now: number, maxMs: number, prove: boolean) {
  */
 export async function settleIfDue(live: Live, now = Date.now(), polled = false, retryMs = RETRY_FOR_MS): Promise<SettleReport | null> {
   const meta = await metaOf(live, now)
-  if (roundLengthChanged(meta, rulesNow(live.config.rules, meta).roundMinutes)) return null
+  if (roundLengthChanged(meta, rulesNow(live.config.rules, meta).roundMinutes) || !maySettle(meta, now)) return null
   const { start, rules } = clockNow(live.config.rules, meta, now)
   const due = lastEndedRound(now, start, rules.roundMinutes)
   if (meta.lastSettledRound >= due) return null
@@ -338,7 +339,8 @@ export async function tick(live: Live, turn?: Turn) {
   }
   const meta = await metaOf(live, now)
   const { start, rules } = clockNow(config.rules, meta, now)
-  await store.setMeta({ lastTickAt: now })
+  const version = thisVersion()
+  await store.setMeta({ lastTickAt: now, ...(version && { version }) })
   const sealed = await step('seal', () => sealBooks(store, config.payoutsOver, meta, rules.roundMinutes))
   if (sealed) notes.push(sealed)
 
@@ -567,6 +569,7 @@ export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
     round,
     msLeft: roundEnd(round, start, rules.roundMinutes) - now,
     last: paid ? { round: paid.round, paidAt: paid.at, winners: paid.winners } : null,
+    openedAt: pays && live.config.payoutsOver != null && meta.unlocked ? meta.unlocked.at : null,
     pot: pays ? { holds: meta.potSol + splitFees(meta.pendingFeesSol, rules).pot, needs } : null,
     // `small` is a round that had somebody in line.
     idleAt: pays && before?.status === 'rollover' && !before.small && before.potBefore >= needs ? before.endsAt : null,

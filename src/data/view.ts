@@ -41,6 +41,8 @@ export interface MarketView {
   readonly holdsBack?: 'off' | 'high' | null
   /** The price that high has to beat, SOL per token, while payouts are paused for it. */
   readonly until?: number
+  /** When a new high switched payouts back on, until the first one since. */
+  readonly openedAt?: number
   /** SOL per token. */
   readonly price: number
   readonly startPrice: number

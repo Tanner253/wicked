@@ -125,7 +125,7 @@ function chartSvg(g: ChartGeometry, w: number, h: number): string {
  * The pot as ten sticks of dynamite, each a tenth of what it takes to pay,
  * filled from the left like the meter on the coin's page. Full, the fuses burn.
  */
-export function potSvg(share: number): string {
+export function potSvg(share: number, locked = false): string {
   const [w, h, x0, top, gap] = [44, 200, 24, 104, 6]
   const parts: string[] = []
   for (let i = 0; i < 10; i++) {
@@ -141,13 +141,20 @@ export function potSvg(share: number): string {
       parts.push(`<rect x="${x + w * 0.68}" y="${y}" width="${w * 0.32}" height="${h * full}" rx="${full > 0.05 ? 4 : 0}" fill="${BRAND.violet}"/>`)
     }
     parts.push(`<rect x="${x}" y="${top}" width="${w}" height="11" rx="3" fill="${OG.ink}"/>`)
-    if (share >= 1) {
+    if (share >= 1 && !locked) {
       const [fx, fy] = [x + w / 2 + lean, tip + 4]
       parts.push(`<path d="M${fx} ${fy}c-15 -2 -17 -17 -8 -27c1 6 4 7 6 7c-3 -11 3 -19 10 -25c-1 10 9 15 9 28c0 11 -7 17 -17 17z" fill="${OG.red}"/>`)
       parts.push(`<path d="M${fx + 1} ${fy - 2}c-8 -2 -8 -10 -2 -16c5 -5 4 -8 4 -8c5 6 7 11 6 16c-1 5 -4 8 -8 8z" fill="${OG.ink}"/>`)
     }
   }
   parts.push(`<rect x="12" y="176" width="518" height="30" fill="${OG.bg}" stroke="${OG.ink}" stroke-width="3"/>`)
+  // A padlock through the strap, as on the site (Padlock in PotFill.tsx).
+  if (locked) {
+    parts.push(`<path d="M239 182v-34a32 32 0 0 1 64 0v34" fill="none" stroke="${OG.bg}" stroke-width="26"/>`)
+    parts.push(`<path d="M239 182v-34a32 32 0 0 1 64 0v34" fill="none" stroke="${OG.ink}" stroke-width="15"/>`)
+    parts.push(`<rect x="215" y="176" width="112" height="88" rx="9" fill="${OG.amber}" stroke="${OG.bg}" stroke-width="6"/>`)
+    parts.push(`<path d="M271 203a11 11 0 0 1 6 20l5 21h-22l5 -21a11 11 0 0 1 6 -20z" fill="${OG.bg}"/>`)
+  }
   return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 542 326">${parts.join('')}</svg>`)}`
 }
 

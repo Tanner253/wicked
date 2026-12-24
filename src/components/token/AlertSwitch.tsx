@@ -34,7 +34,7 @@ export function useAlertSwitch() {
     if (can === 'push')
       return (
         (await pushOn(wallet)) ??
-        `Alerts are on, also with the site closed: when the pot is nearly full, about three minutes before it pays${wallet ? ', and when it pays you' : ''}. ${wallet ? '' : 'Type your wallet in under “Do I qualify?” to hear your place too. '}For that we keep this browser’s message address${wallet ? ' and your wallet’s address' : ''} until you switch them off.`
+        `Alerts are on, also with the site closed: when the pot is nearly full or a new high opens it, about three minutes before it pays${wallet ? ', and when it pays you' : ''}. ${wallet ? '' : 'Type your wallet in under “Do I qualify?” to hear your place too. '}For that we keep this browser’s message address${wallet ? ' and your wallet’s address' : ''} until you switch them off.`
       )
     const now = await setAlerts(true)
     if (now === 'on') show({ tag: 'wicked-on', title: 'Alerts are on', body: 'This is what they look like.' })
@@ -55,8 +55,8 @@ export const Bell = () => (
   </svg>
 )
 
-/** The switch on its own, for a place that isn't about the visitor's wallet. `wide` fills the width it has, everywhere or on phones only. */
-export function AlertSwitch({ className = '', wide }: { className?: string; wide?: 'always' | 'phone' }) {
+/** The switch on its own, for a place that isn't about the visitor's wallet. `wide` fills the width it has, everywhere or on phones only; `locked` while a new high has to open the pot first. */
+export function AlertSwitch({ className = '', wide, locked }: { className?: string; wide?: 'always' | 'phone'; locked?: boolean }) {
   const { possible, on, busy, note, flip } = useAlertSwitch()
   if (!possible) return null
   return (
@@ -69,7 +69,7 @@ export function AlertSwitch({ className = '', wide }: { className?: string; wide
         className={`inline-flex ${wide ? 'w-full justify-center' : ''} ${wide === 'phone' ? 'sm:w-auto' : ''} min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold whitespace-nowrap disabled:opacity-60 ${on ? 'border-mint text-mint' : 'border-line-strong text-ink hover:border-ink-3'}`}
       >
         <Bell />
-        {busy ? 'One moment…' : on ? 'Alerts on' : 'Alert me when it pays'}
+        {busy ? 'One moment…' : on ? 'Alerts on' : locked ? 'Alert me when it opens' : 'Alert me when it pays'}
       </button>
       <p role="status" className={note ? 'mt-2 max-w-xl text-xs text-ink-3' : undefined}>
         {note}

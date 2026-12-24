@@ -10,7 +10,7 @@ import { SITE_URL } from '@/lib/site'
 
 /**
  * The pot as it stands, as a picture to post: how much it holds, how full it
- * is and how often it has rolled over. The CDN keeps each one for a minute, so
+ * is, whether it is locked, and how often it has rolled over. The CDN keeps each one for a minute, so
  * it is drawn at most once a minute however many people share it.
  */
 
@@ -30,7 +30,10 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
   const fill = potFill(s)
   const places = s.rules.shares.length
   const who = places === 1 ? 'the holder who is down the most' : `the ${places} holders who are down the most`
-  const line = !fill
+  const locked = s.until != null
+  const line = locked
+    ? `Locked until a new all-time high. Then it pays ${who}.`
+    : !fill
     ? `At 0:00 it pays ${who}.`
     : fill.full
       ? `Full. At 0:00 it pays ${who}, if anybody is in line.`
@@ -58,7 +61,7 @@ export async function GET(req: Request, { params }: RouteContext<'/t/[slug]/pot-
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders plain <img> */}
-          <img src={potSvg(fill ? fill.share : 1)} width={548} height={330} alt="" />
+          <img src={potSvg(fill ? fill.share : 1, locked)} width={548} height={330} alt="" />
         </div>
       </OgFrame>
     ),

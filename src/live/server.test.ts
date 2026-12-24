@@ -6,6 +6,7 @@ import { firstRoundStart, roundEnd } from './clock'
 import type { StoredHolder } from './fold'
 import { settleIfDue, stayFor, tick, type Live } from './server'
 import { MemoryStore } from './store'
+import { maySettle } from './version'
 import { accountOf, FakeChain, FakeRpc, fakeTx, newWallet } from './testing'
 
 /**
@@ -107,6 +108,50 @@ describe('settleIfDue', () => {
     rpc.lagMs = 1_000
     await timed(settleIfDue(live))
     expect((await store.round(1))?.status).toBe('paid')
+  })
+})
+
+describe('which version of the site settles', () => {
+  afterEach(() => void vi.unstubAllEnvs())
+  const as = (version: string) => vi.stubEnv('VERCEL_DEPLOYMENT_ID', version)
+
+  it('the one the scheduler calls, and none before it', async () => {
+    const { live, store, chain } = await open()
+    vi.setSystemTime(END - 5 * MIN)
+    as('dpl_old')
+    await timed(tick(live))
+    as('dpl_new')
+    await timed(tick(live))
+    expect((await store.meta(START)).version).toBe('dpl_new')
+
+    // Somebody opens the page on the old version right at 0:00.
+    vi.setSystemTime(END + 21_000)
+    as('dpl_old')
+    expect((await timed(settleIfDue(live))).result).toBeNull()
+    expect([await store.round(1), chain.sends.length]).toEqual([null, 0])
+    as('dpl_new')
+    await timed(settleIfDue(live))
+    expect((await store.round(1))?.status).toBe('paid')
+  })
+
+  it('the version put back, from the first call to it on', async () => {
+    const { live, store } = await open()
+    vi.setSystemTime(END - 5 * MIN)
+    as('dpl_new')
+    await timed(tick(live))
+    as('dpl_old')
+    vi.setSystemTime(END + 300)
+    await timed(tick(live))
+    expect((await store.round(1))?.status).toBe('paid')
+  })
+
+  it('any, when the scheduler has been silent for ten minutes', async () => {
+    const at = { version: 'dpl_new', lastTickAt: END }
+    expect(maySettle(at, END + 9 * MIN, 'dpl_old')).toBe(false)
+    expect(maySettle(at, END + 11 * MIN, 'dpl_old')).toBe(true)
+    // Before the first call, and where the host names no versions.
+    expect(maySettle({ lastTickAt: END }, END, 'dpl_old')).toBe(true)
+    expect(maySettle(at, END, null)).toBe(true)
   })
 })
 

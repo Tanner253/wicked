@@ -190,6 +190,10 @@ export function LiveChart({ market, prices: { points: prices, whole, loading }, 
   const y = (p: number) => TOP + (1 - (Math.min(p, yHi) - yLo) / (yHi - yLo)) * plotH
   const floor = TOP + plotH
 
+  // While payouts are paused: the high that switches them back on. Above what is in view, an arrow at the top says how far up it is.
+  const opens = round ? null : (market.until ?? null)
+  const opensY = opens == null ? null : opens <= yHi ? y(opens) : TOP - 4
+
   const pts = line.map(p => [x(p.at), y(p.price)] as const)
   const path = pts.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('')
   const [nx, ny] = pts[pts.length - 1]
@@ -374,6 +378,13 @@ export function LiveChart({ market, prices: { points: prices, whole, loading }, 
               <g pointerEvents="none">
                 <rect x={nx} y={y(target)} width={Math.max(0, plotW - nx)} height={Math.max(0, floor - y(target))} className="fill-mint/20" />
                 <line x1={story.length ? story[0][0] : 0} x2={plotW} y1={y(target)} y2={y(target)} className="stroke-mint" strokeWidth={1.5} strokeDasharray="2 5" />
+              </g>
+            )}
+
+            {opens != null && opensY != null && (
+              <g pointerEvents="none">
+                {opens <= yHi && <line x1={0} x2={plotW} y1={opensY} y2={opensY} className="stroke-accent-text" strokeWidth={1.5} strokeDasharray="9 5" />}
+                <Chip x={plotW} y={opensY + 5} W={plotW - 6} text={`${opens <= yHi ? '' : '↑ '}${narrow ? 'POT OPENS AT' : 'A NEW HIGH OPENS THE POT:'} ${cap(opens)}`} className="fill-accent-text" />
               </g>
             )}
 
@@ -567,6 +578,11 @@ export function LiveChart({ market, prices: { points: prices, whole, loading }, 
         {!crowded && (
           <li>
             <span className="text-amber">¦</span> a round ended{ends.length > 0 && ' (tap to look into it)'}
+          </li>
+        )}
+        {opens != null && (
+          <li>
+            <span className="text-accent-text">- -</span> the high to beat: above it, payouts are back on
           </li>
         )}
         {first && target != null && (

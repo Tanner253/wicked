@@ -9,6 +9,7 @@ import { lastPaidOf, settledRounds, type MarketView } from '@/data/view'
 import { clock, depth } from '@/lib/format'
 import { ropeAt } from '@/lib/hero-fuse'
 import { nextInLine } from '@/lib/next-in-line'
+import { LockedRoad } from '@/components/token/PotFill'
 import { stillNeeds } from '@/lib/pot-fill'
 import { isPractice } from '@/lib/practice-finish'
 import { paysOrEnds, qualifying } from '@/lib/why'
@@ -74,6 +75,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
             {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : first && first.away >= 0.05 ? needs == null ? `Pays if the price dips ${dip(first.away)}` : `A ${dip(first.away)} dip puts the first in line` : 'Nobody in line right now'}</span>}
           </p>
         </div>
+        {m && <LockedRoad market={m} className="short mt-3 max-w-sm" />}
       </Link>
       <div className="mt-1 flex flex-wrap gap-x-6">
         {m && !busy && m.results[0] && isPractice(m.results[0]) && (

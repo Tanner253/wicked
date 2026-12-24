@@ -95,6 +95,14 @@ export function LiveBar() {
     ) : (
       <>Round {stage.round} ended. Checking on chain who gets paid…</>
     )
+  } else if (m && m.openedAt != null) {
+    dot = 'bg-mint animate-pulse'
+    short = 'New all-time high: payouts are back on.'
+    text = (
+      <>
+        <strong className="font-semibold text-mint">New all-time high: payouts are back on.</strong> The pot holds {money.fmt(m.pot)}, and {stillNeeds(m) == null ? 'the next 0:00 pays whoever is in line.' : `it pays from ${money.fmt(stillNeeds(m)!)}.`}
+      </>
+    )
   } else if (m && nobodyPaidYet(m)) {
     const n = qualifying(m)
     const could = paysOrEnds(m) === 'pays'

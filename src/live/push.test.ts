@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MongoClient } from 'mongodb'
-import { greet, lineMessage, MemoryPush, MongoPush, nearMessage, paidMessage, PER_CONNECTION, tell, tellRound, waitingMessage, type About, type Device, type Message, type PushStore, type Round } from './push'
+import { greet, lineMessage, MemoryPush, MongoPush, nearMessage, openMessage, paidMessage, PER_CONNECTION, tell, tellRound, waitingMessage, type About, type Device, type Message, type PushStore, type Round } from './push'
 import type { Sent } from './web-push'
 
 /** Against the in-memory store always, and against MongoDB when TEST_MONGODB_URI is set (a database of its own, dropped afterwards). */
@@ -101,15 +101,15 @@ describe('telling them', () => {
     await s.put(device('pot'), 'a', T)
     return s
   }
-  const round = (over: Partial<Round> = {}): Round => ({ round: 131, msLeft: 179_000, last: null, line: async () => [{ wallet: 'W1', sol: 0.1 }], pot: null, fill: async () => 122, front: async () => ['W2', 'W1'], idleAt: null, next: async () => ['W2', 'W5', 'W1'], ...over })
+  const round = (over: Partial<Round> = {}): Round => ({ round: 131, msLeft: 179_000, last: null, line: async () => [{ wallet: 'W1', sol: 0.1 }], openedAt: null, pot: null, fill: async () => 122, front: async () => ['W2', 'W1'], idleAt: null, next: async () => ['W2', 'W5', 'W1'], ...over })
   const usd = async () => null
   const empty: Message = { title: '', body: '', tag: '', url: '', lasts: 60 }
 
   it('happens once per round, however often it is looked at', async () => {
     const s = await filled()
     const { out, send } = sending()
-    expect(await tellRound(s, about, round(), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 3, paid: 0 })
-    expect(await tellRound(s, about, round({ msLeft: 119_000 }), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 0, paid: 0 })
+    expect(await tellRound(s, about, round(), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 3, paid: 0, open: 0 })
+    expect(await tellRound(s, about, round({ msLeft: 119_000 }), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 0, paid: 0, open: 0 })
     expect(out.map(([d, m]) => [d, m.title]).sort()).toEqual([['one', 'You’re #1 in line'], ['pot', 'The $WICK pot is full'], ['two', 'The $WICK pot is full']])
   })
 
@@ -129,7 +129,7 @@ describe('telling them', () => {
     const s = await filled()
     const { out, send } = sending()
     const last = { round: 130, paidAt: T - 30_000, winners: [{ wallet: 'W2', sol: 0.05 }, { wallet: 'W7', sol: 0.02 }] }
-    expect(await tellRound(s, about, round({ msLeft: 800_000, last }), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 0, paid: 1 })
+    expect(await tellRound(s, about, round({ msLeft: 800_000, last }), { usd, send, now: T })).toEqual({ near: 0, full: 0, line: 0, paid: 1, open: 0 })
     expect(out).toEqual([['two', paidMessage(about, 130, last.winners[0], null)]])
     await tellRound(s, about, round({ msLeft: 740_000, last }), { usd, send, now: T })
     expect(out).toHaveLength(1)
@@ -144,7 +144,7 @@ describe('telling them', () => {
     await at(0.25)
     await at(0.21, { msLeft: 30_000 })
     expect(out).toEqual([])
-    expect(await at(0.2)).toEqual({ near: 3, full: 0, line: 0, paid: 0 })
+    expect(await at(0.2)).toEqual({ near: 3, full: 0, line: 0, paid: 0, open: 0 })
     expect(out.map(([d, m]) => [d, m.body.split('.')[0]]).sort()).toEqual([['one', 'You’re #2 in line right now'], ['pot', '0'], ['two', 'You’re #1 in line right now']])
     // Rounds later, still filling up: they have heard. After the next payout it is news again.
     expect(await at(0.24, { round: 140 })).toMatchObject({ near: 0 })
@@ -160,7 +160,7 @@ describe('telling them', () => {
     await at({ idleAt: T - 11 * 60_000 })
     await at({ msLeft: 100_000 })
     expect(out).toEqual([])
-    expect(await at()).toEqual({ near: 0, full: 3, line: 0, paid: 0 })
+    expect(await at()).toEqual({ near: 0, full: 3, line: 0, paid: 0, open: 0 })
     const said = Object.fromEntries(out.map(([d, m]) => [d, m]))
     expect(said.two).toEqual({ title: 'The $WICK pot is full', body: '$22.56 is waiting, and nobody was in line at 0:00. If the price dips, you’re the first to get in line.', tag: 'wicked-full-122', url: '/t/wick', lasts: 860 })
     expect(said.one.body).toMatch(/you’re #3 to get in line\.$/)
@@ -168,6 +168,22 @@ describe('telling them', () => {
     expect(await at({ round: 140 })).toMatchObject({ full: 0 })
     expect(await at({ round: 150, fill: async () => 149 })).toMatchObject({ full: 3 })
     expect(waitingMessage(about, 0.376, [], 'W1', { fill: 0, msLeft: 200, usd: null })).toMatchObject({ body: expect.stringContaining('0.376 SOL is waiting'), lasts: 1 })
+  })
+
+  it('says once that a new high has opened the pot, with each their place', async () => {
+    const s = await filled()
+    const { out, send } = sending()
+    const at = (over: Partial<Round> = {}, now = T) => tellRound(s, about, round({ msLeft: 400_000, line: async () => [], pot: { holds: 1.03, needs: 0.25 }, openedAt: T - 50_000, ...over }), { usd: async () => 60, send, now })
+    // Still locked, or open for hours.
+    await at({ openedAt: null, pot: null })
+    await at({}, T + 61 * 60_000)
+    expect(out).toEqual([])
+    expect(await at()).toEqual({ near: 0, full: 0, line: 0, paid: 0, open: 3 })
+    const said = Object.fromEntries(out.map(([d, m]) => [d, m]))
+    expect(said.pot).toEqual({ title: 'New all-time high: the $WICK pot is open', body: '$61.80 is in it. From now on, 0:00 pays whoever is in line.', tag: `wicked-open-${T - 50_000}`, url: '/t/wick', lasts: 3_600 })
+    expect(said.one.body).toBe('$61.80 is in it. You’re #2 in line right now.')
+    expect(await at({}, T + 60_000)).toMatchObject({ open: 0 })
+    expect(openMessage(about, { holds: 0.1, needs: 0.25 }, [], null, { openedAt: 0, usd: null }).body).toBe('0.100 SOL is in it. It pays once it holds 0.250 SOL.')
   })
 
   it('says nothing about a payout from long ago', async () => {

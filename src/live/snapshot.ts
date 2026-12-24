@@ -128,6 +128,8 @@ export interface LiveSnapshot {
   payouts: 'on' | 'paused'
   /** Payouts are paused until the price has been above this, SOL per token. Missing when they aren't. */
   until?: number
+  /** When a new high switched payouts back on, until the first one since. */
+  openedAt?: number
   /** SOL a pot must hold to be paid out. */
   minPot: number
   historyDone: boolean
@@ -323,6 +325,8 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   // A past winner can be looked into on the chart, so its buys come along too.
   for (const r of results) for (const w of r.practice?.winners ?? r.winners) buys[w.wallet] ??= marksOf(byWallet.get(w.wallet))
   const paidBefore = results.some(r => r.winners.length > 0) ? undefined : meta.paidOutSol > 0 ? (await store.paidRounds(1))[0] : null
+  const paidAt = (results.find(r => r.winners.length > 0) ?? paidBefore)?.at ?? 0
+  const openedAt = input.payoutsOn && input.payoutsOver != null && !locked && meta.unlocked && meta.unlocked.at > paidAt ? meta.unlocked.at : null
   const open = docs.find(d => !FINAL_STATUSES.has(d.status) && d.endsAt <= now)
   const due = roundEnd(round - 1, start, rules.roundMinutes)
   const stage =
@@ -373,6 +377,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     buys,
     payouts: input.payoutsOn && !locked ? 'on' : 'paused',
     ...(input.payoutsOn && locked ? { until: input.payoutsOver! } : {}),
+    ...(openedAt != null ? { openedAt } : {}),
     minPot: Math.max(input.minPot ?? 0, rules.minPotSol),
     historyDone: meta.historyDone,
     ...(meta.testPay?.state === 'paid'

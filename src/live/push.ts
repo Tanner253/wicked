@@ -195,7 +195,7 @@ const minutes = (ms: number) => Math.max(1, Math.round(ms / 60_000))
 
 export const helloMessage = (about: About, wallet: string | null): Message => ({
   title: 'Alerts are on',
-  body: wallet ? `You’ll hear when the pot is nearly full, before it pays, and when it pays ${shortAddress(wallet)}.` : `You’ll hear when the $${about.ticker} pot is nearly full, and before it pays.`,
+  body: wallet ? `You’ll hear when the pot is nearly full or a new high opens it, before it pays, and when it pays ${shortAddress(wallet)}.` : `You’ll hear when the $${about.ticker} pot is nearly full or a new high opens it, and before it pays.`,
   tag: 'wicked-on',
   url: about.page,
   lasts: 60,
@@ -214,6 +214,19 @@ export function nearMessage(about: About, pot: Pot, front: readonly string[], wa
           ? `${toGo}. Once it’s full, the next 0:00 pays the holders who are down the most.`
           : `${toGo}. Nobody is in line right now: once it’s full, it waits for a holder who is down enough.`,
     tag: `wicked-near-${o.fill}`,
+    url: about.page,
+    lasts: 3_600,
+  }
+}
+
+/** A new all-time high has switched payouts back on. `front` as above. */
+export function openMessage(about: About, pot: Pot, front: readonly string[], wallet: string | null, o: { openedAt: number; usd: number | null }): Message {
+  const at = wallet == null ? -1 : front.indexOf(wallet)
+  const pays = pot.holds >= pot.needs ? 'From now on, 0:00 pays whoever is in line.' : `It pays once it holds ${amount(pot.needs, o.usd)}.`
+  return {
+    title: `New all-time high: the $${about.ticker} pot is open`,
+    body: `${amount(pot.holds, o.usd)} is in it. ${at >= 0 ? `You’re #${at + 1} in line right now.` : pays}`,
+    tag: `wicked-open-${o.openedAt}`,
     url: about.page,
     lasts: 3_600,
   }
@@ -296,6 +309,8 @@ export const TELL_FROM_MS = 190_000
 export const TELL_UNTIL_MS = 50_000
 /** After that long a payout is old news. */
 export const NEWS_MS = 10 * 60_000
+/** That payouts are back on stays worth knowing for longer. */
+const OPENED_MS = 60 * 60_000
 /** A pot this full is worth a word, once until the next payout. */
 export const NEAR = 0.8
 const FILL_MS = 60 * DAY_MS
@@ -312,6 +327,8 @@ export interface Round {
   msLeft: number
   /** Whom it would pay if the price stays. Empty if nobody, or if the pot isn't full. */
   line: () => Promise<readonly Share[]>
+  /** When a new high switched payouts back on (lock.ts), if it did. */
+  openedAt: number | null
   /** Null where a pot of any size pays, or while payouts are off. */
   pot: Pot | null
   /** Which fill of the pot this is: the last round that paid, or 0. */
@@ -327,9 +344,9 @@ export interface Round {
 }
 
 /** Tells whoever has to be told now. Each message goes out once, however many servers look at the round. */
-export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ near: number; full: number; line: number; paid: number }> {
+export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ near: number; full: number; line: number; paid: number; open: number }> {
   const now = o.now ?? Date.now()
-  const told = { near: 0, full: 0, line: 0, paid: 0 }
+  const told = { near: 0, full: 0, line: 0, paid: 0, open: 0 }
   if (r.last && now - r.last.paidAt < NEWS_MS && (await store.claim(`paid:${about.page}:${r.last.round}`, now))) {
     const { round, winners } = r.last
     const devices = await store.following(winners.map(w => w.wallet))
@@ -344,8 +361,13 @@ export async function tellRound(store: PushStore, about: About, r: Round, o: { u
       told.line = await tell(store, devices, d => lineMessage(about, line, d.wallet, { round: r.round, msLeft: r.msLeft, usd }), o.send)
     }
   }
-  // Not in the last minutes: if it fills up in them, the message about the line says more.
   const { pot } = r
+  if (pot && r.openedAt != null && now - r.openedAt < OPENED_MS && (await store.claim(`open:${about.page}:${r.openedAt}`, now))) {
+    const devices = await store.all()
+    const [front, usd] = devices.length ? await Promise.all([r.front(), o.usd()]) : [[], null]
+    told.open = await tell(store, devices, d => openMessage(about, pot, front, d.wallet, { openedAt: r.openedAt!, usd }), o.send)
+  }
+  // Not in the last minutes: if it fills up in them, the message about the line says more.
   if (pot && r.msLeft > TELL_FROM_MS && pot.holds < pot.needs && pot.holds >= pot.needs * NEAR) {
     const fill = await r.fill()
     if (await store.claim(`near:${about.page}:${fill}`, now, FILL_MS)) {

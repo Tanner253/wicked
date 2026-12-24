@@ -16,6 +16,7 @@ function shareText(token: DemoToken, m: MarketView | null): string {
   if (!m) return `The holders of $${token.ticker} who are down the most get paid from its trading fees.`
   const minutes = Math.ceil(m.msLeft / 60_000)
   const needs = stillNeeds(m)
+  if (m.holdsBack === 'high') return `$${token.ticker}’s pot holds ${sol(m.pot)} SOL, and it’s locked until a new all-time high. Then it pays the holders who are down the most.`
   if (needs != null) return `$${token.ticker}’s pot holds ${sol(m.pot)} of the ${needs} SOL it takes to pay. It rolls over and grows until then, and then pays the holders who are down the most.`
   return `Round ${m.round} of $${token.ticker} ends in ${m.msLeft <= 60_000 ? 'under a minute' : `${minutes} minutes`} with ${sol(m.pot)} SOL in the pot. It pays the holders who are down the most.`
 }

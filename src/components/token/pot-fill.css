@@ -19,7 +19,46 @@
   33% { transform: scaleY(0.88); }
   66% { transform: scaleY(1.08); }
 }
+/* Locked until a new all-time high: the fuse from today's market cap to the padlock. */
+.pf-lock { position: absolute; left: 50%; top: 13px; width: 40px; height: 52.5px; margin-left: -20px; transform-origin: 50% 20%; animation: pf-tug 7s steps(1) infinite; }
+.pf-lock.off { z-index: 1; animation: pf-off 1.9s 0.9s cubic-bezier(0.5, 0, 0.9, 0.6) both; }
+.off .pf-shackle { transform-origin: 48px 40px; animation: pf-spring 0.16s 0.7s steps(2) both; }
+@keyframes pf-spring {
+  to { transform: translateY(-9px) rotate(24deg); }
+}
+@keyframes pf-off {
+  0% { transform: none; opacity: 1; }
+  18% { transform: translate(6px, -16px) rotate(12deg); }
+  90% { opacity: 1; }
+  100% { transform: translate(34px, 210px) rotate(150deg); opacity: 0; }
+}
+.ph-road { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-top: 10px; }
+.ph-road .pf-bundle { width: 168px; }
+.ph-road.short .pf-bundle { width: 132px; gap: 2px; }
+.ph-lane { position: relative; height: 40px; margin: 0 -2px 15px 0; }
+.ph-lane::before { content: ""; position: absolute; inset: auto 0 3px; height: 1px; background: var(--color-line-strong); }
+.ph-clip { position: absolute; inset: auto 0 0; height: 8px; overflow: hidden; }
+.ph-rope { display: block; height: 8px; background: repeating-linear-gradient(115deg, var(--color-ink) 0 8px, var(--color-red) 8px 13px); }
+.ph-rope, .ph-ride { transition: transform 1.2s cubic-bezier(0.2, 0.9, 0.2, 1); }
+/* As long as the lane but left of it, like the round's own fuse. */
+.ph-ride { position: absolute; inset: 0 100% 0 -100%; }
+.ph-flame { position: absolute; right: -14px; bottom: 0; width: 28px; height: 36px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; animation: pf-flicker 0.48s steps(1) infinite; }
+.ph-ends { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-family: var(--font-mono); font-size: 12px; color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  .ph-road .pf-bundle { width: 136px; gap: 2px; }
+}
+/* Somebody tries it now and then. */
+@keyframes pf-tug {
+  0%, 100% { transform: none; }
+  92% { transform: rotate(-7deg); }
+  94% { transform: rotate(6deg); }
+  96% { transform: rotate(-4deg); }
+  98% { transform: rotate(2deg); }
+}
 @media (prefers-reduced-motion: reduce) {
+  .ph-rope, .ph-ride { transition: none; }
+  .ph-flame, .pf-lock { animation: none; }
+  .pf-lock.off { display: none; }
   .pf-stick > i { transition: none; }
   .pot-fill.full .pf-bundle, .pot-fill.full .pf-bundle::before { animation: none; }
 }

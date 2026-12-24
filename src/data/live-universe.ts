@@ -131,6 +131,9 @@ export class LiveMarket implements MarketView {
   get until() {
     return this.snap.until
   }
+  get openedAt() {
+    return this.snap.openedAt
+  }
   get coming() {
     return this.snap.comingSol ?? 0
   }

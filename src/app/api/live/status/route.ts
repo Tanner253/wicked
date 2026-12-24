@@ -6,6 +6,7 @@ import { getListings } from '@/live/listings-server'
 import { liveConfig, payoutAddress } from '@/live/config'
 import { getLive, problems } from '@/live/server'
 import { roundLengthChanged } from '@/live/settle'
+import { maySettle } from '@/live/version'
 import { clockNow, rulesNow } from '@/live/vote'
 import { MINT_SET, PAYOUT_WALLET } from '@/live/public'
 import { TEST_SOL } from '@/live/testpay'
@@ -97,6 +98,8 @@ export async function GET(req: Request) {
   const bulk = live.rpc?.bulk.works != null ? live.rpc.bulk : { works: meta.reads?.bulk ?? null, fault: meta.reads?.fault ?? null }
   out.reading = bulk.works ? 'in bulk (Helius getTransactionsForAddress)' : bulk.fault ? `one by one: ${bulk.fault}` : 'nothing to read in bulk yet'
   out.storedTrades = await live.store.eventCount()
+  // The host keeps older versions reachable. Only the one the scheduler calls settles rounds.
+  out.settlesRounds = maySettle(meta, Date.now())
   out.lastTick = meta.lastTickAt ? { at: new Date(meta.lastTickAt).toISOString(), notes: meta.lastTickNotes ?? [] } : null
   // Practice rounds: what payouts would have done so far, on the real coin.
   const rounds = await live.store.rounds(10)

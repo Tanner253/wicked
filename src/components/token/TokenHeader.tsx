@@ -172,7 +172,7 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
           {m && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-4">
               <PotFill market={m} className="min-w-0 flex-1 basis-80" />
-              {LAUNCHED && token.slug === LIVE_TOKEN?.slug && <AlertSwitch />}
+              {LAUNCHED && token.slug === LIVE_TOKEN?.slug && <AlertSwitch locked={m.holdsBack === 'high'} />}
             </div>
           )}
 

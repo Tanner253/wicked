@@ -126,6 +126,8 @@ export interface LiveMeta {
   began?: number
   /** When a trade first went above the price payouts were paused under (lock.ts), and that price. */
   unlocked?: { above: number; at: number }
+  /** The version of the site the scheduler called last, the only one that settles rounds (version.ts). */
+  version?: string
   /** What the votes have changed (vote.ts): the rules since the last change that took effect. Missing or null until there is one. */
   voted?: Ballot | null
   /** A counted result waiting for its round to begin. */

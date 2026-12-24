@@ -172,6 +172,13 @@ function suite(name: string, open: () => Promise<LiveStore>) {
       const { snapshot } = await buildSnapshot(store, input)
       expect(snapshot.payouts).toBe('on')
       expect(snapshot).not.toHaveProperty('until')
+      // It is news until somebody is paid.
+      expect(snapshot.openedAt).toBe(now)
+      expect(await roundNow(live(ABOVE), now)).toMatchObject({ openedAt: now, pot: { holds: 1, needs: 0.25 } })
+      expect((await roundNow(live(null), now)).openedAt).toBeNull()
+      await settleDue(deps(store, new FakeChain(), END(1) + 2_000))
+      expect((await store.round(1))!.status).toBe('paid')
+      expect((await buildSnapshot(store, { ...input, now: END(1) + 3_000 })).snapshot).not.toHaveProperty('openedAt')
     })
   })
 }
