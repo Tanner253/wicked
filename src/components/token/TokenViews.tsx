@@ -84,8 +84,9 @@ function Board({ market, prices, slug, ticker, votes }: { market: MarketView; pr
   // Until the pot is full, what the places would get from the smallest one that pays.
   const needs = small ? stillNeeds(market) : null
   const wouldPay = needs == null ? null : splitPot(needs, inLine.length, market.rules, inLine.map(r => r.verdict.lossSol)).winners
-  const holds: Holds = small ? 'small' : (market.holdsBack ?? null)
-  const getsAt = (place: number | null) => (place == null || small ? null : (pay[place - 1] ?? null))
+  const paused = market.holdsBack === 'high'
+  const holds: Holds = paused ? 'high' : small ? 'small' : (market.holdsBack ?? null)
+  const getsAt = (place: number | null) => (place == null || small || paused ? null : (pay[place - 1] ?? null))
 
   // A finished round to look into, and which of its winners; otherwise the wallet picked, yours, the first in line, or the deepest one still waiting.
   // The feed has the latest rounds; the chart goes back further, to every one that paid.
@@ -226,7 +227,7 @@ function Board({ market, prices, slug, ticker, votes }: { market: MarketView; pr
                       </span>
                       <span className="flex gap-3 font-mono tabular">
                         <span className="text-red-text">{pct(r.verdict.drawdownPct)}</span>
-                        {!small && <span className={GOT}>{money.fmt(pay[i] ?? 0)}</span>}
+                        {!small && <span className={paused ? 'text-ink-2' : GOT}>{money.fmt(pay[i] ?? 0)}</span>}
                         {wouldPay && <span className="text-ink-2">{money.fmt(wouldPay[i] ?? 0)}</span>}
                       </span>
                     </button>
@@ -234,7 +235,7 @@ function Board({ market, prices, slug, ticker, votes }: { market: MarketView; pr
                 ))}
               </ol>
             )}
-            {inLine.length > 0 && !small && market.holdsBack && <p className="mt-2 text-sm text-ink-3">Payouts are switched off, so 0:00 sends nothing and the pot carries over.</p>}
+            {inLine.length > 0 && !small && market.holdsBack && <p className="mt-2 text-sm text-ink-3">{paused ? 'Payouts are paused until a new all-time high' : 'Payouts are switched off'}, so 0:00 sends nothing and the pot carries over.</p>}
             {inLine.length > 0 && !small && !market.holdsBack && (
               <p className="mt-2 text-sm text-ink-3">
                 That is what 0:00 pays. It counts the average price of the last {market.rules.closeWindowMinutes} minutes, and selling puts a wallet out.

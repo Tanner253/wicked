@@ -70,6 +70,7 @@ export function HeroNumbers({ className = '' }: { className?: string }) {
             <span className="block">
               <span className="font-semibold text-ink tabular">{m ? money.fmt(m.pot) : '–'}</span> {needs != null ? `of the ${money.fmt(needs)} it pays from` : 'in the pot'}
             </span>
+            {m?.holdsBack === 'high' && !busy && <span className="block">Payouts paused until a new all-time high</span>}
             {!m?.holdsBack && !busy && <span className={`block ${n > 0 ? 'font-semibold text-mint' : ''}`}>{!m ? 'Looking who is in line' : n > 0 ? `${n} in line if the price stays` : first && first.away >= 0.05 ? needs == null ? `Pays if the price dips ${dip(first.away)}` : `A ${dip(first.away)} dip puts the first in line` : 'Nobody in line right now'}</span>}
           </p>
         </div>

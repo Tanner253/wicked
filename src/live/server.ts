@@ -17,6 +17,7 @@ import { MongoListings } from './listings-mongo'
 import { INGEST_MARGIN_MS } from './mature'
 import { MongoStore } from './mongo'
 import { LIVE_TOKEN } from './public'
+import { isLocked, openLock } from './lock'
 import { finishClaim, roundLengthChanged, runBurn, settleDue, type Chain, type SettleDeps, type SettleReport } from './settle'
 import { paidOf } from './paid-to'
 import type { RawTransaction } from './parse'
@@ -134,6 +135,7 @@ async function open(config: LiveConfig): Promise<Live> {
       neverPaid: async () => (await (await MongoListings.open(config.mongoUri!, config.mongoDb)).all('active')).map(l => l.wallet),
       config: {
         payoutsEnabled: config.payoutsEnabled,
+        payoutsOver: config.payoutsOver,
         excludeWallets: config.excludeWallets,
         minPayoutSol: config.minPayoutSol,
         platformWallet: config.platformWallet,
@@ -362,6 +364,9 @@ export async function tick(live: Live, turn?: Turn) {
   ])
   if (polled && polled.events > 0) notes.push(`stored ${polled.events} new event(s) from ${polled.fetched} transaction(s)`)
   notes.push(...(released ?? []))
+  // Looked for every minute, so the pages say within a minute that payouts are on again.
+  const high = await step('new high', async () => openLock(store, config.payoutsOver, await metaOf(live, at), Date.now()))
+  if (high?.note) notes.push(high.note)
   notes.push(...((await step('settle', () => settleIfDue(live, at, polled != null, turn?.retryMs)))?.notes ?? []))
   if (live.testWallet) notes.push(...((await step('test payout', () => runTestPayout(store, live.testWallet!, meta.start))) ?? []))
   notes.push(...((await step('claim', () => finishClaim(live.deps), true)) ?? []))
@@ -532,6 +537,7 @@ function standing(live: Live, now: number): Promise<Standing> {
       rules: live.config.rules,
       now,
       payoutsOn: live.config.payoutsEnabled && live.chain != null,
+      payoutsOver: live.config.payoutsOver,
       minPot: live.config.minPayoutSol,
       minBurnSol: live.config.minBurnSol,
       exclude,
@@ -552,7 +558,7 @@ export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
     const { snapshot: s, rows } = await standing(live, Date.now())
     return { s, line: winners([...rows.values()], s.rules) }
   }
-  const pays = live.config.payoutsEnabled && live.chain != null && rules.minPotSol > 0
+  const pays = live.config.payoutsEnabled && live.chain != null && rules.minPotSol > 0 && !isLocked(live.config.payoutsOver, meta)
   const needs = Math.max(live.config.minPayoutSol, rules.minPotSol)
   const before = rounds.find(r => r.round === round - 1)
   return {
@@ -561,7 +567,7 @@ export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
     last: paid ? { round: paid.round, paidAt: paid.at, winners: paid.winners } : null,
     pot: pays ? { holds: meta.potSol + splitFees(meta.pendingFeesSol, rules).pot, needs } : null,
     // `small` is a round that had somebody in line.
-    idleAt: before?.status === 'rollover' && !before.small && before.potBefore >= needs ? before.endsAt : null,
+    idleAt: pays && before?.status === 'rollover' && !before.small && before.potBefore >= needs ? before.endsAt : null,
     fill: async () => (await live.store.paidRounds(1))[0]?.round ?? 0,
     front: async () => (await inLine()).line.map(r => r.holder.wallet),
     next: async () => {

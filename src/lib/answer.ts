@@ -10,8 +10,8 @@ export interface Answer {
   text: string
 }
 
-/** Why the round would pay nobody, whoever is in line: payouts are switched off, or the pot is still too small to send. */
-export type Holds = 'off' | 'small' | null
+/** Why the round would pay nobody, whoever is in line: payouts are switched off, or paused until a new all-time high, or the pot is still too small to send. */
+export type Holds = 'off' | 'high' | 'small' | null
 
 /**
  * Where a wallet stands, said to its owner. Null if there is nothing to judge.
@@ -24,7 +24,9 @@ export function answerFor(o: { holder: Holder; verdict: Verdict; place: number |
   if (v.eligible) {
     if (place != null && place <= winners) {
       const text =
-        holds === 'small'
+        holds === 'high'
+          ? `You’re #${place} in line, but payouts are paused until a new all-time high. This round rolls over.`
+          : holds === 'small'
           ? `You’re #${place} in line, but the pot is still filling${rules.minPotSol > 0 ? `: it pays once it holds ${rules.minPotSol} SOL` : ''}. This round would roll over.`
           : holds === 'off'
             ? `You’re #${place} in line${gets ? `: ${gets} would be yours if payouts were switched on` : ''}.`

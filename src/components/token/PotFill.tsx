@@ -1,7 +1,7 @@
 'use client'
 
 import { useMoney } from '@/components/site/Money'
-import type { MarketView } from '@/data/view'
+import { marketCap, type MarketView } from '@/data/view'
 import { potFill, potPace } from '@/lib/pot-fill'
 import './pot-fill.css'
 
@@ -33,7 +33,9 @@ export function PotFill({ market, className = '' }: { market: MarketView; classN
           {f.full ? 'The pot is full.' : <>{Math.floor(f.share * 100)}% full</>}
           {f.rolled > 0 && <span className="ml-2.5 inline-block -rotate-1 rounded-sm bg-amber px-1.5 py-0.5 align-middle font-sans text-xs font-bold whitespace-nowrap text-abyss">rolled over {rounds}</span>}
         </strong>
-        {f.full
+        {market.until != null
+          ? `Payouts are paused until a new all-time high, above a ${money.fmt(marketCap(market, market.until))} market cap. The pot keeps growing until then.`
+          : f.full
           ? 'The next 0:00 pays whoever is in line. If nobody is, it keeps growing.'
           : `It pays once it holds ${money.fmt(f.needs)}. Until then every round rolls over and the pot grows.`}
         {pace && ` At the pace of ${pace.over}, it is full in ${pace.left}.`}

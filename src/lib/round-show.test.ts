@@ -37,6 +37,9 @@ describe('the end of a round, over the page', () => {
     expect(roundView(at(END - MIN - 1, [ended(4)]), memory, false, null)).toBeNull()
     expect(roundView(at(END - MIN + 1, [ended(4)]), memory, false, null)).toMatchObject({ kind: 'last', round: 5, secs: 60, pot: 1.2 })
     expect(roundView(at(END - 400, [ended(4)]), memory, false, null)).toMatchObject({ kind: 'last', secs: 1, needs: null })
+    // Paused until a new high, a full pot doesn't count down to a payout that won't come. One still filling rolls over as always.
+    expect(roundView(at(END - 400, [ended(4)], { holdsBack: 'high' }), memory, false, null)).toBeNull()
+    expect(roundView(at(END - 400, [ended(4)], { holdsBack: 'high', pot: 0.1, minPot: 0.25, rules: { ...DEFAULT_RULES, minPotSol: 0.25 } }), memory, false, null)).toMatchObject({ kind: 'last', needs: 0.25 })
   })
 
   it('says in the last minute when the pot isn’t full enough to pay', () => {

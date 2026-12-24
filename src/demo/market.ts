@@ -81,6 +81,8 @@ export interface RoundResult {
   ran?: Ballot
   /** Wallets were in line, but the pot didn't hold enough to pay: how many, and what it takes. */
   small?: { inLine: number; min: number }
+  /** Wallets were in line for a full pot, but payouts were paused until a new all-time high: how many. */
+  locked?: { inLine: number }
 }
 
 /** What the last settled round was worked out from, for its receipt. */

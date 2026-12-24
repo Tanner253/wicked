@@ -46,7 +46,8 @@ type Market = Pick<MarketView, 'now' | 'round' | 'msLeft' | 'rules' | 'pot' | 'm
 export function roundView(m: Market, memory: RoundMemory, busy: boolean, mine: string | null): RoundView | null {
   const done = settledRounds(m)
   memory.from ??= done
-  if (m.holdsBack) return null
+  // Paused until a new high, only a pot that isn't full yet has a line to show: a full one would seem to pay.
+  if (m.holdsBack === 'off' || (m.holdsBack && stillNeeds(m) == null)) return null
 
   const latest = m.results[0]
   if (latest && latest.round > memory.from && latest.round !== memory.seen?.round && m.now - latest.at < FRESH_MS) {

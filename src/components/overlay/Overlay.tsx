@@ -182,7 +182,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
   const f = potFill(market)
   const share = f?.share ?? 1
   // A pot only pays when somebody is in line for it.
-  const pays = market.holdsBack !== 'off' && winners(market.ranked(), market.rules).length > 0
+  const pays = !market.holdsBack && winners(market.ranked(), market.rules).length > 0
   const slip = useRef<HTMLSpanElement>(null)
   const mark = useRef<PotMark | null>(null)
   const { pot, round } = market
@@ -219,7 +219,7 @@ function Pot({ market, fmt }: { market: MarketView; fmt: Fmt }) {
           <Roll text={fmt(pot)} />
           <span ref={slip} aria-hidden className="ov-slip" />
         </span>
-        <span className="ov-small">{f && !f.full ? `pays from ${fmt(f.needs)}` : !pays ? `${f ? 'full, ' : ''}nobody in line yet` : f ? 'full: pays at 0:00' : 'paid out at 0:00'}</span>
+        <span className="ov-small">{market.holdsBack === 'high' ? 'paused until a new high' : f && !f.full ? `pays from ${fmt(f.needs)}` : !pays ? `${f ? 'full, ' : ''}nobody in line yet` : f ? 'full: pays at 0:00' : 'paid out at 0:00'}</span>
       </span>
     </div>
   )
@@ -275,13 +275,14 @@ function factsOf(ticker: string, market: MarketView, fmt: Fmt): ReactNode[] {
   const line = winners(market.ranked(), market.rules)
   const paid = lastPaidOf(market)
   const total = paid ? paid.winners.reduce((s, w) => s + w.sol, 0) : 0
-  const off = market.holdsBack === 'off'
+  const off = market.holdsBack != null
+  const paused = market.holdsBack === 'high'
   const pace = off ? null : potPace(market)
   return [
     line.length > 0 && !off ? (
       <Line key="line" small="First in line right now" rows={line.slice(0, TOP).map(r => ({ wallet: r.holder.wallet, what: `${depth(r.verdict.drawdownPct ?? 0)} down` }))} />
     ) : (
-      <Say key="line" small={off ? 'Payouts are switched off right now' : 'Nobody is in line right now'} big={off ? 'The pot keeps filling' : 'The pot rolls over and grows'} />
+      <Say key="line" small={paused ? 'Payouts are paused until' : off ? 'Payouts are switched off right now' : 'Nobody is in line right now'} big={paused ? 'A new all-time high' : off ? 'The pot keeps filling' : 'The pot rolls over and grows'} />
     ),
     <Say key="how" small={`Down on ${ticker} and never sold?`} big="You can get paid" />,
     pace && <Say key="pace" small={`At the pace of ${pace.over}`} big={`Full in ${pace.left}`} />,

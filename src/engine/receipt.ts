@@ -43,6 +43,8 @@ export interface Receipt {
   split: Pick<PotSplit, 'payout' | 'burn' | 'platform' | 'carry'>
   /** Nobody was sent anything: payouts were off. */
   practice?: true
+  /** Wallets were in line for a full pot, but payouts were paused, so nobody was paid. */
+  paused?: true
 }
 
 /**
@@ -88,6 +90,7 @@ export interface ReceiptInput {
   winners: readonly { wallet: string; sol: number }[]
   split: PotSplit
   practice?: boolean
+  paused?: boolean
 }
 
 export function buildReceipt(r: ReceiptInput): Receipt {
@@ -118,6 +121,7 @@ export function buildReceipt(r: ReceiptInput): Receipt {
     winners: r.winners.map(w => ({ wallet: w.wallet, sol: w.sol })),
     split: { payout: r.split.payout, burn: r.split.burn, platform: r.split.platform, carry: r.split.carry },
     ...(r.practice ? { practice: true as const } : {}),
+    ...(r.paused ? { paused: true as const } : {}),
   }
 }
 
@@ -176,7 +180,7 @@ export function recheck(r: Receipt): ReceiptCheck[] {
   const places = front.map((wallet, i) => ({ wallet, sol: shares[i] })).filter(p => !kept.has(p.wallet))
   const keptBack = front.length - places.length
   const same = nobody
-    ? places.length === 0 || tooSmall(r.pot, places.map(p => p.sol), r.minPot)
+    ? r.paused || places.length === 0 || tooSmall(r.pot, places.map(p => p.sol), r.minPot)
     : places.length === r.winners.length && places.every((p, i) => p.wallet === r.winners[i].wallet)
   checks.push({
     id: 'winners',
@@ -187,6 +191,8 @@ export function recheck(r: Receipt): ReceiptCheck[] {
         ? keptBack
           ? 'The first in line couldn’t be checked in time, so nobody was paid'
           : 'Nobody was in line, so nobody was paid'
+        : r.paused
+          ? `${count(again.filter(w => !blocked.has(w)).length, 'wallet')} in line, but payouts were paused, so nobody was paid and the pot carried over`
         : same
           ? r.pot < r.minPot
             ? `${count(again.filter(w => !blocked.has(w)).length, 'wallet')} in line, but the pot held less than the ${r.minPot} SOL it takes to pay, so it carried over`

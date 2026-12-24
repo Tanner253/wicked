@@ -63,5 +63,6 @@ describe('how full the pot is', () => {
     const fmt = (n: number) => `${n} SOL`
     expect(carried({ status: 'rollover', potBefore: 0.1, small: { inLine: 8, min: 0.25 } }, fmt)).toBe('8 in line, but the pot held 0.1 SOL of the 0.25 SOL it takes to pay. It rolled into the next round.')
     expect(carried({ status: 'rollover', potBefore: 0.1 }, fmt)).toContain('Nobody qualified')
+    expect(carried({ status: 'paused', potBefore: 1, locked: { inLine: 8 } }, fmt)).toBe('8 in line, but payouts were paused until a new all-time high. The pot carried into the next round.')
   })
 })

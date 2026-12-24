@@ -10,6 +10,7 @@ import { handsOf } from '@/lib/hands'
 import { blockedBy, type Blocked } from '@/lib/why'
 import { firstRoundStart, roundAt, roundEnd } from './clock'
 import type { BuyMark, StoredHolder } from './fold'
+import { isLocked } from './lock'
 import { matureLots, withMatured } from './mature'
 import { isWallet } from './parse'
 import { neverSent } from './practice'
@@ -125,6 +126,8 @@ export interface LiveSnapshot {
   /** Latest buys of the holders who could be in line soonest (the highest average buys that never sold), and of recent winners. */
   buys: Record<string, BuyMark[]>
   payouts: 'on' | 'paused'
+  /** Payouts are paused until the price has been above this, SOL per token. Missing when they aren't. */
+  until?: number
   /** SOL a pot must hold to be paid out. */
   minPot: number
   historyDone: boolean
@@ -152,6 +155,8 @@ export interface SnapshotInput {
   rules: Rules
   now: number
   payoutsOn: boolean
+  /** The price a new high has to beat before payouts are on (lock.ts). */
+  payoutsOver?: number | null
   minPot?: number
   minBurnSol?: number
   /** Wallets never shown or paid: the payout and platform wallets, the coin's creator and any the operator excluded. */
@@ -242,6 +247,7 @@ export function toResult(d: RoundDoc): LiveResult {
     receipt: d.receipt ?? null,
     ...(d.ran ? { ran: d.ran } : {}),
     ...(d.small ? { small: d.small } : {}),
+    ...(d.locked ? { locked: d.locked } : {}),
   }
 }
 
@@ -264,6 +270,7 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
   const meta = await store.meta(firstRoundStart(now, input.rules.roundMinutes), input.rules.roundMinutes)
   const { rules, start } = clockNow(input.rules, meta, now)
   const change = changeOf(input.rules, meta)
+  const locked = isLocked(input.payoutsOver, meta)
   const round = roundAt(now, start, rules.roundMinutes)
 
   const [given, docs, close, latest, prices] = await Promise.all([
@@ -364,7 +371,8 @@ export async function buildSnapshot(store: LiveStore, input: SnapshotInput): Pro
     // Trade ids are `signature:n`: the end of one is enough to tell sixty trades apart.
     trades: latest.map(t => ({ id: t.id.slice(-14), at: t.at, wallet: t.wallet, side: t.kind as 'buy' | 'sell', sol: sig(t.sol) })),
     buys,
-    payouts: input.payoutsOn ? 'on' : 'paused',
+    payouts: input.payoutsOn && !locked ? 'on' : 'paused',
+    ...(input.payoutsOn && locked ? { until: input.payoutsOver! } : {}),
     minPot: Math.max(input.minPot ?? 0, rules.minPotSol),
     historyDone: meta.historyDone,
     ...(meta.testPay?.state === 'paid'

@@ -3,6 +3,7 @@ import type { Rules } from '@/engine/rules'
 import { isAddress } from './address'
 import type { AlertConfig } from './alerts'
 import { parseSecretKey } from './chain'
+import { PAYOUT_LOCK } from './lock'
 import { LIVE_MINT, LIVE_TOKEN, PRACTICE_RUN } from './public'
 
 /**
@@ -45,6 +46,8 @@ export interface LiveConfig {
   /** The payout wallet's key in a practice run that may make its one test payout (testpay.ts). Null in every other case. */
   testPayoutKey: string | null
   payoutsEnabled: boolean
+  /** Payouts are paused until the price has been above this, SOL per token (lock.ts). Null when they aren't. */
+  payoutsOver: number | null
   platformWallet: string | null
   cronSecret: string | null
   priorityMicroLamports: number
@@ -137,6 +140,7 @@ export function liveConfig(): LiveConfig | null {
     testPayoutKey: PRACTICE_RUN && env('PRACTICE_TEST_PAYOUT')?.toLowerCase() === 'true' ? env('PAYOUT_WALLET_PRIVATE_KEY') : null,
     // A practice run settles its rounds like real ones, with a wallet that sends nothing.
     payoutsEnabled: (PRACTICE_RUN || env('PAYOUTS_ENABLED')?.toLowerCase() === 'true') && listingErrors.length === 0,
+    payoutsOver: !PRACTICE_RUN && LIVE_MINT === PAYOUT_LOCK.mint ? PAYOUT_LOCK.above : null,
     platformWallet: platform && isAddress(platform) ? platform : null,
     cronSecret: env('CRON_SECRET'),
     priorityMicroLamports: num('PRIORITY_FEE_MICROLAMPORTS', 200_000, 0, 50_000_000),

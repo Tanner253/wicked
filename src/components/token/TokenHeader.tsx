@@ -141,7 +141,7 @@ export function TokenHeader({ token, site, today }: { token: DemoToken; site: st
                 </>
               ) : (
                 <>
-                  Buy, hold and don&rsquo;t sell. {least > 0 ? `Once the pot holds ${least} SOL, the next 0:00` : `Every ${every} the pot`} pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below{' '}
+                  Buy, hold and don&rsquo;t sell. {m?.holdsBack === 'high' ? 'After a new all-time high, the pot' : least > 0 ? `Once the pot holds ${least} SOL, the next 0:00` : `Every ${every} the pot`} pays the {winners === 1 ? 'holder' : `${winners} holders`} furthest below{' '}
                   {winners === 1 ? 'its' : 'their'} average buy.
                 </>
               )}

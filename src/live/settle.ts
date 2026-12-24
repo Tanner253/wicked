@@ -12,6 +12,7 @@ import { creditOf } from './fees'
 import type { StoredHolder } from './fold'
 import { INGEST_MARGIN_MS, matureAll, matureLots } from './mature'
 import { isProgram } from './parse'
+import { isLocked, openLock } from './lock'
 import { closeOf } from './prices'
 import { FINAL_STATUSES, type BurnDoc, type LiveMeta, type LiveStore, type PendingTx, type RoundDoc, type RoundStatus } from './store'
 import { applyVote, changeOf, clockNow, rulesNow } from './vote'
@@ -47,6 +48,9 @@ import { applyVote, changeOf, clockNow, rulesNow } from './vote'
  *
  * With payouts off, a round runs steps 0, 1 and 3 and records who it would have
  * paid (RoundDoc.practice). It claims, sends and debits nothing.
+ *
+ * While payouts are paused until a new high (lock.ts), a round runs steps 0 to 3
+ * and leaves its receipt, but sends nothing: the pot carries over.
  *
  * Buyback-and-burn runs separately (runBurn), so a slow swap never delays winners.
  */
@@ -94,6 +98,8 @@ export interface Chain {
 
 export interface SettleConfig {
   payoutsEnabled: boolean
+  /** Nothing is paid until the price has been above this, SOL per token (lock.ts). */
+  payoutsOver?: number | null
   /** Wallets never paid (TOPBLAST_EXCLUDE), on top of the payer, the platform wallet and the coin's creator. */
   excludeWallets?: string[]
   minPayoutSol: number
@@ -304,6 +310,11 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
       }
     }
 
+    // Paused until a new high: the round is worked out, and its pot stays where it is.
+    const high = paying ? await openLock(store, d.config.payoutsOver, m, now) : { meta: m, note: null }
+    if (high.note) notes.push(high.note)
+    const locked = paying && isLocked(d.config.payoutsOver, high.meta, endsAt)
+
     // A time-weighted close: a dump (or pump) in the final seconds can't set it.
     const { price, points } = await closeOf(store, d.rules, endsAt, m.lastPrice)
     // If the creator can't be read this throws, and the round is tried again: never pay without knowing who it is.
@@ -319,7 +330,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     let all = await store.holders()
     if ((await matureLots(store, d.rules, now, all, m.ingestedUntil)).length > 0) all = await store.holders()
     const judge = (holders: readonly StoredHolder[]) => rank(holders.filter(h => !exclude.has(h.wallet) && !isProgram(h.wallet)), { price, pot, now: endsAt, round: r }, d.rules)
-    const { ranked, winners, dropped } = await verifiedWinners(d, judge, all, { r, endsAt, lockId, held: doc?.held ?? {}, minSlot: m.ingestedSlot ?? 0 }, now, notes)
+    const { ranked, winners, dropped } = await verifiedWinners(locked ? { ...d, chain: null } : d, judge, all, { r, endsAt, lockId, held: doc?.held ?? {}, minSlot: m.ingestedSlot ?? 0 }, now, notes)
 
     // Nobody is paid more than it is still down (its counted loss less what it was paid before), and a
     // wallet that couldn't be checked is paid nothing. Either way the rest stays in the pot.
@@ -331,7 +342,7 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     // What the rules ask a pot to hold, and never less than is worth sending.
     const minPot = Math.max(d.config.minPayoutSol, d.rules.minPotSol)
     const nobody = due.length === 0 || tooSmall(pot, due.map(w => w.sol), minPot)
-    const paid = nobody ? [] : due
+    const paid = nobody || locked ? [] : due
 
     // Published before anything is sent, so the payout can carry its fingerprint.
     const text = JSON.stringify(
@@ -347,7 +358,8 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
         ranked,
         dropped,
         winners: paid,
-        split: nobody ? splitPot(pot, 0) : split,
+        split: nobody || locked ? splitPot(pot, 0) : split,
+        paused: locked && !nobody,
         practice: !paying || !!d.config.practiceRun,
       }),
     )
@@ -368,6 +380,11 @@ async function settleRound(d: SettleDeps, meta: LiveMeta, r: number, latest: boo
     if (nobody) {
       const small = winners.length > 0 ? { inLine: ranked.filter(x => x.verdict.eligible).length, min: minPot } : null
       return finish('rollover', { potBefore: pot, price, split: splitPot(pot, 0), receipt, ...(small ? { small } : {}) }, `${small ? 'pot too small to pay out' : 'nobody qualified'}, pot carried over`)
+    }
+
+    if (locked) {
+      const inLine = ranked.filter(x => x.verdict.eligible).length
+      return finish('paused', { potBefore: pot, price, split: splitPot(pot, 0), receipt, locked: { inLine } }, `payouts are paused until a new high, ${inLine} in line, pot carried over`)
     }
 
     const transfers = paid.map(w => ({ to: w.wallet, lamports: lamports(w.sol) }))
@@ -408,7 +425,7 @@ function splitFor(config: SettleConfig, s: PotSplit): PotSplit {
 /**
  * Takes the front of the line, checking each wallet on chain, until every place
  * is filled by a wallet that passed or nobody is left. When a check changes the
- * ledger, the line is worked out again. Without a chain (practice only) it
+ * ledger, the line is worked out again. Without a chain (nothing is paid) it
  * takes the line as it is.
  *
  * What a wallet holds is read once, after 0:00, and kept on the round, so what

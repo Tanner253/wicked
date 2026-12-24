@@ -154,6 +154,8 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
               : `When the ${rules.roundMinutes}-minute round ended, the ${POT} held ${sol(r.potBefore)} SOL. The wallets furthest below their counted average buy that never sold or sent tokens away ${PRACTICE_RUN ? 'would have been' : 'were'} paid from it, each at most what it was down.`
             : r.small && !practice
               ? `${r.small.inLine === 1 ? '1 wallet was' : `${r.small.inLine} wallets were`} in line, but the pot held ${sol(r.potBefore)} of the ${r.small.min} SOL it takes to pay. All of it carried into round ${r.round + 1}, so the next payout is bigger.`
+            : r.locked
+              ? `${r.locked.inLine === 1 ? '1 wallet was' : `${r.locked.inLine} wallets were`} in line, but payouts were paused until a new all-time high. The pot held ${sol(r.potBefore)} SOL and all of it carried into round ${r.round + 1}.`
             : `${practice ? `${PRACTICED} ` : status === 'rollover' || status === 'paid' ? '' : `${CARRIED[status]} `}The pot held ${sol(r.potBefore)} SOL and all of it carried into round ${r.round + 1}.`}
         </p>
       </header>

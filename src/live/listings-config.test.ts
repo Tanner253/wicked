@@ -59,7 +59,7 @@ describe('the listing settings', () => {
     const settings = { winners: 5, split: 'even', roundMinutes: 30, holdMinutes: 60, minBalance: 100_000, minPot: 0.5 } as const
     const doc = newDoc({ mint: OTHER, wallet: 'W', seedId: 's', name: 'n', ticker: 't', settings, team: [], owner: 'o', signedAt: 1, signature: 'x' }, 1)
     const own = m.configFor(c, doc)
-    expect(own).toMatchObject({ mint: OTHER, payoutKey: null, testPayoutKey: null, webhookSecret: null, excludeWallets: [], payoutsEnabled: true, platformWallet: PLATFORM, practiceRun: false, minBurnSol: 0.3 })
+    expect(own).toMatchObject({ mint: OTHER, payoutKey: null, testPayoutKey: null, webhookSecret: null, excludeWallets: [], payoutsEnabled: true, payoutsOver: null, platformWallet: PLATFORM, practiceRun: false, minBurnSol: 0.3 })
     // 88/8/4 with nothing taken off the fees first, which only $WICK has.
     expect(own.rules).toEqual(rulesFor(settings))
     expect([own.rules.burnPct, own.rules.platformPct, own.rules.feeBurnPct ?? 0]).toEqual([8, 4, 0])

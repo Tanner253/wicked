@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useLiveUniverse } from '@/data/hooks'
 import { useMoney } from '@/components/site/Money'
-import { lastPaidOf, settledRounds } from '@/data/view'
+import { lastPaidOf, marketCap, settledRounds } from '@/data/view'
 import { ago } from '@/lib/format'
 import { stillNeeds } from '@/lib/pot-fill'
 import { nobodyPaidYet, paysOrEnds, qualifying } from '@/lib/why'
@@ -51,6 +51,16 @@ export function LiveBar() {
             </a>
           </>
         )}
+      </>
+    )
+  } else if (m && m.until != null) {
+    // Before the stage here too: a round that ended pays nobody.
+    dot = 'bg-amber'
+    const over = `${money.fmt(marketCap(m, m.until))} market cap`
+    short = `Payouts paused until a new high: ${over}`
+    text = (
+      <>
+        <strong className="font-semibold text-amber">Payouts are paused until a new all-time high,</strong> above a {over}. The pot keeps every SOL until then.
       </>
     )
   } else if (m && m.snap.payouts === 'paused') {

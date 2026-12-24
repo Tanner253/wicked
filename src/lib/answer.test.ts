@@ -24,6 +24,7 @@ describe('do I qualify?', () => {
   it('names no amount a round ending now wouldn’t pay', () => {
     expect(ask({}, 1, false, 1e-6, 'small')).toEqual({ word: 'Yes', tone: 'in', text: 'You’re #1 in line, but the pot is still filling. This round would roll over.' })
     expect(ask({}, 1, false, 1e-6, 'off').text).toBe('You’re #1 in line: $4.20 would be yours if payouts were switched on.')
+    expect(ask({}, 1, false, 1e-6, 'high').text).toBe('You’re #1 in line, but payouts are paused until a new all-time high. This round rolls over.')
   })
   it('names the one thing in the way, and whether it can change', () => {
     expect(ask({ sold: true })).toMatchObject({ word: 'No', tone: 'out', text: expect.stringContaining('sold') })

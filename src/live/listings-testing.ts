@@ -141,7 +141,7 @@ export function configWith(secret: string | null, over: Partial<ListingsConfig> 
     open: 'open', testMints: new Set(), missing: [], seeds: readSeeds(secret, null), payoutsEnabled: true, errors: [], max: 20, blocked: new Set(), site: SITE, burnMint: WICK, practiceMint: null, maxEvents: 250_000, maxBytes: 400e6,
     base: {
       mint: newWallet(), slug: 'wick', mongoUri: null, mongoDb: undefined, rpcUrl: 'http://127.0.0.1:1/KEY', historyRpcUrl: null, rpcConcurrency: 12, practiceRun: false,
-      webhookSecret: 'own-hook', payoutKey: 'own-key', testPayoutKey: null, payoutsEnabled: true, platformWallet: PLATFORM, cronSecret: 'cron', priorityMicroLamports: 1, minPayoutSol: 0.01,
+      webhookSecret: 'own-hook', payoutKey: 'own-key', testPayoutKey: null, payoutsEnabled: true, payoutsOver: 1, platformWallet: PLATFORM, cronSecret: 'cron', priorityMicroLamports: 1, minPayoutSol: 0.01,
       burnEnabled: true, minBurnSol: 0.2, reserveSol: 0.02, jupiterUrl: 'http://127.0.0.1:1', jupiterKey: null, rules: { ...({} as ListingsConfig['base']['rules']) }, excludeWallets: ['OWN-TEAM'], listingErrors: [],
       alerts: { webhookUrl: null, telegramToken: null, telegramChat: null },
     },

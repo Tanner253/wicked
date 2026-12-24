@@ -123,6 +123,8 @@ export interface LiveMeta {
   supply?: { tokens: number; at: number }
   /** When round 1 really began, once a vote for another round length has moved `start`. */
   began?: number
+  /** When a trade first went above the price payouts were paused under (lock.ts), and that price. */
+  unlocked?: { above: number; at: number }
   /** What the votes have changed (vote.ts): the rules since the last change that took effect. Missing or null until there is one. */
   voted?: Ballot | null
   /** A counted result waiting for its round to begin. */
@@ -265,6 +267,8 @@ export interface RoundDoc {
   ran?: Ballot
   /** Set when wallets were in line but the pot was still too small to pay: how many, and what it had to hold. */
   small?: { inLine: number; min: number }
+  /** Set when wallets were in line for a full pot, but payouts were paused until a new all-time high (lock.ts): how many. */
+  locked?: { inLine: number }
   /** What the leaders' token accounts held just after 0:00, by wallet. Read once, however often the round is tried (audit.ts). */
   held?: Record<string, Held>
   /** Fingerprint (sha256) of the round's published receipt. A paid round's transaction carries it in its memo. */

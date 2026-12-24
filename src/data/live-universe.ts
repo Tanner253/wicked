@@ -126,7 +126,10 @@ export class LiveMarket implements MarketView {
   }
   /** Why a round that ended now would pay nobody, whoever is in line. */
   get holdsBack() {
-    return this.snap.payouts === 'on' ? null : ('off' as const)
+    return this.snap.payouts === 'on' ? null : this.snap.until != null ? ('high' as const) : ('off' as const)
+  }
+  get until() {
+    return this.snap.until
   }
   get coming() {
     return this.snap.comingSol ?? 0

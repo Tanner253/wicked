@@ -129,6 +129,8 @@ export function configFor(c: ListingsConfig, doc: ListingDoc): LiveConfig {
     excludeWallets: [],
     listingErrors: c.errors,
     payoutsEnabled: c.payoutsEnabled && c.errors.length === 0,
+    // Only $WICK's own payouts wait for a new high.
+    payoutsOver: null,
     burnEnabled: c.base.burnEnabled && c.burnMint != null,
     // Several are read at once, and a slow one must not take every connection the RPC allows.
     rpcConcurrency: Math.max(4, Math.floor(c.base.rpcConcurrency / 3)),

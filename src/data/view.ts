@@ -37,8 +37,10 @@ export interface MarketView {
   readonly coming?: number
   /** SOL the pot must hold to be paid out. Missing means any amount. */
   readonly minPot?: number
-  /** `off` while payouts are switched off. */
-  readonly holdsBack?: 'off' | null
+  /** `off` while payouts are switched off, `high` while they are paused until a new all-time high. */
+  readonly holdsBack?: 'off' | 'high' | null
+  /** The price that high has to beat, SOL per token, while payouts are paused for it. */
+  readonly until?: number
   /** SOL per token. */
   readonly price: number
   readonly startPrice: number
