@@ -67,6 +67,12 @@
 .rs-dry .rs-sum { font-size: 19px; color: var(--color-amber); }
 .rs-more { font-size: 13px; color: var(--color-ink-3); }
 
+/* The switch for alerts, on a round that paid nobody. What it answers stands above the band. */
+.rs-tell { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-left: 16px; padding: 0 16px; border-radius: 8px; background: var(--color-accent); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.rs-tell:hover { background: var(--color-accent-2); }
+.rs-tell[data-on] { background: none; color: var(--color-mint); }
+.rs-told { position: absolute; right: 0; bottom: 100%; left: 0; padding: 10px 16px; border-top: 1px solid var(--color-line-strong); background: var(--color-deep); color: var(--color-ink-2); font-size: 13px; }
+
 /* A round that paid. */
 .rs-show {
   position: fixed;
@@ -131,12 +137,19 @@
 .rs-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--color-line-strong); border-radius: 8px; font-weight: 600; }
 .rs-button.main { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
 
+/* Where there is no room for its words, the switch is its bell alone. */
+@media (max-width: 1023px) {
+  .rs-tell { width: 44px; margin-left: 8px; padding: 0; }
+  .rs-tell > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (max-width: 767px) {
-  .rs-dry { align-items: flex-start; }
+  .rs-dark { align-items: flex-start; }
   .rs-dry .rs-row { flex-direction: column; align-items: stretch; gap: 10px; }
   .rs-dry .rs-said, .rs-dry .rs-slips { flex: none; max-width: none; }
-  .rs-dry .rs-close { margin-top: 4px; }
+  .rs-dark .rs-close { margin-top: 4px; }
   .rs-dry .rs-slips { margin-right: -44px; }
+  /* Under the cross. */
+  .rs-tell { position: absolute; top: 50px; right: max(8px, env(safe-area-inset-right)); }
 }
 @media (min-width: 640px) {
   .rs-lead { font-size: 26px; }

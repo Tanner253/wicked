@@ -25,7 +25,7 @@ import { buildSnapshot, standOf, toResult, type LiveResult, type LiveSnapshot, t
 import { FINAL_STATUSES, type LiveMeta, type VoteChange } from './store'
 import { TOKEN_SUPPLY } from '@/demo/tokens'
 import { ballotOf, COUNT_EVERY_MS, type Ballot } from '@/engine/ballot'
-import { splitPot, tooSmall } from '@/engine/payout'
+import { splitFees, splitPot, tooSmall } from '@/engine/payout'
 import { winners } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
 import type { HandsBoard } from '@/lib/hands'
@@ -547,13 +547,20 @@ export async function roundNow(live: Live, now = Date.now()): Promise<Round> {
   const { start, rules } = clockNow(live.config.rules, meta, now)
   const round = roundAt(now, start, rules.roundMinutes)
   const paid = rounds.find(r => r.status === 'paid')
+  const inLine = async () => {
+    const { snapshot: s, rows } = await standing(live, Date.now())
+    return { s, line: winners([...rows.values()], s.rules) }
+  }
+  const pays = live.config.payoutsEnabled && live.chain != null && rules.minPotSol > 0
   return {
     round,
     msLeft: roundEnd(round, start, rules.roundMinutes) - now,
     last: paid ? { round: paid.round, paidAt: paid.at, winners: paid.winners } : null,
+    pot: pays ? { holds: meta.potSol + splitFees(meta.pendingFeesSol, rules).pot, needs: Math.max(live.config.minPayoutSol, rules.minPotSol) } : null,
+    fill: async () => (await live.store.paidRounds(1))[0]?.round ?? 0,
+    front: async () => (await inLine()).line.map(r => r.holder.wallet),
     line: async () => {
-      const { snapshot: s, rows } = await standing(live, Date.now())
-      const line = winners([...rows.values()], s.rules)
+      const { s, line } = await inLine()
       const pay = splitPot(s.pot, line.length, s.rules, line.map(r => r.verdict.lossSol)).winners
       return s.payouts === 'on' && line.length > 0 && !tooSmall(s.pot, pay, s.minPot) ? line.map((r, i) => ({ wallet: r.holder.wallet, sol: pay[i] })) : []
     },

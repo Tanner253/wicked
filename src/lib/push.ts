@@ -40,6 +40,9 @@ export const canPush = () => 'serviceWorker' in navigator && 'PushManager' in wi
 /** An iPhone or iPad that shows the site in a tab. There, only an app on the Home Screen may send alerts. */
 export const needsHomeScreen = () => !canPush() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
 
+/** The browser inside another Android app, such as X's: it has no alerts at all, while the phone's own browser does. */
+export const needsOwnBrowser = () => !canPush() && /Android/.test(navigator.userAgent)
+
 const isOn = () => {
   try {
     return canPush() && Notification.permission === 'granted' && localStorage.getItem(KEY) != null

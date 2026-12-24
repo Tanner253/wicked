@@ -5,13 +5,14 @@ import { myWin } from '@/lib/share'
 import Link from 'next/link'
 import { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 import { useMoney } from '@/components/site/Money'
+import { Bell, useAlertSwitch } from '@/components/token/AlertSwitch'
 import { getLiveUniverse } from '@/data/live-universe'
 import { clock, depth, ordinal, shortAddress } from '@/lib/format'
 import { myWallet, useMyWallet } from '@/lib/my-wallet'
 import { isPractice, type PracticeFinish } from '@/lib/practice-finish'
 import { newMemory, roundView, viewKey, type RoundView } from '@/lib/round-show'
 import { CARRIED } from '@/lib/round-text'
-import { LIVE_TOKEN, solscanTx } from '@/live/public'
+import { LAUNCHED, LIVE_TOKEN, solscanTx } from '@/live/public'
 import { BAGHOLDER } from './Bagholder'
 import { usePracticeFinish } from './use-practice-finish'
 import './round-show.css'
@@ -93,6 +94,25 @@ function Close({ onClose, label }: { onClose: () => void; label: string }) {
         <path d="M4 4L16 16M16 4L4 16" stroke="currentColor" strokeWidth="2.4" />
       </svg>
     </button>
+  )
+}
+
+/** For whoever just saw a round pay nobody and has no alerts yet. They are about our own coin only. */
+function TellMe() {
+  const { page } = use(Coin)
+  const { possible, on, busy, note, flip } = useAlertSwitch()
+  // Switched on from here, it stays to say so. Whoever had them on already has no use for it.
+  if (!LAUNCHED || page !== `/t/${LIVE_TOKEN?.slug}` || !possible || (on && !note && !busy)) return null
+  return (
+    <>
+      <button type="button" onClick={on ? undefined : flip} disabled={busy} data-on={on || undefined} className="rs-tell">
+        <Bell />
+        <span>{busy ? 'One moment…' : on ? 'Alerts on' : 'Alert me when it pays'}</span>
+      </button>
+      <p role="status" className={note ? 'rs-told' : 'sr-only'}>
+        {note}
+      </p>
+    </>
   )
 }
 
@@ -213,6 +233,7 @@ function Nobody({ view, onClose }: { view: Extract<RoundView, { kind: 'nobody' }
           </span>
         </span>
       </div>
+      <TellMe />
       <Close onClose={onClose} label="Hide" />
     </aside>
   )
@@ -255,6 +276,7 @@ function Finish({ finish: f, grew, onClose }: { finish: PracticeFinish; grew: nu
           {more > 0 && <span className="rs-more">and {more} more in line</span>}
         </span>
       </Link>
+      <TellMe />
       <Close onClose={onClose} label="Hide" />
     </aside>
   )

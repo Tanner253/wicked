@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MongoClient } from 'mongodb'
-import { greet, lineMessage, MemoryPush, MongoPush, paidMessage, PER_CONNECTION, tell, tellRound, type About, type Device, type Message, type PushStore, type Round } from './push'
+import { greet, lineMessage, MemoryPush, MongoPush, nearMessage, paidMessage, PER_CONNECTION, tell, tellRound, type About, type Device, type Message, type PushStore, type Round } from './push'
 import type { Sent } from './web-push'
 
 /** Against the in-memory store always, and against MongoDB when TEST_MONGODB_URI is set (a database of its own, dropped afterwards). */
@@ -56,7 +56,8 @@ describe.each(stores)('who wants alerts, in %s', (_, open) => {
     expect(a).toEqual(b)
     expect(await s.keys()).toEqual(a)
     expect((await Promise.all([s.claim('x', T), s.claim('x', T), s.claim('x', T)])).filter(Boolean)).toHaveLength(1)
-    expect(await s.claim('y', T)).toBe(true)
+    expect(await s.claim('y', T, 60 * 86_400_000)).toBe(true)
+    expect(await s.claim('y', T, 60 * 86_400_000)).toBe(false)
   })
 })
 
@@ -65,14 +66,24 @@ describe('what they are told', () => {
 
   it('is about their own place, or else about the pot', () => {
     const o = { round: 131, msLeft: 179_000, usd: 60 }
-    expect(lineMessage(about, line, 'W2', o)).toEqual({ title: 'You’re #2 in line', body: '$1.80 is yours in 3 min if the price stays here.', tag: 'wicked-line-131', url: '/t/wick' })
+    expect(lineMessage(about, line, 'W2', o)).toEqual({ title: 'You’re #2 in line', body: '$1.80 is yours in 3 min if the price stays here.', tag: 'wicked-line-131', url: '/t/wick', lasts: 179 })
     for (const wallet of [null, 'W9']) expect(lineMessage(about, line, wallet, o)).toMatchObject({ title: 'The $WICK pot is full', body: '2 holders are in line for $6.00. It pays in 3 min.' })
     expect(lineMessage(about, line.slice(0, 1), null, { ...o, usd: null }).body).toBe('1 holder is in line for 0.070 SOL. It pays in 3 min.')
   })
 
   it('is what the payout sent', () => {
-    expect(paidMessage(about, 122, line[0], 60)).toEqual({ title: 'Got wicked, got paid', body: 'Round 122 sent you $4.20 (0.070 SOL). It’s in your wallet.', tag: 'wicked-paid-122', url: '/t/wick/payouts/122' })
+    expect(paidMessage(about, 122, line[0], 60)).toEqual({ title: 'Got wicked, got paid', body: 'Round 122 sent you $4.20 (0.070 SOL). It’s in your wallet.', tag: 'wicked-paid-122', url: '/t/wick/payouts/122', lasts: 86_400 })
     expect(paidMessage(about, 122, line[0], null).body).toBe('Round 122 sent you 0.070 SOL. It’s in your wallet.')
+  })
+})
+
+describe('a pot that is nearly full', () => {
+  it('says how far it has to go, and your place if you have one', () => {
+    const pot = { holds: 0.2049, needs: 0.25 }
+    expect(nearMessage(about, pot, 1, { fill: 122, usd: 60 })).toEqual({ title: 'The $WICK pot is 81% full', body: 'You’re #2 in line right now. $2.71 to go until it pays.', tag: 'wicked-near-122', url: '/t/wick', lasts: 3_600 })
+    expect(nearMessage(about, pot, -1, { fill: 122, usd: null }).body).toBe('0.045 SOL to go. Once it’s full, the next 0:00 pays the holders who are down the most.')
+    // Never "100% full" while it isn't.
+    expect(nearMessage(about, { holds: 0.24999, needs: 0.25 }, -1, { fill: 0, usd: null }).title).toBe('The $WICK pot is 99% full')
   })
 })
 
@@ -88,14 +99,15 @@ describe('telling them', () => {
     await s.put(device('pot'), 'a', T)
     return s
   }
-  const round = (over: Partial<Round> = {}): Round => ({ round: 131, msLeft: 179_000, last: null, line: async () => [{ wallet: 'W1', sol: 0.1 }], ...over })
+  const round = (over: Partial<Round> = {}): Round => ({ round: 131, msLeft: 179_000, last: null, line: async () => [{ wallet: 'W1', sol: 0.1 }], pot: null, fill: async () => 122, front: async () => ['W2', 'W1'], ...over })
   const usd = async () => null
+  const empty: Message = { title: '', body: '', tag: '', url: '', lasts: 60 }
 
   it('happens once per round, however often it is looked at', async () => {
     const s = await filled()
     const { out, send } = sending()
-    expect(await tellRound(s, about, round(), { usd, send, now: T })).toEqual({ line: 3, paid: 0 })
-    expect(await tellRound(s, about, round({ msLeft: 119_000 }), { usd, send, now: T })).toEqual({ line: 0, paid: 0 })
+    expect(await tellRound(s, about, round(), { usd, send, now: T })).toEqual({ near: 0, line: 3, paid: 0 })
+    expect(await tellRound(s, about, round({ msLeft: 119_000 }), { usd, send, now: T })).toEqual({ near: 0, line: 0, paid: 0 })
     expect(out.map(([d, m]) => [d, m.title]).sort()).toEqual([['one', 'You’re #1 in line'], ['pot', 'The $WICK pot is full'], ['two', 'The $WICK pot is full']])
   })
 
@@ -115,10 +127,26 @@ describe('telling them', () => {
     const s = await filled()
     const { out, send } = sending()
     const last = { round: 130, paidAt: T - 30_000, winners: [{ wallet: 'W2', sol: 0.05 }, { wallet: 'W7', sol: 0.02 }] }
-    expect(await tellRound(s, about, round({ msLeft: 800_000, last }), { usd, send, now: T })).toEqual({ line: 0, paid: 1 })
+    expect(await tellRound(s, about, round({ msLeft: 800_000, last }), { usd, send, now: T })).toEqual({ near: 0, line: 0, paid: 1 })
     expect(out).toEqual([['two', paidMessage(about, 130, last.winners[0], null)]])
     await tellRound(s, about, round({ msLeft: 740_000, last }), { usd, send, now: T })
     expect(out).toHaveLength(1)
+  })
+
+  it('says once per payout that the pot is nearly full, with each their place', async () => {
+    const s = await filled()
+    const { out, send } = sending()
+    const at = (holds: number, over: Partial<Round> = {}) => tellRound(s, about, round({ msLeft: 800_000, pot: { holds, needs: 0.25 }, ...over }), { usd, send, now: T })
+    // Too early, already full, or so late that the line's own message is about to go out.
+    await at(0.19, { fill: () => Promise.reject(new Error('not asked for')) })
+    await at(0.25)
+    await at(0.21, { msLeft: 30_000 })
+    expect(out).toEqual([])
+    expect(await at(0.2)).toEqual({ near: 3, line: 0, paid: 0 })
+    expect(out.map(([d, m]) => [d, m.body.split('.')[0]]).sort()).toEqual([['one', 'You’re #2 in line right now'], ['pot', '0'], ['two', 'You’re #1 in line right now']])
+    // Rounds later, still filling up: they have heard. After the next payout it is news again.
+    expect(await at(0.24, { round: 140 })).toMatchObject({ near: 0 })
+    expect(await at(0.21, { round: 150, fill: async () => 141 })).toMatchObject({ near: 3 })
   })
 
   it('says nothing about a payout from long ago', async () => {
@@ -131,7 +159,7 @@ describe('telling them', () => {
   it('forgets a browser that is gone, and keeps one that only didn’t answer', async () => {
     const s = await filled()
     const { send } = sending(d => (d.endsWith('one') ? 'gone' : d.endsWith('two') ? 'failed' : 'ok'))
-    expect(await tell(s, await s.all(), () => ({ title: '', body: '', tag: '', url: '' }), send)).toBe(1)
+    expect(await tell(s, await s.all(), () => empty, send)).toBe(1)
     expect((await s.all()).map(d => d.endpoint.split('/').pop())).toEqual(['two', 'pot'])
   })
 
@@ -139,10 +167,9 @@ describe('telling them', () => {
     const waited: number[] = []
     const sleep = async (ms: number) => void waited.push(ms)
     const answers: Sent[] = ['gone', 'gone', 'ok']
-    const hello = { title: '', body: '', tag: '', url: '' }
-    expect(await greet(async () => answers.shift()!, device('new'), hello, sleep)).toBe(true)
+    expect(await greet(async () => answers.shift()!, device('new'), empty, sleep)).toBe(true)
     expect(waited).toEqual([1_500, 2_500])
-    expect(await greet(async () => 'gone', device('never'), hello, sleep)).toBe(false)
+    expect(await greet(async () => 'gone', device('never'), empty, sleep)).toBe(false)
   })
 
   it('stops when the minute is used up', async () => {
@@ -150,6 +177,6 @@ describe('telling them', () => {
     let clock = T
     const send = async (): Promise<Sent> => ((clock += 60_000), 'ok')
     const many = Array.from({ length: 200 }, (_, i) => device(`m${i}`))
-    expect(await tell(s, many, () => ({ title: '', body: '', tag: '', url: '' }), send, () => clock)).toBeLessThan(200)
+    expect(await tell(s, many, () => empty, send, () => clock)).toBeLessThan(200)
   })
 })

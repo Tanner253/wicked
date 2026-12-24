@@ -11,9 +11,6 @@ import { roundNow, type Live } from './server'
 
 export const ABOUT: About = { ticker: LIVE_TOKEN?.ticker ?? '', page: `/t/${LIVE_TOKEN?.slug ?? ''}` }
 
-/** A round's news is worth nothing after it, so a phone that was off until then isn't bothered. */
-const TTL_S = 15 * 60
-
 /** Null where nobody can sign up: the demo, a practice run, or a site without a database. */
 export async function openPush(): Promise<PushStore | null> {
   const config = LAUNCHED ? liveConfig() : null
@@ -21,7 +18,7 @@ export async function openPush(): Promise<PushStore | null> {
   return new MongoPush((await mongoClient(config.mongoUri)).db(config.mongoDb))
 }
 
-export const sendWith = async (store: PushStore) => sender(await store.keys(), SITE_URL, TTL_S)
+export const sendWith = async (store: PushStore) => sender(await store.keys(), SITE_URL)
 
 export async function tellNow(live: Live): Promise<void> {
   const store = await openPush()

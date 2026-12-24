@@ -2,6 +2,7 @@ import { ShareX } from '@/components/site/ShareX'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
+import { AlertSwitch } from '@/components/token/AlertSwitch'
 import { Who } from '@/components/token/Who'
 import { notFound } from 'next/navigation'
 import { connection } from 'next/server'
@@ -17,7 +18,7 @@ import { findAny, receiptOn, roundOn } from '@/data/listed'
 import { MAX_DEMO_ROUND, demoRound } from '@/demo/rounds'
 import { rulesToday, tokenRules } from '@/data/token-rules'
 import { rulesWith } from '@/engine/ballot'
-import { IS_LIVE, LAUNCHED, PRACTICE_RUN, solscanTx } from '@/live/public'
+import { IS_LIVE, LAUNCHED, LIVE_TOKEN, PRACTICE_RUN, solscanTx } from '@/live/public'
 import { ART, BRAND } from '@/lib/brand'
 import { depth, ordinal, shortAddress, sol } from '@/lib/format'
 import { GOT, got } from '@/lib/got'
@@ -118,6 +119,7 @@ async function Round({ params }: Pick<PageProps<'/t/[slug]/payouts/[round]'>, 'p
           </ShareX>
         )}
       </div>
+      {LAUNCHED && slug === LIVE_TOKEN?.slug && <AlertSwitch wide="always" className="mt-2" />}
     </aside>
   )
 

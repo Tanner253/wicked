@@ -3,8 +3,9 @@ import { shortAddress, sol } from '@/lib/format'
 import { makeKeys, sendPush, type PushKeys, type Sent, type Subscription } from './web-push'
 
 /**
- * Alerts for people who don't have the site open: a full pot is about to pay,
- * your wallet is in line for it, your wallet was paid. A browser signs itself
+ * Alerts for people who don't have the site open: the pot is nearly full, a
+ * full pot is about to pay and whether your wallet is in line for it, your
+ * wallet was paid. A browser signs itself
  * up on the token's page, with the wallet its owner typed in there or without
  * one, and is forgotten when they switch alerts off or the browser is gone.
  *
@@ -29,8 +30,8 @@ export interface PushStore {
   /** Those that follow one of these wallets. */
   following(wallets: readonly string[]): Promise<Device[]>
   all(): Promise<Device[]>
-  /** True for the first to ask: whoever that is does the telling. */
-  claim(what: string, now: number): Promise<boolean>
+  /** True for the first to ask: whoever that is does the telling. Remembered for `ms`. */
+  claim(what: string, now: number, ms?: number): Promise<boolean>
 }
 
 /** New browsers from one connection, and in all. More than this a minute has no room for. */
@@ -38,7 +39,7 @@ export const PER_CONNECTION = 10
 export const MOST = 5_000
 /** A browser that hasn't opened the site for this long is forgotten. */
 const KEPT_MS = 90 * 86_400_000
-const CLAIM_MS = 86_400_000
+const DAY_MS = 86_400_000
 
 export class MemoryPush implements PushStore {
   private readonly devices = new Map<string, Device & { from: string }>()
@@ -152,10 +153,10 @@ export class MongoPush implements PushStore {
     return this.read({})
   }
 
-  async claim(what: string, now: number) {
+  async claim(what: string, now: number, ms = DAY_MS) {
     await this.ready()
     try {
-      await this.notes.insertOne({ _id: what, until: new Date(now + CLAIM_MS) })
+      await this.notes.insertOne({ _id: what, until: new Date(now + ms) })
       return true
     } catch (err) {
       if (taken(err)) return false
@@ -171,6 +172,8 @@ export interface Message {
   tag: string
   /** The page it opens. */
   url: string
+  /** For how many seconds it is worth showing. A phone that is off for longer never gets it. */
+  lasts: number
 }
 
 /** The coin as messages speak of it. */
@@ -192,10 +195,23 @@ const minutes = (ms: number) => Math.max(1, Math.round(ms / 60_000))
 
 export const helloMessage = (about: About, wallet: string | null): Message => ({
   title: 'Alerts are on',
-  body: wallet ? `You’ll hear when a full pot is about to pay, and when it pays ${shortAddress(wallet)}.` : `You’ll hear when a full $${about.ticker} pot is about to pay.`,
+  body: wallet ? `You’ll hear when the pot is nearly full, before it pays, and when it pays ${shortAddress(wallet)}.` : `You’ll hear when the $${about.ticker} pot is nearly full, and before it pays.`,
   tag: 'wicked-on',
   url: about.page,
+  lasts: 60,
 })
+
+/** `at` is the place this wallet would have, from 0, or -1. No amount: what it gets is only known once the pot is full. */
+export function nearMessage(about: About, pot: Pot, at: number, o: { fill: number; usd: number | null }): Message {
+  const toGo = `${amount(pot.needs - pot.holds, o.usd)} to go`
+  return {
+    title: `The $${about.ticker} pot is ${Math.floor((pot.holds / pot.needs) * 100)}% full`,
+    body: at >= 0 ? `You’re #${at + 1} in line right now. ${toGo} until it pays.` : `${toGo}. Once it’s full, the next 0:00 pays the holders who are down the most.`,
+    tag: `wicked-near-${o.fill}`,
+    url: about.page,
+    lasts: 3_600,
+  }
+}
 
 export function lineMessage(about: About, line: readonly Share[], wallet: string | null, o: { round: number; msLeft: number; usd: number | null }): Message {
   const at = wallet == null ? -1 : line.findIndex(w => w.wallet === wallet)
@@ -204,6 +220,8 @@ export function lineMessage(about: About, line: readonly Share[], wallet: string
   return {
     tag: `wicked-line-${o.round}`,
     url: about.page,
+    // After 0:00 it would be wrong.
+    lasts: Math.max(1, Math.floor(o.msLeft / 1000)),
     ...(at >= 0
       ? { title: `You’re #${at + 1} in line`, body: `${amount(line[at].sol, o.usd)} is yours in ${min} min if the price stays here.` }
       : { title: `The $${about.ticker} pot is full`, body: `${line.length} ${line.length === 1 ? 'holder is' : 'holders are'} in line for ${amount(total, o.usd)}. It pays in ${min} min.` }),
@@ -215,6 +233,7 @@ export const paidMessage = (about: About, round: number, win: Share, usd: number
   body: `Round ${round} sent you ${amount(win.sol, usd)}${usd == null ? '' : ` (${sol(win.sol)} SOL)`}. It’s in your wallet.`,
   tag: `wicked-paid-${round}`,
   url: `${about.page}/payouts/${round}`,
+  lasts: 86_400,
 })
 
 /** A push service only knows a new address some seconds after it gave it out, and calls it expired until then. */
@@ -258,6 +277,15 @@ export const TELL_FROM_MS = 190_000
 export const TELL_UNTIL_MS = 50_000
 /** After that long a payout is old news. */
 export const NEWS_MS = 10 * 60_000
+/** A pot this full is worth a word, once until the next payout. */
+export const NEAR = 0.8
+const FILL_MS = 60 * DAY_MS
+
+/** What the pot holds, and what it takes to pay. */
+export interface Pot {
+  holds: number
+  needs: number
+}
 
 export interface Round {
   /** The round under way, and how long it has. */
@@ -265,14 +293,20 @@ export interface Round {
   msLeft: number
   /** Whom it would pay if the price stays. Empty if nobody, or if the pot isn't full. */
   line: () => Promise<readonly Share[]>
+  /** Null where a pot of any size pays, or while payouts are off. */
+  pot: Pot | null
+  /** Which fill of the pot this is: the last round that paid, or 0. */
+  fill: () => Promise<number>
+  /** The wallets a full pot would pay, in order. */
+  front: () => Promise<readonly string[]>
   /** The last round that is over. */
   last: { round: number; paidAt: number; winners: readonly Share[] } | null
 }
 
-/** Tells whoever has to be told now. Each round's two messages go out once, however many servers look at it. */
-export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ line: number; paid: number }> {
+/** Tells whoever has to be told now. Each message goes out once, however many servers look at the round. */
+export async function tellRound(store: PushStore, about: About, r: Round, o: { usd: () => Promise<number | null>; send: Send; now?: number }): Promise<{ near: number; line: number; paid: number }> {
   const now = o.now ?? Date.now()
-  const told = { line: 0, paid: 0 }
+  const told = { near: 0, line: 0, paid: 0 }
   if (r.last && now - r.last.paidAt < NEWS_MS && (await store.claim(`paid:${about.page}:${r.last.round}`, now))) {
     const { round, winners } = r.last
     const devices = await store.following(winners.map(w => w.wallet))
@@ -287,7 +321,20 @@ export async function tellRound(store: PushStore, about: About, r: Round, o: { u
       told.line = await tell(store, devices, d => lineMessage(about, line, d.wallet, { round: r.round, msLeft: r.msLeft, usd }), o.send)
     }
   }
+  // Not in the last minutes: if it fills up in them, the message about the line says more.
+  const { pot } = r
+  if (pot && r.msLeft > TELL_FROM_MS && pot.holds < pot.needs && pot.holds >= pot.needs * NEAR) {
+    const fill = await r.fill()
+    if (await store.claim(`near:${about.page}:${fill}`, now, FILL_MS)) {
+      const devices = await store.all()
+      const [front, usd] = devices.length ? await Promise.all([r.front(), o.usd()]) : [[], null]
+      told.near = await tell(store, devices, d => nearMessage(about, pot, d.wallet == null ? -1 : front.indexOf(d.wallet), { fill, usd }), o.send)
+    }
+  }
   return told
 }
 
-export const sender = (keys: PushKeys, site: string, ttl: number): Send => (to, message) => sendPush(to, message, { keys, site, ttl })
+export const sender =
+  (keys: PushKeys, site: string): Send =>
+  (to, { lasts, ...message }) =>
+    sendPush(to, message, { keys, site, ttl: lasts })

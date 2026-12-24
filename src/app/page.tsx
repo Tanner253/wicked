@@ -7,6 +7,7 @@ import { HeroFuse, HeroNumbers } from '@/components/home/HeroRound'
 import { NotPaidYet } from '@/components/home/NotPaidYet'
 import { Scenario } from '@/components/home/Scenario'
 import { TradeTape } from '@/components/home/TradeTape'
+import { AlertSwitch } from '@/components/token/AlertSwitch'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
 import { WICK_FEE_BURN_PCT } from '@/engine/listing'
@@ -89,6 +90,12 @@ export default async function Home() {
               <Link href={LAUNCHED ? `/t/${FEATURED_SLUG}#qualify` : '/tokens'} className="rounded-lg border border-line-strong px-4 py-3 text-center whitespace-nowrap text-ink hover:border-ink-3 sm:px-5">
                 {PRACTICE_RUN ? 'The practice run' : LAUNCHED ? 'Do I qualify?' : 'Browse tokens'}
               </Link>
+              {/* Its height is kept: what a browser can do is only known once the page runs. */}
+              {LAUNCHED && (
+                <div className="col-span-2 min-h-11 sm:min-h-0 sm:basis-full">
+                  <AlertSwitch wide="phone" />
+                </div>
+              )}
             </div>
           </div>
           <Scenario />

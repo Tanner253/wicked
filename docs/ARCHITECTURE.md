@@ -162,9 +162,17 @@ The test "never pays a round twice or loses track of the pot" in [`settle.test.t
 
 ## Alerts for holders
 
-Anybody can switch alerts on at the token's page. They reach a computer or a phone with the site closed.
+Anybody can switch alerts on at the token's page, the homepage, the winners page and every payout. They reach a computer or a phone with the site closed.
 
-- Two are sent, each once a round: about three minutes before a full pot pays (with your place, if your wallet is in line), and when a payout went to your wallet. A round that would pay nobody sends nothing.
+- Three are sent, each once, with your place in line if you typed your wallet in:
+
+  | When | A phone that was off gets it |
+  | --- | --- |
+  | The pot is 80% full, once until the next payout | Up to an hour later |
+  | A full pot pays in about three minutes | Until 0:00 |
+  | A payout went to your wallet | Up to a day later |
+
+- A round that would pay nobody sends nothing.
 - The minute tick sends them next to its work on the round ([`push.ts`](../src/live/push.ts)). Nothing about an alert can hold up a payout, and one that fails isn't sent again.
 - What is kept: the address the browser's push service gave out, and the wallet typed in, if any. Switching alerts off deletes both. So does the push service calling the address gone, or 90 days without a visit.
 - The messages are encrypted for that one browser, and the server sends to the push services of Google, Mozilla, Microsoft and Apple only ([`web-push.ts`](../src/live/web-push.ts)). The site's signing keys are made on first use and stay in the database.

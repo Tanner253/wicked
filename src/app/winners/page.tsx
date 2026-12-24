@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { pageMeta } from '@/lib/page-meta'
 import { IS_LIVE, LAUNCHED, PRACTICE_RUN } from '@/live/public'
+import { AlertSwitch } from '@/components/token/AlertSwitch'
 import { Winners } from '@/components/token/Winners'
 
 export const metadata: Metadata = pageMeta(
@@ -21,6 +22,7 @@ export default function WinnersPage() {
           ? 'Worked out on another project’s real trades. Nobody was paid: the biggest amounts, the deepest wallets, and the ones picked most.'
           : `${IS_LIVE ? 'The biggest payouts' : 'Every simulated payout on every demo token. The biggest'}, the deepest underwater when paid, and the wallets paid the most.`}
       </p>
+      {LAUNCHED && <AlertSwitch className="mt-6 min-h-11" />}
       <div className="mt-12">
         <Winners />
       </div>
