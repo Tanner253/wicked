@@ -73,7 +73,7 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
         <span className={`font-mono text-sm tabular ${down < 0 ? 'text-red-text' : 'text-ink-2'}`}>{pct(down)}</span>
       )}
       <p className="min-w-0 basis-full text-sm text-ink-2 tabular md:flex-1 md:basis-0">{nothing ?? a?.text}</p>
-      <span className="flex items-center gap-4">
+      <span className="flex flex-wrap items-center gap-x-4">
         {stand.holder && !shown && (
           <button type="button" onClick={onShow} className={LINK}>
             Show on chart
@@ -88,6 +88,11 @@ export function MyWallet({ address, stand, market, slug, ticker, gets, holds, sh
         {LAUNCHED && stand.holder && !nothing && !stand.holder.sold && !stand.holder.movedOut && stand.holder.balance >= market.rules.minBalance && (
           <Link prefetch={false} href={`/t/${slug}/hands/${address}`} className={LINK}>
             Never sold →
+          </Link>
+        )}
+        {LAUNCHED && slug === LIVE_TOKEN?.slug && stand.holder && !nothing && (
+          <Link prefetch={false} href="/wrapped" className={LINK}>
+            My 2026 →
           </Link>
         )}
         <button type="button" onClick={() => setMyWallet(null)} className={LINK}>

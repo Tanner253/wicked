@@ -32,9 +32,11 @@ import { winners } from '@/engine/ranking'
 import type { Rules } from '@/engine/rules'
 import type { HandsBoard } from '@/lib/hands'
 import type { PaidWallet } from '@/lib/paid-wallet'
+import type { Wrapped } from '@/lib/wrapped'
 import { maySettle, thisVersion } from './version'
 import { applyVote, checkVoters, clockNow, countVotes, rulesNow, standings, votersNow, type Standings } from './vote'
 import { runTestPayout } from './testpay'
+import { wrappedOf } from './wrapped'
 
 /**
  * Live mode's services for route handlers: the store, the chain, and the
@@ -686,6 +688,11 @@ export async function handCard(live: Live, wallet: string, now = Date.now()): Pr
 /** Everything the pot ever paid one wallet. Null if it never paid it. */
 export async function paidTo(live: Live, wallet: string, now = Date.now()): Promise<PaidWallet | null> {
   return paidOf(live.store, await standing(live, now), wallet)
+}
+
+/** The coin's year, and one wallet's in it (lib/wrapped.ts). Null before its first trade. */
+export async function wrapped(live: Live, ticker: string, wallet: string | null, now = Date.now()): Promise<Wrapped | null> {
+  return wrappedOf(live.store, await standing(live, now), ticker, wallet)
 }
 
 /** Where any one wallet stands, including those too far down to be on the board. */

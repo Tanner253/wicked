@@ -1,0 +1,58 @@
+/* What moves in the pictures (lib/wrapped-art.ts). Without motion they stand as drawn. */
+.wr-art { display: block; width: 100%; min-height: 0; overflow: visible; }
+.wr-art g { transform-box: view-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .wr-art .wa-flame { transform-origin: 0 0; animation: wa-flicker .52s steps(1) infinite; }
+  .wr-art .wa-hop { animation: wa-hop 1.7s cubic-bezier(.3, 0, .5, 1) .9s infinite; }
+  .wr-art .wa-flag { transform-origin: 100px 32px; animation: wa-wave .9s ease-in-out infinite alternate; }
+  .wr-art .wa-slip { transform-origin: 100px 24px; animation: wa-slip .5s cubic-bezier(.2, .9, .3, 1.3) calc(var(--i) * .16s + .3s) backwards; }
+  .wr-art .wa-bell { transform-origin: 100px 160px; animation: wa-ding 2.4s ease-out 1s infinite; }
+  .wr-art .wa-ring { animation: wa-ring 2.4s steps(1) 1s infinite; }
+  .wr-art .wa-bounce { animation: wa-bounce 1.5s cubic-bezier(.33, 0, .67, 1) infinite; }
+  .wr-art .wa-mat { transform-origin: 100px 152px; animation: wa-mat 1.5s linear infinite; }
+  .wr-art .wa-rays { transform-origin: 0 0; animation: wa-turn 30s linear infinite; }
+  .wr-art .wa-turn { transform-origin: 100px 56px; animation: wa-turn 24s linear infinite; }
+  .wr-art .wa-sway { transform-origin: 100px 194px; animation: wa-sway 3.2s ease-in-out 1.6s infinite alternate; }
+  .wr-art .wa-drop { animation: wa-drop .42s cubic-bezier(.5, 0, .7, 1) calc(var(--i) * .1s + .25s) backwards; }
+  .wr-art .wa-peck { transform-origin: 0 0; animation: wa-peck 2.8s steps(1) infinite; }
+  .wr-art .wa-walk { animation: wa-walk 5s steps(12) infinite alternate; }
+  .wr-art .wa-toss { animation-duration: 2.1s; animation-timing-function: linear; animation-iteration-count: infinite; }
+  .wr-art .wa-float { transform-origin: 112px 100px; animation: wa-float 4s ease-in-out infinite alternate; }
+  .wr-art .wa-stroll { transform-origin: 100px 176px; animation: wa-stroll .56s ease-in-out infinite alternate; }
+  .wr-art .wa-leg { transform-origin: 98px 146px; animation: wa-leg .56s ease-in-out infinite alternate; }
+  .wr-art .wa-other { animation-direction: alternate-reverse; }
+  .wr-art .wa-road { animation: wa-road .8s linear infinite; }
+  .wr-art .wa-stand, .wr-art .wa-pale { animation: wa-come .3s ease-out calc(var(--i) * .035s + .25s) backwards; }
+  .wr-art .wa-me { transform-box: fill-box; transform-origin: 50% 100%; animation: wa-me .6s cubic-bezier(.2, .9, .3, 1.4) 1.5s backwards, wa-cheer 1s ease-in-out 2.4s infinite; }
+  .wr-art .wa-grow { transform-origin: 100px 118px; animation: wa-grow .4s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i) * .07s + .4s) backwards; }
+  .wr-art .wa-pop { transform-origin: 0 0; animation: wa-pop .5s cubic-bezier(.1, .9, .3, 1) calc(var(--i) * .12s + 1.3s) backwards; }
+  .wr-art .wa-lock { transform-origin: 100px 90px; animation: wa-clamp .5s cubic-bezier(.3, 1.6, .5, 1) 1.5s backwards, wa-rattle 3.4s linear 2.6s infinite; }
+}
+@keyframes wa-flicker { 0% { transform: none; } 25% { transform: scale(.94, 1.09) skewX(-5deg); } 50% { transform: scale(1.05, .95) skewX(4deg); } 75% { transform: scale(.97, 1.05) skewX(2deg); } }
+@keyframes wa-hop { 0%, 46%, 100% { transform: none; } 20% { transform: translateY(-15px); } 34% { transform: translateY(0); } 40% { transform: translateY(-3px); } }
+@keyframes wa-wave { from { transform: skewY(-7deg) scaleX(.94); } to { transform: skewY(6deg); } }
+@keyframes wa-slip { from { transform: translateY(-60px); } }
+@keyframes wa-ding { 0%, 22%, 100% { transform: none; } 3% { transform: rotate(4deg); } 7% { transform: rotate(-4deg); } 11% { transform: rotate(3deg); } 16% { transform: rotate(-1.5deg); } }
+@keyframes wa-ring { 0% { opacity: 1; } 24%, 100% { opacity: 0; } }
+@keyframes wa-bounce { 0%, 100% { transform: translateY(-16px); } 48% { transform: translateY(54px); } 54% { transform: translateY(54px); } }
+@keyframes wa-mat { 0%, 36%, 66%, 100% { transform: none; } 50% { transform: scaleY(2.1); } 58% { transform: scaleY(-.5); } }
+@keyframes wa-turn { to { transform: rotate(360deg); } }
+@keyframes wa-sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
+@keyframes wa-drop { from { opacity: 0; transform: translateY(-170px); } 30% { opacity: 1; } 80% { transform: translateY(4px); } }
+@keyframes wa-peck { 0%, 100% { transform: none; } 40% { transform: rotate(22deg); } 46% { transform: none; } 52% { transform: rotate(22deg); } 58% { transform: none; } 80% { transform: translateY(-4px); } 84% { transform: none; } }
+@keyframes wa-walk { to { transform: translateX(-26px); } }
+/* Over the arc and back from hand to hand, each bag from where it is drawn. */
+@keyframes wa-toss-0 { 0%, 100% { transform: none; } 16.7% { transform: translate(26px, -36px); } 33.3% { transform: translate(52px, -48px); } 50% { transform: translate(78px, -36px); } 66.7% { transform: translate(104px, 0); } 83.3% { transform: translate(52px, 10px); } }
+@keyframes wa-toss-1 { 0%, 100% { transform: none; } 16.7% { transform: translate(26px, 12px); } 33.3% { transform: translate(52px, 48px); } 50% { transform: translate(0, 58px); } 66.7% { transform: translate(-52px, 48px); } 83.3% { transform: translate(-26px, 12px); } }
+@keyframes wa-toss-2 { 0%, 100% { transform: none; } 16.7% { transform: translate(-52px, 10px); } 33.3% { transform: translate(-104px, 0); } 50% { transform: translate(-78px, -36px); } 66.7% { transform: translate(-52px, -48px); } 83.3% { transform: translate(-26px, -36px); } }
+@keyframes wa-float { from { transform: translateY(9px) rotate(-3deg); } to { transform: translateY(-9px) rotate(4deg); } }
+@keyframes wa-stroll { from { transform: rotate(-3.5deg) translateY(-2px); } to { transform: rotate(3deg); } }
+@keyframes wa-leg { from { transform: rotate(17deg); } to { transform: rotate(-17deg); } }
+@keyframes wa-road { to { transform: translateX(-34px); } }
+@keyframes wa-come { from { opacity: 0; transform: translateY(9px); } }
+@keyframes wa-me { from { opacity: 0; transform: translateY(-70px); } }
+@keyframes wa-cheer { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-7px); } }
+@keyframes wa-grow { from { transform: scaleY(0); } }
+@keyframes wa-pop { from { transform: scale(0) rotate(-60deg); } 60% { transform: scale(1.5); } }
+@keyframes wa-clamp { from { opacity: 0; transform: scale(2.4) rotate(-16deg); } }
+@keyframes wa-rattle { 0%, 12%, 100% { transform: none; } 2%, 6%, 10% { transform: rotate(4deg); } 4%, 8% { transform: rotate(-4deg); } }

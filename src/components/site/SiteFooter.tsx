@@ -16,6 +16,7 @@ const COLUMNS = [
       { href: '/stream', label: 'Pot widget and overlay' },
       { href: '/memes', label: 'Memes' },
       { href: '/run', label: 'Play John Wicked' },
+      ...(LAUNCHED ? [{ href: '/wrapped', label: 'Your 2026, wrapped' }] : []),
     ],
   },
   {

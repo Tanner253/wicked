@@ -7,6 +7,7 @@ import { HeroFuse, HeroNumbers } from '@/components/home/HeroRound'
 import { NotPaidYet } from '@/components/home/NotPaidYet'
 import { Scenario } from '@/components/home/Scenario'
 import { TradeTape } from '@/components/home/TradeTape'
+import { WrappedStrip } from '@/components/home/WrappedStrip'
 import { AlertSwitch } from '@/components/token/AlertSwitch'
 import { SplitBar } from '@/components/tokenomics/SplitBar'
 import { FEATURED_SLUG } from '@/data/tokens'
@@ -103,6 +104,7 @@ export default async function Home() {
 
         {LAUNCHED && <TradeTape />}
         <NotPaidYet />
+        {LAUNCHED && LIVE_TOKEN && <WrappedStrip ticker={LIVE_TOKEN.ticker} />}
 
         <section aria-labelledby="game-heading" className="grid grid-cols-1 items-center gap-x-12 gap-y-7 border-t border-line py-14 lg:grid-cols-[1fr_1.6fr]">
           <div>

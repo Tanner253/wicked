@@ -1,0 +1,17 @@
+/* The present on the homepage (WrappedStrip.tsx): the year in huge figures, the stick with its bow lying across. */
+.ws { position: relative; overflow: hidden; isolation: isolate; container-type: inline-size; border-radius: 12px; background: var(--color-accent); color: #fff; }
+.ws-words { position: relative; z-index: 2; padding: 30px 24px; }
+.ws-year { position: absolute; z-index: 0; right: -.04em; bottom: -.2em; color: var(--color-accent-2); font-size: 62cqw; font-weight: 800; line-height: 1; letter-spacing: -.07em; }
+.ws-stick { position: absolute; z-index: 1; right: 56cqw; bottom: -14.5rem; width: 5.6rem; transform: rotate(24deg); transform-origin: 50% 100%; }
+.ws-stick img { display: block; width: 100%; height: auto; }
+.ws-bow { position: absolute; left: -46%; top: 21%; width: 192%; }
+@container (max-width: 639px) { .ws-words { padding-bottom: 11.5rem; } }
+@container (min-width: 640px) {
+  .ws-words { max-width: 33rem; padding: 52px 44px 56px; }
+  .ws-year { font-size: 37cqw; }
+  .ws-stick { right: 33cqw; bottom: -15rem; width: 8.6rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-stick { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .ws:hover .ws-stick, .ws:focus-within .ws-stick { transform: rotate(17deg) translateY(-1.4rem); }
+}

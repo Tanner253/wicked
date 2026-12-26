@@ -23,7 +23,7 @@ const SCENE = `
  * A tap, a key or a scroll ends it.
  */
 const START = `(function(d,w){
-var i=d.getElementById('intro');if(!i||/^\\/(run|overlay)(\\/|$)/.test(w.location.pathname))return;
+var i=d.getElementById('intro');if(!i||/^\\/(run|overlay|wrapped)(\\/|$)/.test(w.location.pathname))return;
 var seen=false;try{seen=sessionStorage.getItem('intro')==='1';sessionStorage.setItem('intro','1')}catch(e){}
 var nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{};
 if(w.matchMedia('(prefers-reduced-motion: reduce)').matches||nav.type==='back_forward'||d.visibilityState==='hidden'||(seen&&w.location.pathname!=='/'))return;

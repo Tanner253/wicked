@@ -1,0 +1,144 @@
+/* The story's stage (Story.tsx). Everything is sized by the stage itself (cqw), so it looks the same on a phone and on a big screen. */
+.wr { position: relative; isolation: isolate; container-type: size; width: 100%; height: min(177vw, calc(100svh - 9rem), 50rem); min-height: 30rem; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+@media (min-width: 640px) { .wr { width: min(28.125rem, calc((100svh - 13rem) * .5625)); min-width: 21rem; height: auto; min-height: 0; aspect-ratio: 9 / 16; max-height: 50rem; border-radius: 14px; } }
+.wr:has(.wr-tap:focus-visible) { outline: 3px solid var(--color-accent-text); outline-offset: 3px; }
+.wr::after { content: ""; position: absolute; inset: 0; z-index: 4; border: 1px solid var(--color-line); border-radius: inherit; pointer-events: none; }
+.wr-tap { position: absolute; inset: 0 0 0 34%; z-index: 1; cursor: pointer; outline: none; }
+.wr-tap-back { inset: 0 66% 0 0; }
+.wr-tap:disabled { cursor: default; }
+/* The page lies on top of the two buttons and lets every tap through to them, but for what can be pressed on it. */
+.wr-slide { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.wr-slide :is(a, button, input, form) { pointer-events: auto; }
+
+.wr-top { position: absolute; inset: 0 0 auto; z-index: 3; padding: 3.6cqw 4cqw 0; pointer-events: none; }
+.wr-top button { pointer-events: auto; }
+.wr-fuses { display: flex; gap: 1.6cqw; }
+.wr-fuse { position: relative; flex: 1; height: 5px; }
+.wr-fuse::before { content: ""; position: absolute; inset: 2px 0; background: currentColor; opacity: .32; }
+.wr-fuse i { position: absolute; inset: 0; border-radius: 3px; background: repeating-linear-gradient(115deg, #ffbd4a 0 4px, #18181a 4px 5.5px); outline: 1.5px solid #18181a; }
+.wr-done i { display: none; }
+.wr-fuse b { position: absolute; inset: 0; }
+.wr-fuse em { position: absolute; left: -9px; bottom: -1px; width: 18px; height: 23px; background: url(/brand/fuse-flame.webp) 0 0 / 200% 100% no-repeat; transform-origin: 50% 100%; }
+.wr-name { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-family: var(--font-mono); font-size: max(11px, 2.7cqw); font-weight: 600; letter-spacing: .04em; }
+.wr-stop { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; }
+.wr-stop svg { width: 18px; height: 18px; fill: currentColor; }
+.wr-again { min-height: 44px; padding-left: 16px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* A page. */
+.wr-body { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(3.6cqw + 58px) 7cqw 7cqw; }
+.wr-small { font-size: clamp(14px, 4.1cqw, 19px); font-weight: 500; line-height: 1.35; text-wrap: pretty; }
+.wr-mid { font-size: 9.6cqw; font-weight: 700; line-height: .98; }
+.wr-mid + .wr-small { margin-top: 2.6cqw; }
+.wr-big { margin-top: 1.5cqw; font-size: 15cqw; font-weight: 800; line-height: .92; letter-spacing: -.035em; }
+.wr-huge { margin-top: .5cqw; font-size: 27cqw; font-weight: 800; line-height: .9; letter-spacing: -.05em; white-space: nowrap; }
+.wr-burned { margin-top: 1cqw; font-size: 19cqw; font-weight: 800; line-height: .95; letter-spacing: -.045em; white-space: nowrap; }
+.wr-red { color: var(--color-red); }
+.wr-amber { color: var(--color-amber); }
+.wr-body > .wr-art { flex: 1; margin: 4cqw 0; }
+.wr-body > .wr-hill { flex: 0 1 auto; width: calc(100% + 14cqw); max-width: none; margin: auto -7cqw 5cqw; }
+.wr-body > .wr-floor { align-self: center; margin-bottom: 5cqw; }
+.wr-body > .wr-rope { margin: 3cqw 0 5cqw; }
+
+/* The present. */
+.wr-cover { position: absolute; inset: 0; }
+.wr-year { position: absolute; left: 0; right: 0; top: calc(3.6cqw + 44px); display: flex; justify-content: center; font-size: 47cqw; font-weight: 800; line-height: .82; letter-spacing: -.06em; }
+.wr-gift { position: absolute; left: 50%; bottom: -17%; width: 25%; transform: translateX(-50%) rotate(7deg); }
+.wr-gift img { display: block; width: 100%; max-width: none; height: auto; }
+.wr-gift .wr-bow { position: absolute; left: -42%; top: 37%; width: 184%; overflow: visible; }
+.wr-gift .wr-flame { position: absolute; left: 24%; bottom: 95.5%; width: 74%; aspect-ratio: 96 / 123; background: url(/brand/intro-flame.webp) 50% 60% / 230% auto no-repeat; transform-origin: 46% 92%; }
+.wr-gift .wr-shards { position: absolute; left: -110%; bottom: 84%; width: 320%; overflow: visible; }
+/* Both only once it is lit. */
+.wr-gift .wr-flame, .wr-gift .wr-shards { opacity: 0; }
+.wr-title { position: absolute; left: 0; right: 0; top: calc(3.6cqw + 44px + 41cqw); font-size: 6.6cqw; font-weight: 700; line-height: 1.1; text-align: center; white-space: nowrap; }
+.wr-light { position: absolute; right: 7cqw; bottom: 8cqw; min-height: 52px; padding: 0 6cqw; background: #18181a; color: #ebe0ca; border-radius: 10px; font-size: max(17px, 4.6cqw); font-weight: 700; }
+.wr-light:hover { background: #ebe0ca; color: #18181a; }
+
+/* The last pages. */
+.wr-last { padding-bottom: 5cqw; }
+.wr-body > .wr-kind { margin: 1cqw 0 2cqw; }
+.wr-kindname { font-size: 14cqw; font-weight: 800; line-height: .88; letter-spacing: -.04em; }
+.wr-kindname + .wr-small { margin-top: 2.4cqw; }
+.wr-nums { display: flex; gap: 6cqw; margin: 3.4cqw 0 4cqw; padding-top: 2.6cqw; border-top: 2px solid currentColor; }
+.wr-nums div { display: flex; flex-direction: column-reverse; }
+.wr-nums dt { font-family: var(--font-mono); font-size: max(11px, 2.6cqw); }
+.wr-nums dd { font-size: 8.6cqw; font-weight: 800; line-height: 1; }
+.wr-button { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 20px; border-radius: 10px; background: #18181a; color: #ebe0ca; font-size: 17px; font-weight: 700; }
+.wr-dark .wr-button { background: #ebe0ca; color: #18181a; }
+.wr-slide .wr-button.wr-violet { margin-bottom: 10px; background: #9548e4; color: #fff; }
+.wr-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.wr-kinds { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); align-content: center; gap: 2.4cqw; min-height: 0; margin: 4cqw 0; }
+.wr-kinds span { padding: 1.5cqw; border-radius: 6px; }
+.wr-kinds span:nth-child(odd) { transform: rotate(-2deg); }
+.wr-kinds span:nth-child(3n + 2) { transform: rotate(2deg); }
+
+/* Coins into the fire. */
+.wr-furnace { position: relative; flex: 1; min-height: 0; margin: 2cqw -7cqw 0; clip-path: inset(-120cqw 0 0 0); }
+.wr-furnace .wr-art { position: absolute; z-index: 1; left: -2%; bottom: -3cqw; width: 104%; }
+.wr-furnace img { position: absolute; top: 0; width: 13cqw; height: 13cqw; border-radius: 50%; border: 2.5px solid #18181a; background: #9548e4; opacity: 0; }
+.wr-onfire { position: relative; margin: 0 -7cqw -7cqw; padding: 4cqw 7cqw 7cqw; background: #18181a; color: #ebe0ca; }
+
+.wr-lay { fill: none; }
+.wr-walker, .wr-tip { offset-rotate: 0deg; offset-distance: 100%; transform-origin: 0 0; }
+@supports not (offset-path: path("M0 0L1 1")) { .wr-walker, .wr-tip { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Paper torn across: the next page comes in from the right, the one before from the left, and the first is blown open. */
+  .wr-on { animation: wr-in .42s steps(9) both; }
+  .wr-back { animation: wr-in-back .36s steps(8) both; }
+  .wr-blast { animation: wr-blast .5s cubic-bezier(.3, 0, .7, .5) both; }
+  .wr-now i { animation: wr-burn linear both; }
+  .wr-fuse b { animation: wr-run linear both; }
+  .wr-fuse em, .wr-flame { animation: wa-flicker .48s steps(1) infinite; }
+  .wr-say { animation: wr-say .42s cubic-bezier(.2, .9, .3, 1.15) calc(var(--i) * .12s + .22s) backwards; }
+  .wr-year span { animation: wr-digit .5s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i) * .08s) backwards; }
+  .wr-gift img { animation: wr-stick .55s cubic-bezier(.2, .9, .3, 1.12) .25s backwards; }
+  .wr-gift .wr-bow { animation: wr-tie .4s cubic-bezier(.3, 1.6, .5, 1) .85s backwards; }
+  .wr-lit .wr-flame { opacity: 1; }
+  .wr-lit .wr-title { animation: wr-gone .25s steps(1) both; }
+  .wr-lit .wr-shards { animation: wr-shards .9s steps(6) both; }
+  .wr-lit .wr-gift { animation: wr-shake .9s linear both; }
+  .wr-lit .wr-light { animation: wr-cover-out 1s steps(1) both; }
+  .wr-lay { stroke-dasharray: 1.001; animation: wr-lay 2.6s cubic-bezier(.4, 0, .3, 1) .35s backwards; }
+  .wr-walker, .wr-tip { animation: wr-walk 2.6s cubic-bezier(.4, 0, .3, 1) .35s backwards; }
+  .wr-walker > path { animation: wr-step .3s ease-in-out 9 alternate; }
+  .wr-tip > path { transform-box: fill-box; transform-origin: 50% 100%; }
+  .wr-ground { animation: wr-fade .5s ease-out 2.7s backwards; }
+  .wr-dot { transform-box: fill-box; transform-origin: 50% 100%; animation: wr-dot .34s cubic-bezier(.3, 1.8, .5, 1) calc(.5s + var(--at) * 2.1s) backwards; }
+  .wr-kinds span { animation: wr-deal .4s cubic-bezier(.2, .9, .3, 1.15) calc(var(--i) * .1s + .5s) backwards; }
+  .wr-furnace img { animation: wr-fall 1.5s cubic-bezier(.5, 0, .9, .6) calc(var(--i) * .17s + .4s) 3; }
+  /* Held, all of it stands still. Stopped, only the clock does: the next page still has to be drawn. */
+  .wr-held *, .wr-stopped .wr-fuse :is(i, b) { animation-play-state: paused !important; }
+}
+/* John stands in the corner of a narrow page (components/john). */
+@media (max-width: 639px) {
+  .wr::after { display: none; }
+  .wr-light { right: auto; left: 7cqw; }
+  .wr-body > .wr-small:last-child:not(.wr-onfire), .wr-last .wr-button { margin-right: 72px; }
+  .wr-onfire { padding-right: 96px; }
+}
+@media (prefers-reduced-motion: reduce) { .wr-stop, .wr-fuse em { display: none; } .wr-now i { opacity: .5; } }
+
+@keyframes wr-in { from { clip-path: polygon(100% 0, 104% 9%, 100% 17%, 105% 27%, 101% 38%, 106% 49%, 100% 60%, 104% 71%, 100% 82%, 105% 92%, 101% 100%, 120% 100%, 120% 0); } to { clip-path: polygon(-9% 0, -5% 9%, -9% 17%, -4% 27%, -8% 38%, -3% 49%, -9% 60%, -5% 71%, -9% 82%, -4% 92%, -8% 100%, 120% 100%, 120% 0); } }
+@keyframes wr-in-back { from { clip-path: polygon(0 0, -4% 9%, 0 17%, -5% 27%, -1% 38%, -6% 49%, 0 60%, -4% 71%, 0 82%, -5% 92%, -1% 100%, -20% 100%, -20% 0); } to { clip-path: polygon(109% 0, 105% 9%, 109% 17%, 104% 27%, 108% 38%, 103% 49%, 109% 60%, 105% 71%, 109% 82%, 104% 92%, 108% 100%, -20% 100%, -20% 0); } }
+@keyframes wr-blast {
+  from { clip-path: polygon(50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%, 50% 40%); }
+  55% { clip-path: polygon(50% 2%, 58% 26%, 88% 14%, 72% 34%, 104% 40%, 72% 46%, 92% 66%, 60% 54%, 52% 80%, 42% 54%, 12% 68%, 28% 46%, -4% 40%, 28% 34%, 10% 12%, 42% 26%); }
+  to { clip-path: polygon(50% -260%, 120% -60%, 420% -160%, 230% -10%, 520% 40%, 230% 90%, 440% 280%, 120% 150%, 60% 380%, -20% 150%, -340% 290%, -130% 90%, -420% 40%, -130% -10%, -330% -170%, -20% -60%); }
+}
+@keyframes wr-burn { from { clip-path: inset(-3px 0 -3px 0); } to { clip-path: inset(-3px 0 -3px 100%); } }
+@keyframes wr-run { to { transform: translateX(100%); } }
+@keyframes wr-say { from { opacity: 0; transform: translateY(5cqw) rotate(1.4deg); } }
+@keyframes wr-digit { from { transform: translateY(-70cqw) rotate(-9deg); } }
+@keyframes wr-stick { from { transform: translateY(100%); } }
+@keyframes wr-tie { from { opacity: 0; transform: scale(.2) rotate(-25deg); } }
+@keyframes wr-shards { 0% { opacity: 0; transform: scale(.3); } 20%, 100% { opacity: 1; } 100% { transform: scale(1.35) rotate(18deg); } }
+@keyframes wr-shake { 0%, 100% { transform: translateX(-50%) rotate(7deg); } 40% { transform: translateX(-51%) rotate(5deg); } 48% { transform: translateX(-49%) rotate(9deg); } 56% { transform: translateX(-52%) rotate(5deg); } 64% { transform: translateX(-48%) rotate(10deg); } 72% { transform: translateX(-53%) rotate(4deg); } 80% { transform: translateX(-47%) rotate(11deg); } 90% { transform: translateX(-53%) rotate(3deg) scale(1.05); } }
+@keyframes wr-cover-out { 0% { opacity: 1; } 12%, 100% { opacity: 0; } }
+@keyframes wr-gone { to { opacity: 0; } }
+@keyframes wr-lay { from { stroke-dashoffset: 1.001; } to { stroke-dashoffset: 0; } }
+@keyframes wr-walk { from { offset-distance: 0%; } }
+@keyframes wr-step { from { translate: 0 0; rotate: -5deg; } to { translate: 0 -4px; rotate: 6deg; } }
+@keyframes wr-fade { from { opacity: 0; } }
+@keyframes wr-dot { from { opacity: 0; transform: scale(0); } }
+@keyframes wr-deal { from { opacity: 0; transform: translateY(30cqw) rotate(20deg); } }
+@keyframes wr-fall { 0% { opacity: 1; transform: translateY(-105cqw) rotate(0); } 90% { opacity: 1; } 100% { opacity: 0; transform: translateY(62cqw) rotate(300deg) scale(.6); } }
