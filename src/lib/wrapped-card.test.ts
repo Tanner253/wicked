@@ -27,16 +27,15 @@ const shot = async (wallet: string | null, name = wallet?.slice(0, 4) ?? 'coin')
 describe('the card of a year', () => {
   beforeEach(() => void Object.assign(state, { asked: [], kind: 'top', live: true }))
 
-  it('is a full-size PNG for every kind of holder', async () => {
-    const seen = new Set<string>()
-    for (const kind of Object.keys(NAMES)) {
-      state.kind = kind
-      const { type, size, png } = await shot(WALLET, kind)
-      expect(type).toBe('image/png')
-      expect(size).toEqual([1200, 630])
-      seen.add(png.toString('base64'))
-    }
-    expect(seen.size).toBe(Object.keys(NAMES).length)
+  const seen = new Map<string, string>()
+
+  it.each(Object.keys(NAMES))('is a full-size PNG of its own for %s', async kind => {
+    state.kind = kind
+    const { type, size, png } = await shot(WALLET, kind)
+    expect(type).toBe('image/png')
+    expect(size).toEqual([1200, 630])
+    expect(seen.get(png.toString('base64'))).toBeUndefined()
+    seen.set(png.toString('base64'), kind)
   })
 
   it('is the coin’s own for no wallet, for one that has no year, and for what is no address', async () => {

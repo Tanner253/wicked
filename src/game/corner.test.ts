@@ -35,14 +35,15 @@ describe('John in the corner', () => {
     for (const seed of [3, 11, 42]) {
       const { john, at, go } = make(seed, { perch: { x: -500, y: 300, side: -1 } })
       const did = new Set<string>()
+      const wrong: object[] = []
       at.eye = { x: -400, y: 300 }
       go(600, () => {
         did.add(john.pose)
-        expect(Number.isFinite(john.x + john.y + john.turn + john.feet)).toBe(true)
-        expect(john.x).toBeGreaterThan(-at.wide - 80)
-        expect(john.x).toBeLessThan(80)
-        expect(john.feet).toBeGreaterThanOrEqual(0)
+        // Every frame is looked at here and told once below: an expect for each takes longer than all of John.
+        const { x, y, turn, feet } = john
+        if (!(Number.isFinite(x + y + turn + feet) && x > -at.wide - 80 && x < 80 && feet >= 0)) wrong.push({ x, y, turn, feet })
       })
+      expect(wrong.slice(0, 3), `seed ${seed}`).toEqual([])
       for (const pose of ['stand', 'sit', 'run', 'roll', 'doze']) expect(did, `seed ${seed}`).toContain(pose)
     }
   })
